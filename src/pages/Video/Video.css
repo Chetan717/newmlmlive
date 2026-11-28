@@ -49,10 +49,14 @@
 .ve .ve-page-boundary small{color:#b42318;font-size:12px;overflow-wrap:anywhere}
 .ve .ve-page-next{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;width:auto;max-width:100%;padding:6px 13px;font-size:12px;font-weight:600;border-radius:10px}
 
-/* Seamless native status bar / video header, with a readable activation CTA. */
+/* Seamless native status bar / video header. */
 .ve .ve-brand-icon{color:var(--ve-blue)}
 .ve .ve-credit .ve-buy{background:#fff;color:var(--ve-deep);border:1px solid var(--ve-blue);text-align:center;box-shadow:none}
-@media(max-width:400px){
-  .ve .ve-credit-inactive{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 11px}
-  .ve .ve-credit-inactive .ve-buy{grid-column:1/-1;width:100%;min-height:44px!important;font-size:13px!important;white-space:normal}
-}
+/* V10: one activation / top-up action per credit card. Active customers
+   start with credits, without the promotional hero or negative overlap. */
+.ve .ve-home-body.ve-home-active{margin-top:0;padding-top:14px}
+.ve .ve-home-active .ve-benefits{margin-bottom:0}
+.ve .ve-credit.ve-credit-action{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px 11px}
+.ve .ve-credit .ve-credit-cta{grid-column:1/-1;width:100%;min-height:46px;border:0;border-radius:12px;background:linear-gradient(110deg,var(--ve-blue),var(--ve-deep));color:#fff;font-weight:750;font-size:14px;white-space:normal;text-align:center;box-shadow:0 3px 8px #0859d425}
+.ve .ve-credit-cta svg{color:#ffe29a;flex:none}
+.ve .ve-credit-cta:active{filter:brightness(.95)}

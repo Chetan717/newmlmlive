@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Film, Play, MessageCircle, Plus, ChevronRight, RefreshCw, Check, Clock, Download, RotateCw, Clapperboard, Coins, SlidersHorizontal, CloudUpload, Sparkles, CircleHelp, ArrowRight, Scissors, CheckCircle2, Layers } from "lucide-react";
+import { ArrowLeft, Film, Play, MessageCircle, Plus, ChevronRight, RefreshCw, Check, Clock, Download, RotateCw, Clapperboard, Coins, SlidersHorizontal, CloudUpload, Sparkles, CircleHelp, Crown, Scissors, CheckCircle2, Layers } from "lucide-react";
 import { Link } from "react-router";
 import { api } from "./uploads";
 import NewRequest from "./NewRequest";
@@ -34,6 +34,7 @@ function Thumb({row, large=false, onPlay}) {
   return onPlay ? <button type="button" className={`ve-thumb ${large?"ve-thumb-large":""}`} onClick={onPlay} aria-label="Play edited video">{body}</button> : <span className={`ve-thumb ${large?"ve-thumb-large":""}`}>{body}</span>;
 }
 function HeroArt(){return <div className="ve-hero-art" aria-hidden="true"><div className="ve-art-glow"/><Clapperboard className="ve-art-board" strokeWidth={1.6}/><Scissors className="ve-art-scissors" strokeWidth={1.8}/><Sparkles className="ve-art-spark"/></div>}
+function ServiceBenefits(){return <div className="ve-benefits">{[[SlidersHorizontal,"Professional","Editing"],[Clock,"Easy","Delivery"],[Layers,"Free","Revisions"]].map(([Icon,a,b],i)=><div key={a}><span className={`ve-benefit-icon benefit-${i}`}><Icon size={21}/></span><strong>{a}<br/>{b}</strong></div>)}</div>;}
 const stages = [["Request Received",["Submitted"]],["In Editing",["Downloaded","Editing"]],["For Review",["Under Review","Correction Requested"]],["Completed & Delivered",["Completed"]]];
 const stageIndex = {Submitted:0,Assigned:0,Downloaded:1,Editing:1,"Under Review":2,"Correction Requested":2,Completed:3};
 function Timeline({row,history}) {
@@ -204,11 +205,15 @@ export default function VideoService() {
       {detailTab==="Activity"&&<article className="ve-panel"><h3>Request history</h3><ol className="ve-history">{detail.history.map((h,i)=><li key={i}><strong>{h.status||h.action}{h.version?" · v"+h.version:""}</strong><small>{fmt(h.time)}</small>{h.correction||h.remarks||h.reason||""}</li>)}</ol>{detail.cursor&&<button disabled={busy} onClick={()=>work(async()=>{const older=await api("details",{id:r.id,cursor:detail.cursor});setDetail({...detail,history:[...detail.history,...older.history],cursor:older.cursor});})}>Earlier history</button>}</article>}
       <Support info={info} id={r.id}/>
     </div> : <>
-      <div className="ve-hero"><div><h1>Video Editing<br/>Service</h1><p>Get your videos professionally edited by our expert team.</p></div><HeroArt/></div>
-      <div className="ve-home-body">
-        <div className="ve-benefits">{[[SlidersHorizontal,"Professional","Editing"],[Clock,"Easy","Delivery"],[Layers,"Free","Revisions"]].map(([Icon,a,b],i)=><div key={a}><span className={`ve-benefit-icon benefit-${i}`}><Icon size={21}/></span><strong>{a}<br/>{b}</strong></div>)}</div>
-        <article className={`ve-panel ve-credit${!b.eligible?" ve-credit-inactive":""}`}><div className="ve-credit-icon"><Coins size={25}/></div><div className="ve-credit-copy"><strong>Video Credits</strong><div><b>{b.available}</b> Credits Available</div></div><Link className="ve-outline ve-buy" to="/subscription">{!b.eligible?"Activate Video Service":b.available>0?"Manage Plan":"Buy Credits"}</Link></article>
-        {b.available>0&&b.eligible?<button className="primary ve-new-request" onClick={()=>newForm(true)}><Plus size={23}/> New Video Request</button>:<article className="ve-panel ve-locked"><p>{b.eligible?"You have no available video credits.":"An active Video Editing Service or Combo plan is required."}</p><Link className="primary ve-full" to="/subscription">{b.eligible?"Buy Credits":"Activate Video Service"} <ArrowRight size={17}/></Link></article>}
+      {!b.eligible && <div className="ve-hero"><div><h1>Video Editing<br/>Service</h1><p>Get your videos professionally edited by our expert team.</p></div><HeroArt/></div>}
+      <div className={`ve-home-body${b.eligible?" ve-home-active":""}`}>
+        {!b.eligible && <ServiceBenefits/>}
+        <article className={`ve-panel ve-credit${!b.eligible||b.available<=0?" ve-credit-action":""}`}>
+          <div className="ve-credit-icon"><Coins size={25}/></div>
+          <div className="ve-credit-copy"><strong>Video Credits</strong><div><b>{b.available}</b> Credits Available</div></div>
+          {b.eligible && b.available>0 ? <Link className="ve-outline ve-buy" to="/subscription">Manage Plan</Link> : <Link className="primary ve-credit-cta" to="/subscription"><Crown size={19} aria-hidden="true"/> {b.eligible?"Buy Credits":"Activate Video Service"}</Link>}
+        </article>
+        {b.eligible&&b.available>0&&<button className="primary ve-new-request" onClick={()=>newForm(true)}><Plus size={23}/> New Video Request</button>}
         <div className="ve-list-heading"><h2>My Requests</h2><select aria-label="Filter requests by status" disabled={busy} value={status} onChange={e=>{const v=e.target.value;filter(v);setRows([]);page(null);setPageError("");work(()=>list(v));}}><option value="">All statuses</option>{info.statuses.map(s=><option key={s}>{s}</option>)}</select></div>
         <div className="ve-panel ve-request-list" aria-busy={busy}>{rows.map(row=><div className="ve-request-item" key={row.id}><button className="ve-request-card" disabled={busy} onClick={()=>work(()=>open(row.id))}><span className="ve-thumb">{row.thumbnail?<img src={row.thumbnail} alt="Original clip thumbnail" loading="lazy"/>:<Film size={24}/>} {row.version>0&&["Completed","Under Review"].includes(row.status)&&<span className="ve-play"><Play size={13} fill="currentColor"/></span>}{row.duration>0&&<small className="ve-duration">{duration(row.duration)}</small>}</span><span className="ve-card-copy"><strong>#{row.id}</strong><span>{row.category}</span><small>{date(row.created)}</small><Status value={row.status}/></span><ChevronRight size={20} className="ve-chevron"/></button>{row.version>0&&["Completed","Under Review"].includes(row.status)&&<div className="ve-card-actions"><button disabled={busy} onClick={()=>work(()=>open(row.id,true))}><Play size={15}/> Preview video</button>{row.status==="Completed"&&<button disabled={busy} onClick={()=>download(row.id)}><Download size={15}/> Download</button>}</div>}</div>)}{!rows.length&&<div className="ve-empty"><Clapperboard size={34}/><strong>{busy?"Loading requests…":"No requests yet"}</strong><small>{busy?"":"Your video requests will appear here."}</small></div>}</div>
         {cursor&&<div className="ve-page-boundary" ref={loadBoundary} aria-busy={loadingMore}>
@@ -216,6 +221,7 @@ export default function VideoService() {
           <button type="button" className="ve-outline ve-page-next" disabled={busy} onClick={loadMore}>{loadingMore?"Loading requests…":pageError?"Retry loading requests":"Load more requests"}{!loadingMore&&<ChevronRight size={15}/>}</button>
         </div>}
         <article className="ve-panel ve-how"><h3>How It Works?</h3><div className="ve-how-steps">{[[CloudUpload,"Upload","Your Video"],[SlidersHorizontal,"Our Team","Edits It"],[Film,"Receive","Final Video"]].map(([Icon,a,b],i)=><div key={a}><span><Icon size={26}/></span><strong>{a}</strong><small>{b}</small>{i<2&&<ChevronRight className="ve-how-arrow" size={19}/>}</div>)}</div></article>
+        {b.eligible && <ServiceBenefits/>}
         <Support info={info}/>
       </div>
     </>)}

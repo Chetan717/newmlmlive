@@ -62,7 +62,7 @@ test('integration keeps crown, navigation guard and route; only verified state r
 });
 test('video activation links still navigate to plans; shared blue theme and 5-row pagination retained',()=>{
   const video=read('src/pages/Video/VideoService.jsx'); const css=read('src/pages/Video/Video.css');
-  assert.match(video,/to="\/subscription">\{!b\.eligible\?"Activate Video Service"/);
+  assert.match(video,/to="\/subscription"><Crown[^>]*\/> \{b\.eligible\?"Buy Credits":"Activate Video Service"/);
   assert.match(video,/size: 5/); assert.match(video,/api\("finalLink"/);
   assert.match(css,/--ve-blue:var\(--app-theme-primary,#2F80EA\)/);
   assert.match(css,/\.ve \.ve-topbar\{background:var\(--ve-blue\)/);
