@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { useNavigate, useLocation } from "react-router";
 import { House, Person } from "@gravity-ui/icons";
 import { useAppLanguage } from "../i18n/AppLanguageContext";
@@ -7,6 +7,9 @@ import { db } from "../Firebase";
 import { collection, query, where, onSnapshot } from "firebase/firestore";
 import { COLLECTIONS } from "../collections";
 import { useGeneralData } from "../Context/GeneralContext";
+import { useAuth } from "../Auth/AuthContext";
+import { payments } from "../services/paymentService";
+import { plansTabVisibility } from "../services/plansTabVisibility.mjs";
 import "./PlansCrown.css";
 
 function PlansCrown({ className }) {
@@ -85,6 +88,21 @@ export default function TabBar() {
   const badgeCount      = useReportingBadge(reportingTabEnabled);
   const { hasNewTemplates } = useGeneralData();
   const { t } = useAppLanguage();
+  const { user, loading: authLoading } = useAuth();
+  const uid = authLoading ? null : user?.uid;
+  const showPlans = useSyncExternalStore(
+    plansTabVisibility.subscribe,
+    () => plansTabVisibility.visible(uid),
+    () => false,
+  );
+  // On the Plans route the existing catalog response supplies entitlement.
+  // Elsewhere fetch once per account/session, not on every navigation.
+  const onPlansPage = location.pathname === "/subscription";
+  useEffect(() => {
+    if (uid && !onPlansPage) void plansTabVisibility.ensure(uid, payments.entitlement);
+  }, [uid, onPlansPage]);
+  const visibleTabs = TABS.filter(tab => tab.path !== "/subscription" || showPlans);
+
 
   const hide = ["/editor", "/Editor", "/selectcomp", "/mlmform", "/mlmprofile"].includes(location.pathname) || (location.pathname.startsWith("/profile/") && location.pathname !== "/profile");
   if (hide) return null;
@@ -94,7 +112,7 @@ export default function TabBar() {
       <div className="absolute inset-0 bg-background/95 backdrop-blur-2xl border border-border/60 rounded-t-2xl" />
 
       <div className="relative flex items-stretch h-[58px] px-1">
-        {TABS.map(({ label, path, Icon }) => {
+        {visibleTabs.map(({ label, path, Icon }) => {
           const isActive =
             location.pathname === path ||
             (path === "/" && location.pathname === "");

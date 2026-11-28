@@ -17,6 +17,7 @@ import { useLocation, useNavigate } from "react-router";
 import PaymentSheet from "./PaymentSheet";
 import { useAuth } from "../../Auth/AuthContext";
 import { payments, paymentMessage } from "../../services/paymentService";
+import { plansTabVisibility } from "../../services/plansTabVisibility.mjs";
 import { isPaid, serviceLabel } from "../../services/paymentClientCore.mjs";
 import { CheckoutModal } from "./CheckoutModal";
 import { PlanModal } from "./PlanModal";
@@ -167,6 +168,7 @@ export default function MainSubscription() {
         if (owner.current !== uid || epoch.current !== n) return;
         setCatalog(c);
         setData(old => ({ ...old, entitlement: c.entitlement }));
+        plansTabVisibility.fromEntitlement(uid, c.entitlement);
         historyLoaded.current = false;
         if (!payments.readPending() && c.pendingCheckout) payments.remember(c.pendingCheckout);
         setPending(payments.readPending());
@@ -239,6 +241,7 @@ export default function MainSubscription() {
   const onPaid = useCallback(
     async (result) => {
       if (!isPaid(result)) return;
+      if (uid && owner.current === uid) plansTabVisibility.fromPayment(uid, result);
       setOutcome(result);
       setView("result");
       setDetails(false);
@@ -246,7 +249,7 @@ export default function MainSubscription() {
       setPending(null);
       await reload(true);
     },
-    [reload],
+    [reload, uid],
   );
   const check = async () => {
     if (checking) return;
