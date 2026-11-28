@@ -146,7 +146,7 @@ export default function TabBar() {
                     <Icon className="w-[18px] h-[18px]" />
                   </div>
 
-                  {path === "/video-editing" && <span className="absolute -top-2 -right-2 rounded-full bg-green-200 px-1 text-[7px] font-bold leading-[12px] text-white">NEW</span>}
+                  {path === "/video-editing" && <span className="absolute -top-2 -right-2 rounded-full bg-red-500 px-1 text-[7px] font-bold leading-[12px] text-white">NEW</span>}
                   {/* Reporting: numbered badge */}
                   {isReporting && badgeCount > 0 && (
                     <span
