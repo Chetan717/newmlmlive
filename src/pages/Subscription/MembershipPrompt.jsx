@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { Crown, RefreshCw } from "lucide-react";
+import { Crown, RefreshCw, Smartphone, Download } from "lucide-react";
 import PaymentSheet from "./PaymentSheet";
 import { isAppWebView } from "../../services/membershipMode.mjs";
 import { openMembershipBrowser } from "../../services/membershipHandoff";
 import { refreshMembership } from "../../services/refreshMembership";
 import { membershipCheckResult } from "../../services/membershipReturn.mjs";
+import { membershipUpdateRequired, openMembershipUpdate, MEMBERSHIP_UPDATE_URL } from "../../services/membershipVersionGate.mjs";
 import "./plans.css";
 import "./membership.css";
 export default function MembershipPrompt({ open, onClose, onRefresh, service = "premium", browserWelcome = false, onAccess }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false), [message, setMessage] = useState("");
+  const [updateRequired, setUpdateRequired] = useState(false);
   const running = useRef(false), generation = useRef(0), lastResume = useRef(-Infinity), pendingResume = useRef(false);
   const latest = useRef({onRefresh, onClose, service});
   latest.current = {onRefresh, onClose, service};
@@ -26,7 +28,10 @@ export default function MembershipPrompt({ open, onClose, onRefresh, service = "
       const result = membershipCheckResult(value, latest.current.service);
       if (result.active) { pendingResume.current = false; close(); return; }
       setMessage(result.message || "You need to activate Premium Service first.");
-      if (openBrowser) await openMembershipBrowser();
+      if (openBrowser) {
+        if (membershipUpdateRequired()) { setUpdateRequired(true); return; }
+        await openMembershipBrowser();
+      }
     } catch (e) {
       if (generation.current === attempt) setMessage(e?.message || "Could not refresh membership. Please try again.");
     } finally {
@@ -40,7 +45,7 @@ export default function MembershipPrompt({ open, onClose, onRefresh, service = "
   }, [close]);
   const refresh = useCallback(() => { void run(false); }, [run]);
   useEffect(() => {
-    generation.current++; pendingResume.current = false; lastResume.current = -Infinity; setMessage(""); setBusy(false);
+    generation.current++; pendingResume.current = false; lastResume.current = -Infinity; setMessage(""); setBusy(false); setUpdateRequired(false);
     if (!open || browserWelcome || !isAppWebView()) return;
     const back = () => { if (!running.current) close(); };
     // Coalesce native and DOM foreground notifications, not deliberate taps.
@@ -75,9 +80,27 @@ export default function MembershipPrompt({ open, onClose, onRefresh, service = "
       else { close(); navigate("/subscription"); }
       return;
     }
+    // Block unsupported Android builds before any token or refresh request.
+    if (membershipUpdateRequired()) { setUpdateRequired(true); return; }
     // Already activated? Close the popup; do not issue another login token.
     await run(true);
   };
+  // Reuse the existing modal rather than stacking two focus traps.
+  const backToMembership = () => setUpdateRequired(false);
+  if (updateRequired && !webWelcome) return <PaymentSheet open={open} title="Update Required" variant="center" onClose={backToMembership} busy={busy}
+    footer={<>
+      <a className="mlm-primary mlm-go-to-app" href={MEMBERSHIP_UPDATE_URL} onClick={openMembershipUpdate}><Download size={19}/> Update App</a>
+      <button type="button" className="mlm-stay-web" disabled={busy} onClick={backToMembership}>Not Now</button>
+    </>}>
+    <div className="mlm-activated-content mlm-membership-update-content">
+      <img className="mlm-activated-logo" src="/mlmboo2l.png" alt="MLM LIVE" width="54" height="54"/>
+      <span className="mlm-activated-check"><Smartphone size={34}/></span>
+      <h3>Update your app</h3>
+      <p>You need to update the app to access this feature.</p>
+      <p className="mlm-activated-note">Install the latest version of MLM LIVE from Google Play, then try again.</p>
+      <small className="mlm-app-return-help">If the store does not open, search for MLM LIVE in Google Play.</small>
+    </div>
+  </PaymentSheet>;
   const title = webWelcome ? "Activate Membership" : "Premium Membership";
   return <PaymentSheet open={open} title={title} onClose={close} busy={busy}
     footer={<>
