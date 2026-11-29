@@ -1,3 +1,4 @@
+import { isAppWebView } from "../../services/membershipMode.mjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LockKeyhole, ShieldCheck, CalendarDays, TicketPercent } from "lucide-react";
 import PlanBanner from "./PlanBanner";
@@ -56,7 +57,7 @@ export function CheckoutModal({
     [plan?.planId],
   );
   useEffect(() => {
-    if (!isOpen || !plan?.planId) return;
+    if (isAppWebView() || !isOpen || !plan?.planId) return;
     completed.current = "";
     setMessage("");
     refresh();
@@ -102,7 +103,7 @@ export function CheckoutModal({
     }
   };
   const purchase = async () => {
-    if (busyRef.current || !quote || loading) return;
+    if (isAppWebView() || busyRef.current || !quote || loading) return;
     busyRef.current = true;
     setBusy(true);
     setMessage("Preparing secure checkout…");
@@ -164,7 +165,7 @@ export function CheckoutModal({
     window.addEventListener("mlmlive-payment-back", back);
     return () => window.removeEventListener("mlmlive-payment-back", back);
   }, [isOpen, close, gatewayOpen]);
-  if (!plan) return null;
+  if (isAppWebView() || !plan) return null;
   const price = quote?.price;
   return (<>
     {isOpen && gatewayOpen && <div className="mlm-payment-progress" role="status" aria-live="polite"><ShieldCheck size={18}/> Payment in progress. Please do not close the app until payment is complete.</div>}

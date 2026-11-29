@@ -60,9 +60,10 @@ test('integration keeps crown, navigation guard and route; only verified state r
   assert.match(sub,/plansTabVisibility\.fromEntitlement\(uid, c\.entitlement\)/);
   assert.match(sub,/if \(!isPaid\(result\)\) return;\s*if \(uid && owner\.current === uid\) plansTabVisibility\.fromPayment/);
 });
-test('video activation links still navigate to plans; shared blue theme and 5-row pagination retained',()=>{
+test('video activation resolves platform at click time; shared blue theme and 5-row pagination retained',()=>{
   const video=read('src/pages/Video/VideoService.jsx'); const css=read('src/pages/Video/Video.css');
-  assert.match(video,/to="\/subscription"><Crown[^>]*\/> \{b\.eligible\?"Buy Credits":"Activate Video Service"/);
+  assert.match(video,/onClick=\{activateMembership\}/);
+  assert.match(video,/activateVideoMembership\(\{ navigate, showPrompt:/);
   assert.match(video,/size: 5/); assert.match(video,/api\("finalLink"/);
   assert.match(css,/--ve-blue:var\(--app-theme-primary,#2F80EA\)/);
   assert.match(css,/\.ve \.ve-topbar\{background:var\(--ve-blue\)/);

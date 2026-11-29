@@ -1,3 +1,4 @@
+import { assertBrowserPurchase } from "./membershipMode.mjs";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { app, auth } from "@firebase-config";
 import { createPaymentClient } from "./paymentClientCore.mjs";
@@ -13,6 +14,7 @@ export const payments = createPaymentClient({
     removeItem: (key) => window.localStorage.removeItem(key),
   },
   call: async (name, data) => {
+    if (["paymentQuote", "paymentCreateOrder", "paymentVerify"].includes(name)) assertBrowserPurchase();
     if (!auth.currentUser) throw new Error("Please sign in again to manage your plan.");
     if (!callables.has(name)) callables.set(name, httpsCallable(functions, name, { timeout: 65000 }));
     return (await callables.get(name)(data)).data;

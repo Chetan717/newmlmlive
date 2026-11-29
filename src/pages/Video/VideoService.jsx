@@ -1,7 +1,10 @@
+import { isAppWebView, activateVideoMembership } from "../../services/membershipMode.mjs";
+import { refreshMembership } from "../../services/refreshMembership";
+import MembershipPrompt from "../Subscription/MembershipPrompt";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, Film, Play, MessageCircle, Plus, ChevronRight, RefreshCw, Check, Clock, Download, RotateCw, Clapperboard, Coins, SlidersHorizontal, CloudUpload, Sparkles, CircleHelp, Crown, Scissors, CheckCircle2, Layers } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api } from "./uploads";
 import NewRequest from "./NewRequest";
 import "./Video.css";
@@ -43,6 +46,7 @@ function Timeline({row,history}) {
   return <article className="ve-panel ve-progress-panel"><h3>Request Progress</h3><div className="ve-timeline">{stages.map(([label,statuses],i)=>{const reached=i<=active;const time=i===0?row.created:history.filter(h=>statuses.includes(h.status)&&h.time).map(h=>h.time).sort((a,b)=>b-a)[0];return <div key={label} className={reached?"done":""} aria-current={i===active?"step":undefined}><span className="ve-step-dot">{reached?<Check size={15}/>:i+1}</span><div><strong>{label}</strong><small>{reached&&time?fmt(time):i===active?"Current step":reached?"Done":"Pending"}</small></div></div>})}</div></article>;
 }
 export default function VideoService() {
+  const navigate = useNavigate();
   const [info, setInfo] = useState(null),
     [rows, setRows] = useState([]),
     [cursor, page] = useState(null),
@@ -58,6 +62,8 @@ export default function VideoService() {
     [busy, loading] = useState(false),
     [pageError, setPageError] = useState(""),
     [loadingMore, setLoadingMore] = useState(false);
+  const [membershipOpen, setMembershipOpen] = useState(false);
+  const membershipInterest = useRef(false), membershipLast = useRef(0), membershipRefresh = useRef(null);
   const running = useRef(false), pull = useRef(null), loadBoundary = useRef(null);
   async function work(fn) {
     if (running.current) return;
@@ -93,9 +99,45 @@ export default function VideoService() {
       finally { setLoadingMore(false); }
     });
   }
-  async function refresh() {
-    await Promise.all([api("dashboard").then(setInfo), list()]);
+  const balanceRequest = useRef(null);
+  async function refreshBalance() {
+    if (balanceRequest.current) return balanceRequest.current;
+    const request = api("dashboard").then(value => { setInfo(value); return value; }).finally(() => { balanceRequest.current = null; });
+    balanceRequest.current = request;
+    return request;
   }
+  async function refresh() {
+    await Promise.all([refreshBalance(), list()]);
+  }
+  function activateMembership() {
+    activateVideoMembership({ navigate, showPrompt: () => {
+      membershipInterest.current = true;
+      membershipLast.current = Date.now();
+      setMembershipOpen(true);
+    }});
+  }
+  async function refreshVideoMembership() {
+    if (membershipRefresh.current) return membershipRefresh.current;
+    const pending = Promise.all([refreshMembership(), refreshBalance()]).then(([, next]) => {
+      membershipLast.current = Date.now();
+      const active = next?.balance?.eligible && next.balance.available > 0;
+      if (active) membershipInterest.current = false;
+      return active ? "Membership active. Your video credits are ready." : "Membership refreshed. No available video credits yet.";
+    }).finally(() => { membershipRefresh.current = null; });
+    membershipRefresh.current = pending;
+    return pending;
+  }
+  useEffect(() => {
+    if (!isAppWebView() || membershipOpen || form || detail) return;
+    const resume = () => {
+      if (!membershipInterest.current || document.visibilityState === "hidden" || running.current || Date.now() - membershipLast.current < 30000) return;
+      membershipLast.current = Date.now();
+      void work(refreshVideoMembership);
+    };
+    window.addEventListener("mlmlive-membership-resume", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => { window.removeEventListener("mlmlive-membership-resume", resume); document.removeEventListener("visibilitychange", resume); };
+  }, [membershipOpen, form, detail]);
   useEffect(() => {
     work(refresh);
   }, []);
@@ -165,6 +207,7 @@ export default function VideoService() {
   }, [cursor, status, info, form, detail, busy, err, pageError]);
   const refreshCurrent=()=>work(async()=>{await refresh();if(r)await open(r.id,false,true);});
   return <main className={`ve ${r?"ve-detail-screen":form?"ve-form-screen":"ve-home-screen"}`} ref={scrollRef} onTouchStart={e=>{const scroller=scrollRef.current?.closest(".layout-scroll-container");pull.current=!form&&!busy&&(!scroller||scroller.scrollTop<=0)?e.touches[0].clientY:null;}} onTouchEnd={e=>{if(pull.current!==null&&e.changedTouches[0].clientY-pull.current>90)refreshCurrent();pull.current=null;}} onTouchCancel={()=>{pull.current=null;}}>
+    <MembershipPrompt open={membershipOpen} service="video" onClose={() => setMembershipOpen(false)} onRefresh={refreshVideoMembership}/>
     {!form && <header className="ve-topbar">
       {r ? <button aria-label="Back to requests" onClick={()=>{setDetail(null);setPlaying(false);setExpanded(false);}}><ArrowLeft size={21}/></button> : <Link to="/" aria-label="Back to home" className="ve-back"><ArrowLeft size={21}/></Link>}
       <strong>{r?"Request Details":<><span className="ve-brand-icon"><Play size={17} fill="currentColor"/></span> MLM LIVE</>}</strong>
@@ -211,7 +254,7 @@ export default function VideoService() {
         <article className={`ve-panel ve-credit${!b.eligible||b.available<=0?" ve-credit-action":""}`}>
           <div className="ve-credit-icon"><Coins size={25}/></div>
           <div className="ve-credit-copy"><strong>Video Credits</strong><div><b>{b.available}</b> Credits Available</div></div>
-          {b.eligible && b.available>0 ? <Link className="ve-outline ve-buy" to="/subscription">Manage Plan</Link> : <Link className="primary ve-credit-cta" to="/subscription"><Crown size={19} aria-hidden="true"/> {b.eligible?"Buy Credits":"Activate Video Service"}</Link>}
+          {b.eligible && b.available>0 ? <Link className="ve-outline ve-buy" to="/subscription">Manage Plan</Link> : <button type="button" className="primary ve-credit-cta" onClick={activateMembership}><Crown size={19} aria-hidden="true"/> {b.eligible ? (isAppWebView() ? "Membership Info" : "Buy Credits") : "Activate Video Service"}</button>}
         </article>
         {b.eligible&&b.available>0&&<button className="primary ve-new-request" onClick={()=>newForm(true)}><Plus size={23}/> New Video Request</button>}
         <div className="ve-list-heading"><h2>My Requests</h2><select aria-label="Filter requests by status" disabled={busy} value={status} onChange={e=>{const v=e.target.value;filter(v);setRows([]);page(null);setPageError("");work(()=>list(v));}}><option value="">All statuses</option>{info.statuses.map(s=><option key={s}>{s}</option>)}</select></div>

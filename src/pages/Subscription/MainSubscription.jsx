@@ -1,3 +1,6 @@
+import { isAppWebView, membershipFlag } from "../../services/membershipMode.mjs";
+import MembershipPrompt from "./MembershipPrompt";
+import { useAppWebView } from "../../services/useAppWebView";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -82,10 +85,20 @@ function ActiveCard({ grants, purchasedPlan, onInvoice, invoiceBusy }) {
 export default function MainSubscription() {
   const location = useLocation();
   const navigate = useNavigate();
+  const appOnly = useAppWebView();
   const [showPremiumPrompt, setShowPremiumPrompt] = useState(false);
+  const [showMembership, setShowMembership] = useState(false);
+  const [browserWelcome, setBrowserWelcome] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get("showMembership") !== "1") return;
+    if (membershipFlag(location.search)) setBrowserWelcome(true);
+    params.delete("showMembership");
+    navigate(location.pathname + (params.size ? "?" + params.toString() : "") + location.hash, { replace: true, state: location.state });
+  }, [location, navigate]);
   useEffect(() => {
     if (!location.state?.premiumPoster) return;
-    setShowPremiumPrompt(true);
+    if (isAppWebView()) setShowMembership(true); else setShowPremiumPrompt(true);
     const { premiumPoster, ...state } = location.state;
     navigate(location.pathname + location.search + location.hash, { replace: true, state });
   }, [location, navigate]);
@@ -116,12 +129,21 @@ export default function MainSubscription() {
     [legacyBusy, setLegacyBusy] = useState(false);
   // One same-URL history entry protects the internal checkout stack. Browser
   // Back and older native WebViews stay in the payment screen during processing.
+  // If native injection arrives after mount, immediately close purchase-only UI.
+  useEffect(() => {
+    if (!appOnly) return;
+    setDetails(false);
+    setCheckout(false);
+    setBrowserWelcome(false);
+    setShowPremiumPrompt(false);
+  }, [appOnly]);
   const internalBackRef = useRef(null);
-  const internalActive = checkout || details || showPremiumPrompt || view !== "plans";
+  const internalActive = !appOnly && (checkout || details || showPremiumPrompt || browserWelcome || view !== "plans");
   internalBackRef.current = { active: internalActive, checkout, back: () => {
     if (checkout) window.dispatchEvent(new Event("mlmlive-payment-back"));
     else if (details) setDetails(false);
     else if (showPremiumPrompt) setShowPremiumPrompt(false);
+    else if (browserWelcome) setBrowserWelcome(false);
     else setView("plans");
   }};
   useEffect(() => {
@@ -144,10 +166,8 @@ export default function MainSubscription() {
       internalBackRef.current.back();
     };
     window.addEventListener("popstate", pop);
-    window.ReactNativeWebView?.postMessage(JSON.stringify({ type: "PAYMENT_NAV_GUARD", active: true }));
     return () => {
       window.removeEventListener("popstate", pop);
-      window.ReactNativeWebView?.postMessage(JSON.stringify({ type: "PAYMENT_NAV_GUARD", active: false }));
     };
   }, [internalActive]);
   const [historyBusy, setHistoryBusy] = useState(false);
@@ -157,12 +177,13 @@ export default function MainSubscription() {
       if (!uid) {
         setLoading(false);
         setError("Sign in to view app plans.");
-        return;
+        return false;
       }
       const n = ++epoch.current;
       if (force) payments.invalidate();
       setLoading(true);
       setError("");
+      let success = false;
       try {
         const c = await payments.catalog(force);
         if (owner.current !== uid || epoch.current !== n) return;
@@ -171,12 +192,14 @@ export default function MainSubscription() {
         plansTabVisibility.fromEntitlement(uid, c.entitlement);
         historyLoaded.current = false;
         if (!payments.readPending() && c.pendingCheckout) payments.remember(c.pendingCheckout);
-        setPending(payments.readPending());
+        setPending(isAppWebView() && !payments.readPending()?.purchaseId ? null : payments.readPending());
+        success = true;
       } catch (e) {
         if (owner.current === uid && epoch.current === n) setError(paymentMessage(e));
       }
       if (owner.current !== uid || epoch.current !== n) return;
       setLoading(false);
+      return success;
     },
     [uid],
   );
@@ -206,7 +229,7 @@ export default function MainSubscription() {
     const resume = () => {
       if (
         document.visibilityState === "hidden" ||
-        checkout ||
+        checkout || showMembership ||
         Date.now() - last < 30000
       )
         return;
@@ -215,13 +238,13 @@ export default function MainSubscription() {
     };
     window.addEventListener("focus", resume);
     document.addEventListener("visibilitychange", resume);
-    window.addEventListener("mlmlive-payment-resume", resume);
+    window.addEventListener("mlmlive-membership-resume", resume);
     return () => {
       window.removeEventListener("focus", resume);
       document.removeEventListener("visibilitychange", resume);
-      window.removeEventListener("mlmlive-payment-resume", resume);
+      window.removeEventListener("mlmlive-membership-resume", resume);
     };
-  }, [reload, checkout]);
+  }, [reload, checkout, showMembership]);
   useEffect(() => {
     const next = (data.entitlement?.grants || [])
       .flatMap((g) => [g.startsAtMs, g.expiresAtMs])
@@ -257,7 +280,7 @@ export default function MainSubscription() {
     setChecking(true);
     setNotice("");
     try {
-      const result = await payments.check();
+      const result = isAppWebView() ? (payments.readPending()?.purchaseId ? await payments.recover(false) : null) : await payments.check();
       if (owner.current !== account) return;
       setPending(payments.readPending());
       if (isPaid(result)) await onPaid(result);
@@ -291,10 +314,11 @@ export default function MainSubscription() {
     }
   };
   const choose = (plan) => {
+    if (isAppWebView()) { setShowMembership(true); return; }
     setSelected(plan);
     setDetails(true);
   };
-  const available = data.entitlement
+  const available = !appOnly && data.entitlement
     ? eligiblePlans(catalog.plans, data.entitlement)
     : [];
   const groups = new Map();
@@ -372,7 +396,9 @@ export default function MainSubscription() {
           </div></div>
         </header>
       )}
-      <PaymentSheet open={showPremiumPrompt} title="Premium design" onClose={closePremiumPrompt}
+      <MembershipPrompt open={appOnly && showMembership} onClose={() => setShowMembership(false)} onRefresh={async () => { if (!await reload(true)) throw new Error("Could not refresh your membership. Please try again."); }}/>
+      <MembershipPrompt open={!appOnly && browserWelcome} browserWelcome onClose={() => setBrowserWelcome(false)} onAccess={() => { setBrowserWelcome(false); setView("plans"); requestAnimationFrame(() => document.querySelector(".mlm-available-plans")?.scrollIntoView({ block: "start", behavior: "smooth" })); }}/>
+      <PaymentSheet open={!appOnly && showPremiumPrompt} title="Premium design" onClose={closePremiumPrompt}
         footer={<button className="mlm-primary" onClick={closePremiumPrompt}>View plans</button>}>
         <p>Choose a Poster Design or Combo plan to download this premium design.</p>
       </PaymentSheet>
@@ -422,8 +448,8 @@ export default function MainSubscription() {
               {resultPaid
                 ? `${outcome.plan?.PlanName || "Your plan"} — payment verified.`
                 : resultPending
-                  ? "If money was debited, check this payment before paying again. This is the earlier order, not a new charge."
-                  : "This checkout is closed. You can choose a new plan. If money was debited, contact support with your order ID."}
+                  ? (appOnly ? "If money was debited, check payment status or contact support." : "If money was debited, check this payment before paying again. This is the earlier order, not a new charge.")
+                  : (appOnly ? "This checkout is closed. If money was debited, contact support with your order ID." : "This checkout is closed. You can choose a new plan. If money was debited, contact support with your order ID.")}
             </p>
             <div className="mlm-payment-summary">
               <p>
@@ -482,7 +508,7 @@ export default function MainSubscription() {
                     void reload(true);
                   }}
                 >
-                  View available plans
+                  {appOnly ? "Back to my plans" : "View available plans"}
                 </button>
               )}
               <button
@@ -502,7 +528,7 @@ export default function MainSubscription() {
                   <h3>{pending.checkout?.status === "created" ? "Previous checkout" : "Payment confirmation pending"}</h3>
                   <p>
                     {pending.plan?.PlanName || pending.checkout?.plan?.PlanName}{" "}
-                    · Check this order before paying again.
+                    · {appOnly ? "Check payment status." : "Check this order before paying again."}
                   </p>
                   <button disabled={checking} onClick={check}>
                     {checking ? "Checking…" : "Check payment"}
@@ -564,7 +590,8 @@ export default function MainSubscription() {
                         className="mlm-text-button"
                         onClick={() => {
                           payments.remember(p);
-                          setPending(payments.readPending());
+                          setPending(isAppWebView() && !payments.readPending()?.purchaseId ? null : payments.readPending());
+        success = true;
                           void check();
                         }}
                       >
@@ -602,7 +629,7 @@ export default function MainSubscription() {
                 {(view === "plans" || groups.size > 0) && (
                   <section className="mlm-active-list mlm-active-first" aria-label="My active plans">
                     {view === "plans" && <h2 className="mlm-section-heading">My Active Plans</h2>}
-                    {!loading && !error && groups.size === 0 && <p className="mlm-no-active">No active plans yet. Choose a plan below to get started.</p>}
+                    {!loading && !error && groups.size === 0 && <p className="mlm-no-active">{appOnly ? "No active membership yet." : "No active plans yet. Choose a plan below to get started."}</p>}
                     {[...groups.entries()].map(([id, grants]) => (
                       <ActiveCard
                         key={id}
@@ -618,6 +645,10 @@ export default function MainSubscription() {
                   <div className="mlm-loading" role="status">
                     Loading your plans…
                   </div>
+                ) : appOnly ? (
+                  <section className="mlm-action-list" aria-label="Membership information">
+                    <button onClick={() => setShowMembership(true)}><Crown size={20}/> Membership information <ChevronRight size={19}/></button>
+                  </section>
                 ) : data.entitlement && available.length > 0 ? (
                   <section
                     aria-label="Available plans"
@@ -657,7 +688,7 @@ export default function MainSubscription() {
                     onClick={() => setView(view === "my" ? "plans" : "my")}
                   >
                     <Crown size={20} />
-                    {view === "my" ? "View available plans" : "My plan"}
+                    {view === "my" ? (appOnly ? "My Active Plans" : "View available plans") : "My plan"}
                     <ChevronRight size={19} />
                   </button>
                   <button onClick={() => setView("history")}>
@@ -676,11 +707,12 @@ export default function MainSubscription() {
           </>
         )}
       </main>
-      <PlanModal
+      {!appOnly && <><PlanModal
         plan={selected}
         openA={details}
         setOpenA={setDetails}
         onProceedToCheckout={() => {
+          if (isAppWebView()) { setDetails(false); setShowMembership(true); return; }
           setDetails(false);
           setCheckout(true);
         }}
@@ -698,7 +730,7 @@ export default function MainSubscription() {
         }}
         onPendingChange={setPending}
         suggestedCoupon={catalog.suggestedCoupon}
-      />
+      /></>}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { isAppWebView } from "../services/membershipMode.mjs";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { db } from "@firebase-config";
@@ -87,7 +88,7 @@ export default function ExpiryAlertBanner() {
   const isTmrw  = daysLeft === 1;
 
   const label = isToday ? "Expires Today!" : isTmrw ? "Expires Tomorrow!" : `${daysLeft} Days Left`;
-  const sub   = isToday
+  const sub   = isAppWebView() ? "Your membership is nearing its expiry date." : isToday
     ? "Renew now to keep your premium access."
     : "Your subscription is about to expire. Renew to stay uninterrupted.";
 
@@ -132,7 +133,7 @@ export default function ExpiryAlertBanner() {
           style={{ touchAction: "manipulation", WebkitTapHighlightColor: "transparent", color: btnColor }}
           className="shrink-0 bg-white text-[11px] font-bold px-3 py-1.5 rounded-full active:scale-95 transition-transform"
         >
-          Renew
+          {isAppWebView() ? "View plan" : "Renew"}
         </button>
 
         <button

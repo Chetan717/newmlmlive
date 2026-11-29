@@ -1,3 +1,4 @@
+import { membershipLoginPath } from "./services/membershipMode.mjs";
 import { useNavigate } from "react-router";
 import logo from "/mlmboo2.ico";
 
@@ -23,7 +24,7 @@ export default function Onboarding() {
 
   const markDone = (path) => {
     localStorage.setItem("onboardingDone", "1");
-    navigate(path, { replace: true });
+    navigate(path === "/login" ? membershipLoginPath(window.location.pathname, window.location.search) : path, { replace: true });
   };
 
   return (

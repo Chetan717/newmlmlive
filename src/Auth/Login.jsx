@@ -1,3 +1,4 @@
+import { membershipLoginPath, membershipDestination as resolveMembershipDestination } from "../services/membershipMode.mjs";
 "use client";
 import { useEffect, useState, useRef } from "react";
 import logo from "/mlmboo2.ico";
@@ -37,6 +38,7 @@ const LOGIN_WALL_CARDS = [
 
 export function Login() {
   const navigate = useNavigate();
+  const membershipDestination = () => resolveMembershipDestination(window.location.search);
   const { refreshCompany } = useSelectedCompany();
 
   const [loading, setLoading]       = useState(false);
@@ -50,13 +52,13 @@ export function Login() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("session_expired") === "1") {
       toast.warning("Your secure 7-day session expired. Please login again.");
-      window.history.replaceState(window.history.state, "", "/login");
+      window.history.replaceState(window.history.state, "", membershipLoginPath("/login", window.location.search));
     } else if (params.get("session_invalid") === "1") {
       toast.warning("Your session is no longer valid. Please login again.");
-      window.history.replaceState(window.history.state, "", "/login");
+      window.history.replaceState(window.history.state, "", membershipLoginPath("/login", window.location.search));
     } else if (params.get("session_migrated") === "1") {
       toast.success("Security update applied. Please login again.");
-      window.history.replaceState(window.history.state, "", "/login");
+      window.history.replaceState(window.history.state, "", membershipLoginPath("/login", window.location.search));
     }
   }, []);
 
@@ -139,14 +141,14 @@ export function Login() {
         toast.success("Login Successful!");
         navigate(
           hasCompleteCompanyIdentity(getProfileCompanyIdentity(mlmProfile))
-            ? "/"
+            ? membershipDestination()
             : "/selectcomp",
         );
       } else {
         clearMlmProfileStorage();
         toast.success("Login Successful!");
         const company = await refreshCompany();
-        navigate(company ? "/" : "/selectcomp");
+        navigate(company ? membershipDestination() : "/selectcomp");
       }
     } catch (error) {
       const msg = getAuthErrorMessage(error);

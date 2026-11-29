@@ -1,4 +1,4 @@
-import { newPaymentRequestId } from "./paymentClientCore.mjs";
+import { assertBrowserPurchase } from "./membershipMode.mjs";
 let sdkPromise;
 function loadWebSdk() {
   if (window.Razorpay) return Promise.resolve();
@@ -14,14 +14,13 @@ function loadWebSdk() {
   return sdkPromise;
 }
 export async function ensurePaymentCheckout() {
-  if (window.ReactNativeWebView) {
-    if (!window.MLMLIVE_NATIVE_PAYMENT) throw new Error("Update MLM LIVE to the latest app version to make a secure payment.");
-    return;
-  }
+  assertBrowserPurchase();
   await loadWebSdk();
 }
 export async function openPaymentCheckout(checkout, user = {}) {
   await ensurePaymentCheckout();
+  // Native metadata can appear while the SDK is loading. Recheck before opening.
+  assertBrowserPurchase();
   const options = {
     key: checkout.keyId, order_id: checkout.orderId,
     amount: checkout.price.totalPaise, currency: "INR",
@@ -29,19 +28,6 @@ export async function openPaymentCheckout(checkout, user = {}) {
     prefill: { name: user.name || "", contact: String(user.mobileNo || ""), email: user.email || "" },
     theme: { color: "#2F80EA" },
   };
-  if (window.ReactNativeWebView) {
-    const requestId = newPaymentRequestId();
-    return new Promise((resolve) => {
-      const timeout = setTimeout(() => finish({ status: "pending" }), 20 * 60000);
-      const finish = (value) => { clearTimeout(timeout); window.removeEventListener("mlmlive-payment-result", listener); resolve(value); };
-      const listener = (event) => {
-        const data = event.detail;
-        if (data?.requestId === requestId) finish(data);
-      };
-      window.addEventListener("mlmlive-payment-result", listener);
-      window.ReactNativeWebView.postMessage(JSON.stringify({ type: "PAYMENT_OPEN", requestId, options }));
-    });
-  }
   return new Promise((resolve, reject) => {
     let finished = false;
     let failureMessage = "";

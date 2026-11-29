@@ -196,7 +196,7 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
     return promise;
   }
   return {
-    entitlement: async () => (await cached("paymentEntitlement", 30000)).entitlement,
+    entitlement: async (force = false) => (await cached("paymentEntitlement", 30000, {}, force)).entitlement,
     catalog: async (force = false) => rememberMode(await cached("paymentCatalog", 5 * 60000, {}, force)),
     history: async (cursor = null, force = false) => rememberMode(await cached("paymentHistory", 30000, { ...(cursor ? { cursor } : {}) }, force)),
     legacyHistory: (cursor = null) => cached("paymentLegacyHistory", 60000, { ...(cursor ? { cursor } : {}) }),

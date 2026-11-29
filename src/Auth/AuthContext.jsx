@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { membershipLoginPath } from "../services/membershipMode.mjs";
 import { onIdTokenChanged, signOut } from "firebase/auth";
 import { auth } from "@firebase-config";
 import {
@@ -98,12 +99,16 @@ export function AuthProvider({ children }) {
 
     const redirectToLogin = (reason) => {
       if (cancelled) return;
-      const target =
+      let target =
         reason === "expired"
           ? "/login?session_expired=1"
           : reason === "manual"
             ? "/login"
           : "/login?session_invalid=1";
+      if (reason !== "manual") {
+        const destination = membershipLoginPath(window.location.pathname, window.location.search);
+        if (destination.includes("?")) target += (target.includes("?") ? "&" : "?") + destination.split("?")[1];
+      }
       if (`${window.location.pathname}${window.location.search}` !== target) {
         window.location.replace(target);
       }

@@ -1,3 +1,5 @@
+import { isAppWebView } from "../../services/membershipMode.mjs";
+import MembershipPrompt from "../Subscription/MembershipPrompt";
 import React, {
   useState,
   useEffect,
@@ -820,6 +822,7 @@ function GeneralEditPage({
   const [musicModalOpen, setMusicModalOpen] = useState(false);
   const [captionModalOpen, setCaptionModalOpen] = useState(false);
   const [checkingPoster, setCheckingPoster] = useState(false);
+  const [membershipOpen, setMembershipOpen] = useState(false);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [presetLoadingUrl, setPresetLoadingUrl] = useState(null);
   const [deviceLoading, setDeviceLoading] = useState(false);
@@ -2001,7 +2004,7 @@ function GeneralEditPage({
       const allowed = await canExportPoster(selected.templateAccess,
         import.meta.env.VITE_PREMIUM_POSTER_ENABLED === "true", payments.entitlement);
       if (selectedForExport.current !== selected) return false;
-      if (!allowed) navigate("/subscription", { state: { premiumPoster: true } });
+      if (!allowed) { if (isAppWebView()) setMembershipOpen(true); else navigate("/subscription", { state: { premiumPoster: true } }); }
       return allowed;
     } catch {
       showToast("Could not verify your Poster plan. Check your connection and try again.", "error");
@@ -2913,6 +2916,7 @@ function GeneralEditPage({
           : "flex flex-col justify-start items-center w-full h-[calc(100dvh-60px)] overflow-hidden"
       }
     >
+      <MembershipPrompt open={membershipOpen} service="poster" onClose={() => setMembershipOpen(false)}/>
       {toast && <Toast message={toast.message} type={toast.type} />}
 
       <div

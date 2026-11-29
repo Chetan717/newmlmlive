@@ -59,3 +59,15 @@ test('membership prompt uses one themed access action per platform without redir
  assert.doesNotMatch(prompt,/href=|window\.open|location\.(assign|replace)|OPEN_MEMBERSHIP|app\.mlmlive\.in\/subscription/);
  assert.match(css,/\.mlm-plans \.mlm-membership-access\{background:#2f80ea;color:#fff/);
 });
+
+test('native video capability and Android alternate WebView UA identify legacy app',()=>{
+ for(const env of [{MLMLIVE_NATIVE_VIDEO_LINKS:true},{navigator:{userAgent:'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Version/4.0 Chrome/140.0 Mobile Safari/537.36'}},{navigator:{userAgent:'Mozilla/5.0 (Linux; Android 14; wv)'}}]){assert(isAppWebView(env));assert.throws(()=>assertBrowserPurchase(env));}
+ const store=new Map();const sessionStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};assert(isAppWebView({ReactNativeWebView:{},sessionStorage}));assert(isAppWebView({sessionStorage}));assert(!isAppWebView({}));
+});
+test('direct subscription route observes late native markers and suppresses purchase controls',()=>{
+ const main=read('src/pages/Subscription/MainSubscription.jsx');assert.match(main,/const appOnly = useAppWebView\(\)/);assert.match(main,/const available = !appOnly/);assert.match(main,/!appOnly && <><PlanModal/);assert.match(main,/if \(!appOnly\) return;\s*setDetails\(false\);\s*setCheckout\(false\)/);
+ const hook=read('src/services/useAppWebView.js');assert.match(hook,/timers.forEach\(clearTimeout\)/);assert.doesNotMatch(hook,/setInterval|fetch\(|httpsCallable/);
+});
+test('Razorpay is checked again after asynchronous SDK preparation',async()=>{
+ const old=Object.getOwnPropertyDescriptor(globalThis,'window');try{let opens=0;globalThis.window={Razorpay:class{constructor(){opens++;}}};const {openPaymentCheckout}=await import('../src/services/paymentCheckout.js');const promise=openPaymentCheckout({});globalThis.window.ReactNativeWebView={};await assert.rejects(promise,/independent website/);assert.equal(opens,0);}finally{if(old)Object.defineProperty(globalThis,'window',old);else delete globalThis.window;}
+});
