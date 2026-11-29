@@ -37,7 +37,7 @@ test('forced entitlement refresh bypasses old cache and coalesces in-flight requ
 test('purchase APIs are blocked centrally before Firebase invocation; app status path never creates or closes website checkout',()=>{
  const service=read('src/services/paymentService.js');assert.match(service,/\["paymentQuote", "paymentCreateOrder", "paymentVerify"\]\.includes\(name\)\) assertBrowserPurchase\(\)/);
  const main=read('src/pages/Subscription/MainSubscription.jsx');assert.match(main,/isAppWebView\(\) \? \(payments\.readPending\(\)\?\.purchaseId \? await payments\.recover\(false\)/);assert.match(main,/!appOnly && <><PlanModal/);assert.match(main,/: appOnly \? \(/);assert.match(main,/membershipFlag\(location.search\)/);
- const prompt=read('src/pages/Subscription/MembershipPrompt.jsx');assert.doesNotMatch(prompt,/app\.mlmlive\.in\/subscription|mlm-membership-address/);assert.doesNotMatch(prompt,/href=|window\.open|location\.(assign|replace)|OPEN_MEMBERSHIP/);
+ const prompt=read('src/pages/Subscription/MembershipPrompt.jsx');assert.match(prompt,/className="mlm-membership-address" dir="ltr">\{"app\.mlmlive\.in" \+ MEMBERSHIP_WEB_PATH\}/);assert.doesNotMatch(prompt,/href=|window\.open|location\.(assign|replace)|OPEN_MEMBERSHIP/);
  const editor=read('src/pages/Editor/GenralEditPage.jsx');assert.match(editor,/if \(!allowed\) \{ if \(isAppWebView\(\)\) setMembershipOpen\(true\)/);assert.match(editor,/canExportPoster\(selected.templateAccess/);
 });
 
@@ -48,15 +48,17 @@ test('independent website visit returns to subscription after login without show
  assert.equal(membershipDestination('?returnTo=https://evil.example',web),'/');assert.equal(membershipDestination('',web),'/');assert.equal(membershipLoginPath('/subscription','?showMembership=1',{ReactNativeWebView:{}}),'/login');
 });
 
-test('membership prompt uses one themed access action per platform without redirecting the app',()=>{
+test('membership prompt uses one themed access action and safe disabled-mode fallback',()=>{
  const prompt=read('src/pages/Subscription/MembershipPrompt.jsx');
  const css=read('src/pages/Subscription/membership.css');
  assert.match(prompt,/webWelcome \? <button[^>]+onClick=\{onAccess\}/);
- assert.match(prompt,/aria-expanded=\{showInstructions\} onClick=\{\(\) => setShowInstructions\(value => !value\)\}/);
- assert.match(prompt,/showInstructions && <div className="mlm-membership-instructions"/);
+ assert.match(prompt,/aria-expanded=\{showInstructions\} onClick=\{access\}/); assert.match(prompt,/if \(!canOpenMembership\(\)\) \{ setShowInstructions/);
+ assert.match(prompt,/!webWelcome && showInstructions \? <div className="mlm-membership-instructions"/);
+ assert.match(prompt,/heading\?\.scrollIntoView/);
+ assert.match(prompt,/showInstructions \? "Back to Membership" : "Access Membership"/);
  assert.match(prompt,/className="mlm-secondary" disabled=\{busy\} onClick=\{refresh\}/);
  assert.match(prompt,/setShowInstructions\(false\)/);
- assert.doesNotMatch(prompt,/href=|window\.open|location\.(assign|replace)|OPEN_MEMBERSHIP|app\.mlmlive\.in\/subscription/);
+ assert.doesNotMatch(prompt,/href=|window\.open|location\.(assign|replace)|OPEN_MEMBERSHIP/);
  assert.match(css,/\.mlm-plans \.mlm-membership-access\{background:#2f80ea;color:#fff/);
 });
 
@@ -70,4 +72,11 @@ test('direct subscription route observes late native markers and suppresses purc
 });
 test('Razorpay is checked again after asynchronous SDK preparation',async()=>{
  const old=Object.getOwnPropertyDescriptor(globalThis,'window');try{let opens=0;globalThis.window={Razorpay:class{constructor(){opens++;}}};const {openPaymentCheckout}=await import('../src/services/paymentCheckout.js');const promise=openPaymentCheckout({});globalThis.window.ReactNativeWebView={};await assert.rejects(promise,/independent website/);assert.equal(opens,0);}finally{if(old)Object.defineProperty(globalThis,'window',old);else delete globalThis.window;}
+});
+
+test('membership guide displays fixed plain-text flagged address without a login credential or navigation',()=>{
+ const prompt=read('src/pages/Subscription/MembershipPrompt.jsx');
+ assert.match(prompt,/<span className="mlm-membership-address" dir="ltr">\{"app\.mlmlive\.in" \+ MEMBERSHIP_WEB_PATH\}<\/span>/);
+ assert.equal('app.mlmlive.in'+MEMBERSHIP_WEB_PATH,'app.mlmlive.in/subscription?showMembership=1');
+ assert.doesNotMatch(prompt,/token=|password=|href=|window\.open|location\.(assign|replace)|OPEN_MEMBERSHIP/);
 });

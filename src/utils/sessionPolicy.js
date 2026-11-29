@@ -5,7 +5,9 @@ export const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
  * Browser storage is intentionally not trusted for the login time.
  */
 export function getSessionExpiresAt(claims) {
-  const authTimeSeconds = Number(claims?.auth_time);
+  const actual = Number(claims?.auth_time);
+  const original = Number(claims?.membershipSourceAuthTime ?? actual);
+  const authTimeSeconds = Math.min(actual, original);
   if (!Number.isFinite(authTimeSeconds) || authTimeSeconds <= 0) return null;
   return (authTimeSeconds * 1000) + SESSION_DURATION_MS;
 }

@@ -3,6 +3,14 @@
 <html lang="en">
   <head>
     <title>MLM LIVE</title>
+    <script>
+      // Capture and scrub the one-time credential before analytics or app scripts run.
+      if (location.pathname === '/auth/continue') {
+        const token = new URLSearchParams(location.hash.slice(1)).get('token');
+        window.__MLMLIVE_HANDOFF__ = token || '';
+        history.replaceState(null, '', '/auth/continue?showMembership=1');
+      }
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="description" content="MLM LIVE" />

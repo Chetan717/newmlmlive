@@ -15,6 +15,8 @@ import { installModalKeyboardGuard } from "./utils/modalKeyboard.js";
 import { installGlobalReferralCapture } from "./utils/referralCode.js";
 // import ScrollToTop from "./Pages/ScrollToTop.js";
 
+import { completeMembershipHandoff,finishHandoffNavigation } from "./services/membershipHandoff";
+
 installGlobalReferralCapture();
 
 function GlobalToastController() {
@@ -107,8 +109,8 @@ function ModalKeyboardController() {
   return null;
 }
 
+function mountApplication() {
 migrateStoredProfileAssetsToR2();
-
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary>
@@ -141,3 +143,29 @@ createRoot(document.getElementById("root")!).render(
     </ErrorBoundary>
   </StrictMode>,
 );
+
+}
+async function startApplication() {
+  if (window.location.pathname === '/auth/continue') {
+    const bridgeWindow = window as Window & { __MLMLIVE_HANDOFF__?: string };
+    const token = bridgeWindow.__MLMLIVE_HANDOFF__ || '';
+    delete bridgeWindow.__MLMLIVE_HANDOFF__;
+    const root = document.getElementById('root')!;
+    root.textContent = 'Connecting securely…';
+    try {
+      await completeMembershipHandoff(token);
+      try { localStorage.setItem('onboardingDone','1'); } catch {}
+      finishHandoffNavigation();
+    } catch (error) {
+      root.replaceChildren();
+      const panel = document.createElement('main');
+      panel.style.cssText='max-width:420px;margin:12vh auto;padding:24px;font:16px system-ui;text-align:center';
+      const title = document.createElement('h2'); title.textContent='Unable to continue automatically';
+      const message = document.createElement('p'); message.textContent='Open a fresh link from the app. If another account is signed in on this browser, sign out first.';
+      const button = document.createElement('a'); button.href='/'; button.textContent='Open MLM LIVE normally';
+      panel.append(title,message,button); root.append(panel); return;
+    }
+  }
+  mountApplication();
+}
+void startApplication();
