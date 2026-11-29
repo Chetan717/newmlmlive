@@ -19,6 +19,8 @@ import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import { useAuth } from "./Auth/AuthContext";
 import { useSelectedCompany } from "./Context/SelectedCompanyContext";
 import { runAppBackNavigation } from "./utils/appBackNavigation";
+import { isAppWebView } from "./services/membershipMode.mjs";
+import { hasVideoReturn, clearVideoReturn, hasActiveService } from "./services/membershipReturn.mjs";
 import {
   getPersistentPageScrollKey,
   getPersistentPageScrollTop,
@@ -346,6 +348,30 @@ function App({ skipInitialSplash = false } = {}) {
     return () =>
       window.removeEventListener("webviewBackPressed", handleBackPressed);
   }, [location.search, location.state, navigate, pathname]);
+
+  // Restore an interrupted video activation after Android killed the WebView.
+  // No calls on normal app startup or other routes; never disrupt the editor.
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!splashDone || authLoading || !uid || pathname !== "/" || !isAppWebView()) return;
+    let disposed = false, running = false, lastResume = -Infinity;
+    const check = async () => {
+      if (running || Date.now() - lastResume < 1000 || !hasVideoReturn(window.localStorage, uid)) return;
+      running = true; lastResume = Date.now();
+      try {
+        const { refreshMembership } = await import("./services/refreshMembership");
+        const entitlement = await refreshMembership({ fresh: true });
+        if (!disposed && window.location.pathname === "/" && hasActiveService(entitlement, "video")) {
+          clearVideoReturn(window.localStorage, uid);
+          navigate("/video-editing");
+        }
+      } catch { /* Keep home usable; the video screen has manual refresh. */ }
+      finally { running = false; }
+    };
+    void check();
+    window.addEventListener("mlmlive-membership-resume", check);
+    return () => { disposed = true; window.removeEventListener("mlmlive-membership-resume", check); };
+  }, [splashDone, authLoading, firebaseUser?.uid, pathname, navigate]);
 
   if (!splashDone) return <SplashScreen onDone={() => setSplashDone(true)} />;
 

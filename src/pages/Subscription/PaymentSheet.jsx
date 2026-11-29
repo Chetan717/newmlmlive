@@ -57,7 +57,7 @@ export default function PaymentSheet({
   if (!open) return null;
   return createPortal(
     <div
-      className="mlm-plans mlm-sheet-backdrop"
+      className={`mlm-plans mlm-sheet-backdrop ${variant === "center" ? "mlm-sheet-backdrop-center" : ""}`}
       data-payment-sheet="true"
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onClose?.();
@@ -69,7 +69,7 @@ export default function PaymentSheet({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`mlm-sheet ${variant === "screen" ? "mlm-sheet-screen" : ""}`}
+        className={`mlm-sheet ${variant === "screen" ? "mlm-sheet-screen" : variant === "center" ? "mlm-sheet-center" : ""}`}
       >
         <div className="mlm-sheet-handle" />
         <header className="mlm-sheet-heading">

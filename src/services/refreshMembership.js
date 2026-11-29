@@ -3,11 +3,11 @@ import { payments } from "./paymentService";
 import { plansTabVisibility } from "./plansTabVisibility.mjs";
 // Deduplicate repeated clicks and foreground events for the same account.
 const recent = new Map();
-export async function refreshMembership() {
+export async function refreshMembership({ fresh = false } = {}) {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error("Please sign in to check your membership.");
   const old = recent.get(uid);
-  if (old && (old.running || Date.now() - old.at < 15000)) return old.promise;
+  if (old && (old.running || (!fresh && Date.now() - old.at < 15000))) return old.promise;
   const entry = { running: true, at: Date.now(), promise: null };
   entry.promise = Promise.resolve().then(() => payments.entitlement(true)).then(value => {
     if (auth.currentUser?.uid !== uid) throw new Error("Your account changed. Please try again.");

@@ -58,7 +58,7 @@ test('integration keeps crown, navigation guard and route; only verified state r
   assert.match(tab,/PlansCrown\.css/); assert.match(tab,/mlmlive-video-navigate/);
   const sub=read('src/pages/Subscription/MainSubscription.jsx');
   assert.match(sub,/plansTabVisibility\.fromEntitlement\(uid, c\.entitlement\)/);
-  assert.match(sub,/if \(!isPaid\(result\)\) return;\s*if \(uid && owner\.current === uid\) plansTabVisibility\.fromPayment/);
+  assert.match(sub,/if \(!isPaid\(result\) \|\| !uid \|\| owner\.current !== uid\) return;\s*plansTabVisibility\.fromPayment/);
 });
 test('video activation resolves platform at click time; shared blue theme and 5-row pagination retained',()=>{
   const video=read('src/pages/Video/VideoService.jsx'); const css=read('src/pages/Video/Video.css');

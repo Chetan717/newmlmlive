@@ -1,5 +1,7 @@
 import { isAppWebView, activateVideoMembership } from "../../services/membershipMode.mjs";
 import { refreshMembership } from "../../services/refreshMembership";
+import { auth } from "../../Firebase";
+import { markVideoReturn, hasVideoReturn, clearVideoReturn, videoMembershipResult } from "../../services/membershipReturn.mjs";
 import MembershipPrompt from "../Subscription/MembershipPrompt";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -63,7 +65,7 @@ export default function VideoService() {
     [pageError, setPageError] = useState(""),
     [loadingMore, setLoadingMore] = useState(false);
   const [membershipOpen, setMembershipOpen] = useState(false);
-  const membershipInterest = useRef(false), membershipLast = useRef(0), membershipRefresh = useRef(null);
+  const membershipInterest = useRef(false), membershipLast = useRef(-Infinity), membershipRefresh = useRef(null);
   const running = useRef(false), pull = useRef(null), loadBoundary = useRef(null);
   async function work(fn) {
     if (running.current) return;
@@ -102,7 +104,8 @@ export default function VideoService() {
   const balanceRequest = useRef(null);
   async function refreshBalance() {
     if (balanceRequest.current) return balanceRequest.current;
-    const request = api("dashboard").then(value => { setInfo(value); return value; }).finally(() => { balanceRequest.current = null; });
+    const uid = auth.currentUser?.uid;
+    const request = api("dashboard").then(value => { if (!uid || auth.currentUser?.uid !== uid) throw new Error("Your account changed. Please try again."); setInfo(value); return value; }).finally(() => { balanceRequest.current = null; });
     balanceRequest.current = request;
     return request;
   }
@@ -112,17 +115,22 @@ export default function VideoService() {
   function activateMembership() {
     activateVideoMembership({ navigate, showPrompt: () => {
       membershipInterest.current = true;
-      membershipLast.current = Date.now();
+      markVideoReturn(window.localStorage, auth.currentUser?.uid);
       setMembershipOpen(true);
     }});
   }
   async function refreshVideoMembership() {
     if (membershipRefresh.current) return membershipRefresh.current;
-    const pending = Promise.all([refreshMembership(), refreshBalance()]).then(([, next]) => {
-      membershipLast.current = Date.now();
-      const active = next?.balance?.eligible && next.balance.available > 0;
-      if (active) membershipInterest.current = false;
-      return active ? "Membership active. Your video credits are ready." : "Membership refreshed. No available video credits yet.";
+    const uid = auth.currentUser?.uid;
+    const pending = Promise.all([refreshMembership({ fresh: true }), refreshBalance()]).then(([, next]) => {
+      if (!uid || auth.currentUser?.uid !== uid) throw new Error("Your account changed. Please try again.");
+      const result = videoMembershipResult(next?.balance);
+      if (result.active) {
+        membershipInterest.current = false;
+        clearVideoReturn(window.localStorage, uid);
+        setMembershipOpen(false);
+      }
+      return result;
     }).finally(() => { membershipRefresh.current = null; });
     membershipRefresh.current = pending;
     return pending;
@@ -130,16 +138,21 @@ export default function VideoService() {
   useEffect(() => {
     if (!isAppWebView() || membershipOpen || form || detail) return;
     const resume = () => {
-      if (!membershipInterest.current || document.visibilityState === "hidden" || running.current || Date.now() - membershipLast.current < 30000) return;
+      if ((!membershipInterest.current && !hasVideoReturn(window.localStorage, auth.currentUser?.uid)) || document.visibilityState === "hidden" || Date.now() - membershipLast.current < 1000) return;
       membershipLast.current = Date.now();
-      void work(refreshVideoMembership);
+      // Popup may have been closed while the purchase was being made.
+      void refreshVideoMembership().catch(e => error(e?.message || "Could not refresh membership. Please try again."));
     };
     window.addEventListener("mlmlive-membership-resume", resume);
     document.addEventListener("visibilitychange", resume);
     return () => { window.removeEventListener("mlmlive-membership-resume", resume); document.removeEventListener("visibilitychange", resume); };
   }, [membershipOpen, form, detail]);
   useEffect(() => {
-    work(refresh);
+    work(async () => {
+      await refresh();
+      // A cold start can land here after a pending app-origin activation.
+      if (isAppWebView() && hasVideoReturn(window.localStorage, auth.currentUser?.uid)) await refreshVideoMembership();
+    });
   }, []);
   async function open(id, play = false, preserve = false) {
     if (!preserve) { setPlaying(play); setExpanded(false); setDetailTab(play ? "Videos" : "Details"); }

@@ -1,5 +1,7 @@
 import { isAppWebView, membershipFlag } from "../../services/membershipMode.mjs";
 import MembershipPrompt from "./MembershipPrompt";
+import MembershipActivated from "./MembershipActivated";
+import { markBrowserReturn, hasBrowserReturn, clearBrowserReturn, isVerifiedActivePurchase } from "../../services/membershipReturn.mjs";
 import { useAppWebView } from "../../services/useAppWebView";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -86,16 +88,26 @@ export default function MainSubscription() {
   const location = useLocation();
   const navigate = useNavigate();
   const appOnly = useAppWebView();
+  const { user } = useAuth(),
+    uid = user?.uid,
+    owner = useRef(uid),
+    epoch = useRef(0);
+  owner.current = uid;
+  const [returnSuccess, setReturnSuccess] = useState(null);
+  const dismissReturn = useCallback(() => setReturnSuccess(null), []);
   const [showPremiumPrompt, setShowPremiumPrompt] = useState(false);
   const [showMembership, setShowMembership] = useState(false);
   const [browserWelcome, setBrowserWelcome] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    if (params.get("showMembership") !== "1") return;
-    if (membershipFlag(location.search)) setBrowserWelcome(true);
+    if (params.get("showMembership") !== "1" || !uid) return;
+    if (membershipFlag(location.search)) {
+      markBrowserReturn(window.sessionStorage, uid);
+      setBrowserWelcome(true);
+    }
     params.delete("showMembership");
     navigate(location.pathname + (params.size ? "?" + params.toString() : "") + location.hash, { replace: true, state: location.state });
-  }, [location, navigate]);
+  }, [location, navigate, uid]);
   useEffect(() => {
     if (!location.state?.premiumPoster) return;
     if (isAppWebView()) setShowMembership(true); else setShowPremiumPrompt(true);
@@ -103,11 +115,6 @@ export default function MainSubscription() {
     navigate(location.pathname + location.search + location.hash, { replace: true, state });
   }, [location, navigate]);
   const closePremiumPrompt = useCallback(() => setShowPremiumPrompt(false), []);
-  const { user } = useAuth(),
-    uid = user?.uid,
-    owner = useRef(uid),
-    epoch = useRef(0);
-  owner.current = uid;
   const [catalog, setCatalog] = useState({
       plans: [],
       mode: "",
@@ -136,11 +143,13 @@ export default function MainSubscription() {
     setCheckout(false);
     setBrowserWelcome(false);
     setShowPremiumPrompt(false);
+    setReturnSuccess(null);
   }, [appOnly]);
   const internalBackRef = useRef(null);
-  const internalActive = !appOnly && (checkout || details || showPremiumPrompt || browserWelcome || view !== "plans");
+  const internalActive = !appOnly && (checkout || details || showPremiumPrompt || browserWelcome || returnSuccess || view !== "plans");
   internalBackRef.current = { active: internalActive, checkout, back: () => {
-    if (checkout) window.dispatchEvent(new Event("mlmlive-payment-back"));
+    if (returnSuccess) setReturnSuccess(null);
+    else if (checkout) window.dispatchEvent(new Event("mlmlive-payment-back"));
     else if (details) setDetails(false);
     else if (showPremiumPrompt) setShowPremiumPrompt(false);
     else if (browserWelcome) setBrowserWelcome(false);
@@ -193,7 +202,7 @@ export default function MainSubscription() {
         historyLoaded.current = false;
         if (!payments.readPending() && c.pendingCheckout) payments.remember(c.pendingCheckout);
         setPending(isAppWebView() && !payments.readPending()?.purchaseId ? null : payments.readPending());
-        success = true;
+        success = c.entitlement || false;
       } catch (e) {
         if (owner.current === uid && epoch.current === n) setError(paymentMessage(e));
       }
@@ -211,6 +220,7 @@ export default function MainSubscription() {
     setData({ items: [], entitlement: null, cursor: null });
     setLegacy(null);
     setOutcome(null);
+    setReturnSuccess(null);
     setView("plans");
     setDetails(false);
     setCheckout(false);
@@ -263,14 +273,19 @@ export default function MainSubscription() {
   }, [view]);
   const onPaid = useCallback(
     async (result) => {
-      if (!isPaid(result)) return;
-      if (uid && owner.current === uid) plansTabVisibility.fromPayment(uid, result);
+      if (!isPaid(result) || !uid || owner.current !== uid) return;
+      plansTabVisibility.fromPayment(uid, result);
       setOutcome(result);
       setView("result");
       setDetails(false);
       setCheckout(false);
       setPending(null);
-      await reload(true);
+      const entitlement = await reload(true);
+      if (owner.current === uid && !isAppWebView() && hasBrowserReturn(window.sessionStorage, uid) && isVerifiedActivePurchase(result, entitlement)) {
+        clearBrowserReturn(window.sessionStorage, uid);
+        setBrowserWelcome(false);
+        setReturnSuccess(result);
+      }
     },
     [reload, uid],
   );
@@ -396,7 +411,8 @@ export default function MainSubscription() {
           </div></div>
         </header>
       )}
-      <MembershipPrompt open={appOnly && showMembership} onClose={() => setShowMembership(false)} onRefresh={async () => { if (!await reload(true)) throw new Error("Could not refresh your membership. Please try again."); }}/>
+      <MembershipActivated open={!appOnly && Boolean(returnSuccess)} result={returnSuccess} onClose={dismissReturn}/>
+      <MembershipPrompt open={appOnly && showMembership} onClose={() => setShowMembership(false)} onRefresh={async () => { const entitlement = await reload(true); if (!entitlement) throw new Error("Could not refresh your membership. Please try again."); return entitlement; }}/>
       <MembershipPrompt open={!appOnly && browserWelcome} browserWelcome onClose={() => setBrowserWelcome(false)} onAccess={() => { setBrowserWelcome(false); setView("plans"); requestAnimationFrame(() => document.querySelector(".mlm-available-plans")?.scrollIntoView({ block: "start", behavior: "smooth" })); }}/>
       <PaymentSheet open={!appOnly && showPremiumPrompt} title="Premium design" onClose={closePremiumPrompt}
         footer={<button className="mlm-primary" onClick={closePremiumPrompt}>View plans</button>}>

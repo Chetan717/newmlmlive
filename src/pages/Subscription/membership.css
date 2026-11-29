@@ -5,3 +5,23 @@
 .mlm-membership-access svg{color:#ffe19a;flex-shrink:0}
 .mlm-membership-instructions{display:flex;flex-direction:column;gap:7px;width:100%;padding:13px;border-radius:12px;background:#f0f6ff;color:#475569;text-align:center}
 .mlm-membership-instructions strong{color:#172b4d;font-size:14px}.mlm-membership-instructions span{color:#475569;font-size:13px;overflow-wrap:anywhere}
+
+/* V24: compact, branded return flow; no change to other checkout sheets. */
+.mlm-membership-prompt .mlm-membership-warning{color:#b42318;background:#fff1f0;border:1px solid #f8d4d1;padding:10px 13px;border-radius:11px;width:100%;box-sizing:border-box;font-size:13px;font-weight:600;line-height:1.45}
+.mlm-plans.mlm-sheet-backdrop-center{align-items:center;padding:18px;box-sizing:border-box;z-index:1100;background:#15284680}
+.mlm-sheet.mlm-sheet-center{max-width:400px;max-height:calc(100dvh - 36px);border-radius:24px;overflow:hidden;background:#fff;box-shadow:0 18px 65px #172b4d38}
+.mlm-sheet-center .mlm-sheet-handle{display:none}
+.mlm-sheet-center .mlm-sheet-heading{padding:16px 18px 4px}
+.mlm-sheet-center .mlm-sheet-heading h2{font-size:16px;color:#172b4d;font-weight:700}
+.mlm-sheet-center .mlm-sheet-content{padding:12px 24px 22px}
+.mlm-sheet-center .mlm-sheet-footer{border-top:1px solid #eaf0f7;padding:14px 20px 17px;gap:8px;background:#fff}
+.mlm-activated-content{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;color:#52627a}
+.mlm-activated-logo{object-fit:contain;width:54px;height:54px}
+.mlm-activated-check{width:68px;height:68px;display:grid;place-items:center;border-radius:50%;background:#e9f3ff;color:#2f80ea}
+.mlm-activated-content h3{margin:0;font-size:25px;font-weight:750;letter-spacing:-.03em;color:#172b4d}
+.mlm-activated-content p{margin:0;font-size:14px;line-height:1.55}
+.mlm-activated-plan{padding:8px 13px;border-radius:10px;background:#edf5ff;color:#1b65bf;font-size:13px;font-weight:650;max-width:100%;overflow-wrap:anywhere}
+.mlm-activated-content .mlm-activated-note{font-size:13px;color:#64748b}
+.mlm-plans .mlm-go-to-app{display:flex;align-items:center;justify-content:center;gap:9px;background:#2f80ea;color:#fff;min-height:48px;text-decoration:none;border:0;border-radius:12px;font-size:15px;font-weight:700;box-sizing:border-box;box-shadow:0 3px 10px #2f80ea24}
+.mlm-plans .mlm-stay-web{background:transparent;border:0;color:#246dc8;font-size:14px;font-weight:650;min-height:42px;cursor:pointer}
+.mlm-app-return-help{color:#64748b;text-align:center;line-height:1.4;font-size:12px}

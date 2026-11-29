@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {activateVideoMembership,isAppWebView} from '../src/services/membershipMode.mjs';
+import {markVideoReturn} from '../src/services/membershipReturn.mjs';
 const require=createRequire(import.meta.url);
 const ts=require('typescript');
 const source=readFileSync(new URL('../src/pages/Video/VideoService.jsx',import.meta.url),'utf8');
@@ -17,7 +18,7 @@ const render=(eligible,available,app=false,env=app?{ReactNativeWebView:{}}:{},ev
  const React={createElement:(type,props,...children)=>typeof type==='function'?type({...props,children}):({type,props:props||{},children}),Fragment:'fragment'};
  const useState=value=>{ const index=i++; return [index===0?{balance:{eligible,available},statuses:[],name:'Customer'}:value,next=>events.push([index,next])]; };
  const useRef=value=>({current:value});const useEffect=()=>{};
- return new Function('React','useState','useRef','useEffect','isAppWebView','activateVideoMembership','useNavigate',...symbols,compiled.outputText+'\nreturn VideoService();')(React,useState,useRef,useEffect,()=>isAppWebView(env),args=>activateVideoMembership(args,env),()=>path=>events.push(["navigate",path]),...symbols);
+ return new Function('React','useState','useRef','useEffect','isAppWebView','activateVideoMembership','useNavigate','markVideoReturn','auth','window',...symbols,compiled.outputText+'\nreturn VideoService();')(React,useState,useRef,useEffect,()=>isAppWebView(env),args=>activateVideoMembership(args,env),()=>path=>events.push(["navigate",path]),markVideoReturn,{currentUser:{uid:"u"}},{localStorage:{setItem(){}}},...symbols);
 };
 function nodes(tree){return Array.isArray(tree)?tree.flatMap(nodes):tree&&typeof tree==='object'?[tree,...nodes(tree.children)]:[];}
 const withClass=(tree,name)=>nodes(tree).filter(n=>n.props?.className?.split(' ').includes(name));
