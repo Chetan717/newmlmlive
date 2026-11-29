@@ -304,7 +304,7 @@ function PersistentPages({
   );
 }
 
-function App() {
+function App({ skipInitialSplash = false } = {}) {
   const { user: firebaseUser, loading: authLoading } = useAuth();
   const {
     selectedCompany,
@@ -313,7 +313,7 @@ function App() {
   const navigate = useNavigate();
   const location = useLocation();
   const { pathname } = location;
-  const [splashDone, setSplashDone] = useState(false);
+  const [splashDone, setSplashDone] = useState(skipInitialSplash);
   const nativeBackBusyRef = useRef(false);
 
   const showOnboarding =

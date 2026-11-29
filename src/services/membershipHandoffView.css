@@ -1,0 +1,31 @@
+/* Scoped only to the pre-React membership handoff screen. */
+.mlm-handoff-shell {
+  color-scheme: light;
+  min-height: 100vh; min-height: 100dvh;
+  display: grid; place-items: center;
+  padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at top, #dbeaff 0%, #f3f7fd 48%, #f4f6fb 100%);
+  color: #172b4d; font-family: Figtree, system-ui, sans-serif;
+}
+.mlm-handoff-card {
+  box-sizing: border-box; width: 100%; max-width: 416px; min-width: 0;
+  padding: 30px 26px 25px; background: #fff; border: 1px solid #e2eaf5;
+  border-radius: 26px; box-shadow: 0 14px 48px rgba(31,79,145,.10); text-align: center;
+}
+.mlm-handoff-brand { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.mlm-handoff-logo { display: block; width: 72px; height: 72px; object-fit: contain; }
+.mlm-handoff-wordmark { color: #172b4d; font-size: 20px; font-weight: 800; letter-spacing: .055em; }
+.mlm-handoff-eyebrow { display: inline-block; margin: 13px 0 25px; padding: 6px 11px; border-radius: 999px; background: #eaf3ff; color: #205fac; font-size: 10px; font-weight: 800; letter-spacing: .09em; }
+.mlm-handoff-status { display: grid; place-items: center; width: 52px; height: 52px; margin: 0 auto 16px; border-radius: 50%; font-size: 28px; line-height: 1; font-weight: 700; color: #2468c6; background: #eaf3ff; }
+.mlm-handoff-status--loading { width: 38px; height: 38px; background: transparent; border: 3px solid #dbeaff; border-top-color: #2f80ea; animation: mlm-handoff-spin .8s linear infinite; }
+.mlm-handoff-status--conflict { color: #9b651a; background: #fff3db; }
+.mlm-handoff-title { margin: 0 0 10px; font-size: 23px; font-weight: 800; line-height: 1.26; letter-spacing: -.025em; color: #172b4d; }
+.mlm-handoff-message { margin: 0; font-size: 15px; line-height: 1.55; color: #52647c; overflow-wrap: anywhere; }
+.mlm-handoff-note { margin: 20px 0; padding: 14px; border: 1px solid #e2eaf5; border-radius: 13px; background: #f6f9fe; text-align: left; font-size: 13px; line-height: 1.55; color: #405775; }
+.mlm-handoff-action { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 49px; padding: 12px 16px; border-radius: 13px; color: #fff !important; background: #236fce; text-decoration: none; font-size: 15px; font-weight: 750; box-shadow: 0 5px 14px rgba(35,111,206,.18); }
+.mlm-handoff-action:focus-visible { outline: 3px solid #2f80ea; outline-offset: 4px; }
+.mlm-handoff-action:active { background: #1454c5; }
+.mlm-handoff-footer { margin: 20px 0 0; font-size: 12px; line-height: 1.45; color: #61738b; }
+@keyframes mlm-handoff-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mlm-handoff-status--loading { animation: none; } }
+@media (max-width: 350px) { .mlm-handoff-shell { padding: 16px 12px; } .mlm-handoff-card { padding: 24px 18px; } }

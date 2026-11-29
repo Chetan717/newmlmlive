@@ -37,25 +37,11 @@ export async function completeMembershipHandoff(token) {
   if((auth.currentUser?.uid||null)!==before) throw new Error('Browser account changed. Open a new link.');
   if(data?.reuse && !isManualLogoutMarked()) return;
   if(typeof data?.customToken!=='string') throw new Error('Sign in on the website and try again.');
-  // Confirm identity on a new browser to prevent login CSRF / accidental account mix-ups.
-  await confirmAccount(data.maskedMobile);
-  if((auth.currentUser?.uid||null)!==before) throw new Error('Browser account changed. Open a new link.');
+  // The explicit Access Membership click in the app starts the one-time handoff.
+  // Never replace a different signed-in account; the server also enforces this.
   await setPersistence(auth,browserLocalPersistence);
-  clearManualLogoutMarker();
+  if((auth.currentUser?.uid||null)!==before) throw new Error('Browser account changed. Open a new link.');
   await signInWithCustomToken(auth,data.customToken);
-}
-function confirmAccount(maskedMobile) {
-  return new Promise((resolve,reject)=>{
-    const root=document.getElementById('root');
-    root.replaceChildren();
-    const panel=document.createElement('main');panel.style.cssText='max-width:420px;margin:12vh auto;padding:24px;font:16px system-ui;text-align:center';
-    const title=document.createElement('h2');title.textContent='Continue to MLM LIVE';
-    const text=document.createElement('p');text.textContent='Confirm your account '+String(maskedMobile||'')+' to continue securely without entering your PIN.';
-    const button=document.createElement('button');button.textContent='Continue securely';button.style.cssText='background:#2f80ea;color:#fff;padding:14px 24px;border:0;border-radius:10px;font-weight:bold';
-    const cancel=document.createElement('button');cancel.textContent='Cancel';cancel.style.cssText='display:block;margin:16px auto;padding:10px';
-    button.onclick=()=>{button.disabled=true;resolve();};cancel.onclick=()=>reject(new Error('Login cancelled. Open a new link or sign in normally.'));
-    panel.append(title,text,button,cancel);root.append(panel);
-    setTimeout(()=>reject(new Error('Confirmation expired. Open a new link.')),60_000);
-  });
+  clearManualLogoutMarker();
 }
 export function finishHandoffNavigation(){window.history.replaceState(null,'',MEMBERSHIP_WEB_PATH);}
