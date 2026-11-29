@@ -4,20 +4,28 @@ import { app,auth } from '@firebase-config';
 import { clearManualLogoutMarker,isManualLogoutMarked } from '../utils/authStorage';
 import { getSessionExpiresAt,isSessionExpired } from "../utils/sessionPolicy";
 import { isAppWebView,MEMBERSHIP_WEB_PATH } from './membershipMode.mjs';
+import { membershipBridgeError, waitForMembershipBridge, requestMembershipBrowser } from './membershipBrowserBridge.mjs';
 const call=()=>httpsCallable(getFunctions(app,'asia-south1'),'membershipHandoff');
 export function canOpenMembership(env=window) {
-  return import.meta.env.VITE_MEMBERSHIP_HANDOFF_ENABLED==='true' && isAppWebView(env) && env.MLMLIVE_MEMBERSHIP_HANDOFF===true && typeof env.ReactNativeWebView?.postMessage==='function';
+  return !membershipBridgeError(import.meta.env.VITE_MEMBERSHIP_HANDOFF_ENABLED==='true', env, isAppWebView(env));
 }
 export async function openMembershipBrowser() {
-  if(!canOpenMembership()) throw new Error('Please update the app or sign in on the website.');
+  await waitForMembershipBridge(import.meta.env.VITE_MEMBERSHIP_HANDOFF_ENABLED==='true', window, isAppWebView);
   const uid=auth.currentUser?.uid;
   if(!uid || isManualLogoutMarked()) throw new Error('Please sign in again.');
   const result = await auth.currentUser.getIdTokenResult();
   if(isSessionExpired(getSessionExpiresAt(result.claims)) || auth.currentUser?.uid!==uid || isManualLogoutMarked()) throw new Error('Please sign in again.');
-  const {data}=await call()({action:'issue'});
+  let data;
+  try { ({data}=await call()({action:'issue'})); } catch (error) {
+    if (error?.code === 'functions/failed-precondition') throw new Error('Secure membership access is disabled on the server.');
+    if (error?.code === 'functions/not-found') throw new Error('Membership service is not deployed yet. Please contact support.');
+    if (error?.code === 'functions/unauthenticated') throw new Error('Please sign in again.');
+    if (error?.code === 'functions/resource-exhausted') throw new Error('Please wait before trying again.');
+    throw new Error('Unable to connect to the membership service. Please try again.');
+  }
   if(auth.currentUser?.uid!==uid || isManualLogoutMarked()) throw new Error('Your account changed. Please try again.');
   if(!/^[A-Za-z0-9_-]{43}$/.test(data?.token||'')) throw new Error('Unable to open membership. Please try again.');
-  window.ReactNativeWebView.postMessage(JSON.stringify({type:'OPEN_MEMBERSHIP_BROWSER',token:data.token}));
+  return await requestMembershipBrowser(window,data.token);
 }
 // Runs before React/auth routing and after index.html strips the fragment.
 export async function completeMembershipHandoff(token) {
