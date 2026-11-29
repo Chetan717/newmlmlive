@@ -1,0 +1,7 @@
+.mlm-membership-prompt{text-align:center;display:flex;flex-direction:column;align-items:center;gap:11px;padding:8px 2px 14px;color:#475569}
+.mlm-membership-crown{display:grid;place-items:center;width:72px;height:72px;border-radius:23px;color:#bd8812;background:linear-gradient(145deg,#fff4d7,#ffedb4)}
+.mlm-membership-prompt h3{font-size:20px;font-weight:750;color:#172b4d;margin:0}.mlm-membership-prompt p{font-size:14px;line-height:1.5;margin:0}.mlm-membership-prompt small{font-size:12px}
+.mlm-plans .mlm-membership-access{background:#2f80ea;color:#fff;border:0;box-shadow:0 3px 8px #2f80ea26}
+.mlm-membership-access svg{color:#ffe19a;flex-shrink:0}
+.mlm-membership-instructions{display:flex;flex-direction:column;gap:7px;width:100%;padding:13px;border-radius:12px;background:#f0f6ff;color:#475569;text-align:center}
+.mlm-membership-instructions strong{color:#172b4d;font-size:14px}.mlm-membership-instructions span{color:#475569;font-size:13px;overflow-wrap:anywhere}
