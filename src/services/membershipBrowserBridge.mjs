@@ -1,27 +1,34 @@
 // The native bridge sends an acknowledgement only after asking the OS to open
 // the fixed membership URL. Never expose the handoff token in UI or events.
+const MEMBERSHIP_BROWSER_ORIGIN = 'https://app.mlmlive.in';
+const validToken = token => /^[A-Za-z0-9_-]{43}$/.test(token || '');
+export function buildMembershipBrowserUrl(token) {
+  if (!validToken(token)) throw new Error('Unable to generate a secure login. Please try again.');
+  return `${MEMBERSHIP_BROWSER_ORIGIN}/auth/continue?showMembership=1#token=${encodeURIComponent(token)}`;
+}
+export function hasMembershipNativeBridge(env) {
+  return env.MLMLIVE_MEMBERSHIP_HANDOFF === true && typeof env.ReactNativeWebView?.postMessage === 'function';
+}
 export function membershipBridgeError(enabled, env, appWebView) {
   if (!enabled) return 'Membership browser access is disabled by the website configuration.';
   if (!appWebView) return 'Open this action inside the MLM LIVE app.';
-  if (env.MLMLIVE_MEMBERSHIP_HANDOFF !== true || typeof env.ReactNativeWebView?.postMessage !== 'function') return 'This installed app does not support opening membership in your browser. Browser handoff requires the V17 or newer app bridge.';
   return '';
 }
-// Wait only on an explicit tap. No network request or token issuance occurs
-// until the installed app has advertised its existing handoff capability.
-export async function waitForMembershipBridge(enabled, env, detectApp, timeoutMs = 2000, intervalMs = 50) {
-  if (!enabled) throw new Error(membershipBridgeError(false, env, false));
-  const deadline = Date.now() + timeoutMs;
-  while (true) {
-    const error = membershipBridgeError(true, env, detectApp(env));
-    if (!error) return;
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) throw new Error(error);
-    await new Promise(resolve => setTimeout(resolve, Math.min(intervalMs, remaining)));
-  }
+// A new window is a request to the WebView host, not a guaranteed OS launch.
+// Do not navigate the current WebView or weaken the native allowlist.
+export function openMembershipUrl(env, token) {
+  const url = buildMembershipBrowserUrl(token);
+  if (typeof env.open !== 'function') throw new Error('Browser opening is unavailable in this app.');
+  try { env.open(url, '_blank', 'noopener,noreferrer'); }
+  catch { throw new Error('Unable to open your browser. Please try again.'); }
+  return { acknowledged: false };
 }
 export function requestMembershipBrowser(env, token, timeoutMs = 15000) {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token || '')) return Promise.reject(new Error('Unable to generate a secure login. Please try again.'));
-  if (env.MLMLIVE_MEMBERSHIP_HANDOFF !== true || typeof env.ReactNativeWebView?.postMessage !== 'function') return Promise.reject(new Error('Browser handoff is not available in this installed app.'));
+  if (!validToken(token)) return Promise.reject(new Error('Unable to generate a secure login. Please try again.'));
+  if (!hasMembershipNativeBridge(env)) {
+    try { return Promise.resolve(openMembershipUrl(env, token)); }
+    catch (error) { return Promise.reject(error); }
+  }
   // V17 native bridge already supports opening the fixed URL. V18 adds ACK.
   if (env.MLMLIVE_MEMBERSHIP_HANDOFF_ACK !== true) {
     env.ReactNativeWebView.postMessage(JSON.stringify({type:'OPEN_MEMBERSHIP_BROWSER', token}));

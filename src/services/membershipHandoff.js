@@ -4,13 +4,14 @@ import { app,auth } from '@firebase-config';
 import { clearManualLogoutMarker,isManualLogoutMarked } from '../utils/authStorage';
 import { getSessionExpiresAt,isSessionExpired } from "../utils/sessionPolicy";
 import { isAppWebView,MEMBERSHIP_WEB_PATH } from './membershipMode.mjs';
-import { membershipBridgeError, waitForMembershipBridge, requestMembershipBrowser } from './membershipBrowserBridge.mjs';
+import { membershipBridgeError, requestMembershipBrowser } from './membershipBrowserBridge.mjs';
 const call=()=>httpsCallable(getFunctions(app,'asia-south1'),'membershipHandoff');
 export function canOpenMembership(env=window) {
   return !membershipBridgeError(import.meta.env.VITE_MEMBERSHIP_HANDOFF_ENABLED==='true', env, isAppWebView(env));
 }
 export async function openMembershipBrowser() {
-  await waitForMembershipBridge(import.meta.env.VITE_MEMBERSHIP_HANDOFF_ENABLED==='true', window, isAppWebView);
+  const error = membershipBridgeError(import.meta.env.VITE_MEMBERSHIP_HANDOFF_ENABLED==='true', window, isAppWebView());
+  if (error) throw new Error(error);
   const uid=auth.currentUser?.uid;
   if(!uid || isManualLogoutMarked()) throw new Error('Please sign in again.');
   const result = await auth.currentUser.getIdTokenResult();
