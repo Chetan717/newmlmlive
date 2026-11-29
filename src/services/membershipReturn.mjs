@@ -46,3 +46,14 @@ export function videoMembershipResult(balance) {
   if (!balance || typeof balance.eligible !== 'boolean' || !Number.isFinite(balance.available)) throw new Error('Could not verify your video membership. Please try again.');
   return { active: balance.eligible && balance.available > 0, message: balance.eligible ? 'No video credits available. Please activate a plan with available video credits.' : 'You need to activate Premium Service first.' };
 }
+
+// A successful website purchase is eligible whether or not it originated in the app.
+// Neither a URL flag nor a storage marker is required or trusted for activation.
+export function shouldShowActivationPopup({ uid, candidate, result, ledger, shown }, now = Date.now()) {
+  if (!uid || candidate?.uid !== uid || candidate.purchaseId !== result?.purchaseId ||
+      ledger?.entitlementOwner !== uid || !Number.isSafeInteger(ledger.entitlementEpoch) ||
+      ledger.entitlementEpoch < candidate.minEpoch ||
+      (ledger.entitlement?.uid && ledger.entitlement.uid !== uid) ||
+      shown?.has(JSON.stringify([uid, result?.purchaseId]))) return false;
+  return isVerifiedActivePurchase(result, ledger.entitlement, now);
+}

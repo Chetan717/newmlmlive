@@ -16,8 +16,6 @@ import { installGlobalReferralCapture } from "./utils/referralCode.js";
 // import ScrollToTop from "./Pages/ScrollToTop.js";
 
 import { completeMembershipHandoff,finishHandoffNavigation } from "./services/membershipHandoff";
-import { renderMembershipHandoff, membershipHandoffErrorKind } from "./services/membershipHandoffView.mjs";
-import "./services/membershipHandoffView.css";
 
 installGlobalReferralCapture();
 
@@ -111,7 +109,7 @@ function ModalKeyboardController() {
   return null;
 }
 
-function mountApplication(skipInitialSplash = false) {
+function mountApplication() {
 migrateStoredProfileAssetsToR2();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -134,7 +132,7 @@ createRoot(document.getElementById("root")!).render(
               <SelectedCompanyProvider>
                 {/* <ScrollToTop /> */}
                 <Routes>
-                  <Route path="/*" element={<App skipInitialSplash={skipInitialSplash} />} />
+                  <Route path="/*" element={<App />} />
                 </Routes>
               </SelectedCompanyProvider>
             </AuthProvider>
@@ -147,24 +145,67 @@ createRoot(document.getElementById("root")!).render(
 );
 
 }
+function renderHandoffIssue(error: unknown) {
+  const root = document.getElementById('root')!;
+  root.replaceChildren();
+
+  const message = String((error as { message?: string } | null)?.message || '').toLowerCase();
+  const isConflict = message.includes('browser account changed') || message.includes('another account') || message.includes('different account') || message.includes('protect both accounts');
+  const isExpired = message.includes('link is unavailable') || message.includes('expired') || message.includes('new link');
+
+  const shell = document.createElement('main');
+  shell.style.cssText = 'min-height:100vh;background:#f5f9ff;display:flex;align-items:center;justify-content:center;padding:20px;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;';
+
+  const card = document.createElement('section');
+  card.style.cssText = 'width:min(100%,430px);background:#fff;border-radius:28px;padding:32px 24px;box-shadow:0 18px 50px rgba(21,51,98,.12);text-align:center;border:1px solid rgba(47,128,234,.10);';
+
+  const logo = document.createElement('img');
+  logo.src = '/mlmboo2l.png';
+  logo.alt = 'MLM LIVE';
+  logo.style.cssText = 'width:76px;height:76px;object-fit:contain;display:block;margin:0 auto 18px;';
+
+  const brand = document.createElement('div');
+  brand.textContent = 'MLM LIVE';
+  brand.style.cssText = 'font-size:18px;font-weight:800;letter-spacing:.12em;color:#12315a;margin-bottom:8px;';
+
+  const badge = document.createElement('div');
+  badge.textContent = 'SECURE ACCOUNT ACCESS';
+  badge.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;padding:10px 18px;border-radius:999px;background:#eef5ff;color:#2f80ea;font-size:12px;font-weight:800;letter-spacing:.12em;margin-bottom:24px;';
+
+  const title = document.createElement('h1');
+  title.textContent = isConflict ? 'Access Membership' : isExpired ? 'Session expired' : 'Unable to continue';
+  title.style.cssText = 'margin:0 0 12px;font-size:34px;line-height:1.15;font-weight:800;color:#12315a;';
+
+  const summary = document.createElement('p');
+  summary.textContent = isConflict ? 'Please sign out of the current browser account, then continue again.' : isExpired ? 'Please open the membership flow again from the app.' : 'Please try the membership flow again.';
+  summary.style.cssText = 'margin:0 auto 24px;max-width:320px;color:#52637a;font-size:17px;line-height:1.7;';
+
+  const button = document.createElement('a');
+  button.href = isConflict ? '/' : '/subscription?showMembership=1';
+  button.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:58px;border-radius:18px;background:#2f80ea;color:#fff;text-decoration:none;font-size:20px;font-weight:800;box-shadow:0 16px 30px rgba(47,128,234,.26);';
+  button.innerHTML = '<span style="font-size:20px;line-height:1">👑</span><span>Access Membership</span>';
+
+  card.append(logo, brand, badge, title, summary, button);
+  shell.append(card);
+  root.append(shell);
+}
+
 async function startApplication() {
-  let completedHandoff = false;
   if (window.location.pathname === '/auth/continue') {
     const bridgeWindow = window as Window & { __MLMLIVE_HANDOFF__?: string };
     const token = bridgeWindow.__MLMLIVE_HANDOFF__ || '';
     delete bridgeWindow.__MLMLIVE_HANDOFF__;
     const root = document.getElementById('root')!;
-    renderMembershipHandoff(root, 'loading');
+    root.textContent = 'Connecting securely…';
     try {
       await completeMembershipHandoff(token);
       try { localStorage.setItem('onboardingDone','1'); } catch {}
       finishHandoffNavigation();
-      completedHandoff = true;
     } catch (error) {
-      renderMembershipHandoff(root, membershipHandoffErrorKind(error));
+      renderHandoffIssue(error);
       return;
     }
   }
-  mountApplication(completedHandoff);
+  mountApplication();
 }
 void startApplication();

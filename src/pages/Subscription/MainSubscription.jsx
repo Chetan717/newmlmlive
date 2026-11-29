@@ -1,7 +1,7 @@
 import { isAppWebView, membershipFlag } from "../../services/membershipMode.mjs";
 import MembershipPrompt from "./MembershipPrompt";
 import MembershipActivated from "./MembershipActivated";
-import { markBrowserReturn, hasBrowserReturn, clearBrowserReturn, isVerifiedActivePurchase } from "../../services/membershipReturn.mjs";
+import { isVerifiedActivePurchase, shouldShowActivationPopup } from "../../services/membershipReturn.mjs";
 import { useAppWebView } from "../../services/useAppWebView";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -94,6 +94,8 @@ export default function MainSubscription() {
     epoch = useRef(0);
   owner.current = uid;
   const [returnSuccess, setReturnSuccess] = useState(null);
+  const activationCandidate = useRef(null);
+  const shownActivations = useRef(new Set());
   const dismissReturn = useCallback(() => setReturnSuccess(null), []);
   const [showPremiumPrompt, setShowPremiumPrompt] = useState(false);
   const [showMembership, setShowMembership] = useState(false);
@@ -102,7 +104,6 @@ export default function MainSubscription() {
     const params = new URLSearchParams(location.search);
     if (params.get("showMembership") !== "1" || !uid) return;
     if (membershipFlag(location.search)) {
-      markBrowserReturn(window.sessionStorage, uid);
       setBrowserWelcome(true);
     }
     params.delete("showMembership");
@@ -197,7 +198,7 @@ export default function MainSubscription() {
         const c = await payments.catalog(force);
         if (owner.current !== uid || epoch.current !== n) return;
         setCatalog(c);
-        setData(old => ({ ...old, entitlement: c.entitlement }));
+        setData(old => ({ ...old, entitlement: c.entitlement, entitlementOwner: uid, entitlementEpoch: n }));
         plansTabVisibility.fromEntitlement(uid, c.entitlement);
         historyLoaded.current = false;
         if (!payments.readPending() && c.pendingCheckout) payments.remember(c.pendingCheckout);
@@ -220,6 +221,7 @@ export default function MainSubscription() {
     setData({ items: [], entitlement: null, cursor: null });
     setLegacy(null);
     setOutcome(null);
+    activationCandidate.current = null;
     setReturnSuccess(null);
     setView("plans");
     setDetails(false);
@@ -280,15 +282,22 @@ export default function MainSubscription() {
       setDetails(false);
       setCheckout(false);
       setPending(null);
-      const entitlement = await reload(true);
-      if (owner.current === uid && !isAppWebView() && hasBrowserReturn(window.sessionStorage, uid) && isVerifiedActivePurchase(result, entitlement)) {
-        clearBrowserReturn(window.sessionStorage, uid);
-        setBrowserWelcome(false);
-        setReturnSuccess(result);
-      }
+      // Wait for a catalog response started after this verified payment.
+      // A concurrent refresh may supersede reload; the effect below observes
+      // the latest successful ledger instead of depending on one promise.
+      activationCandidate.current = { uid, purchaseId: result.purchaseId, minEpoch: epoch.current + 1 };
+      await reload(true);
     },
     [reload, uid],
   );
+  useEffect(() => {
+    if (view !== "result" || loading || appOnly || isAppWebView()) return;
+    if (!shouldShowActivationPopup({ uid, candidate: activationCandidate.current, result: outcome, ledger: data, shown: shownActivations.current })) return;
+    shownActivations.current.add(JSON.stringify([uid, outcome.purchaseId]));
+    setBrowserWelcome(false);
+    setShowPremiumPrompt(false);
+    setReturnSuccess(outcome);
+  }, [uid, view, outcome, data, loading, appOnly]);
   const check = async () => {
     if (checking) return;
     const account = uid;
@@ -365,6 +374,8 @@ export default function MainSubscription() {
         setData((old) => ({
           ...page,
           entitlement: old.entitlement || page.entitlement,
+          entitlementOwner: old.entitlementOwner,
+          entitlementEpoch: old.entitlementEpoch,
           items: [
             ...new Map(
               [...(initial ? [] : old.items), ...page.items].map((p) => [p.purchaseId, p]),
@@ -492,6 +503,9 @@ export default function MainSubscription() {
             <div className="mlm-result-actions">
               {resultPaid ? (
                 <>
+                  {!appOnly && outcome.mode === "live" && !isVerifiedActivePurchase(outcome, data.entitlement) && (
+                    <button className="mlm-secondary" disabled={loading} onClick={() => void reload(true)}><RefreshCw size={16}/>{loading ? "Checking activation…" : "Check membership activation"}</button>
+                  )}
                   <button className="mlm-primary" onClick={() => setView("my")}>
                     View my plans
                   </button>
