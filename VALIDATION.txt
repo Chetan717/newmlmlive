@@ -1,0 +1,16 @@
+V36 local validation
+64/64 targeted automated tests passed; JSX syntax parsed successfully; watchPayment.mjs node syntax passed.
+No full Vite build, browser UI render, real Razorpay payment or installed Android launch was verified in this environment. Dependencies are not bundled in source ZIP. Run npm ci and npm run build in project before deployment.
+
+  duration_ms: 0.175232
+  type: 'test'
+  ...
+1..64
+# tests 64
+# suites 0
+# pass 64
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 293.96548

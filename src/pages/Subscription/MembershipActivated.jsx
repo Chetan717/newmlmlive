@@ -15,15 +15,15 @@ export default function MembershipActivated({open, result, onClose}) {
     footer={<>
       <a href={APP_RETURN_URL} onClick={() => setAttempted(true)} className="mlm-primary mlm-go-to-app"><Smartphone size={19}/> Go To App</a>
       <button type="button" className="mlm-stay-web" onClick={onClose}>Stay On Web Version</button>
-      {attempted && <small className="mlm-app-return-help" role="status">If the app does not open, return to MLM LIVE from your phone.</small>}
+      {attempted && <small className="mlm-app-return-help" role="status">If the browser blocks the link, open MLMLIVE from your phone. Your membership is already active.</small>}
     </>}>
     <div className="mlm-activated-content">
       <img className="mlm-activated-logo" src="/mlmboo2l.png" alt="MLM LIVE" width="60" height="60"/>
       <span className="mlm-activated-check"><CheckCircle2 size={38} strokeWidth={1.8}/></span>
-      <h3>You're all set!</h3>
+      <h3>Membership activated!</h3>
       <p>Your payment is verified and your membership is active.</p>
       {result?.plan?.PlanName && <span className="mlm-activated-plan">{result.plan.PlanName}</span>}
-      <p className="mlm-activated-note">Continue in the app to enjoy your premium benefits.</p>
+      <p className="mlm-activated-note" role="status">Opening the MLMLIVE app automatically on Android. If it does not open, tap Go To App below.</p>
     </div>
   </PaymentSheet>;
 }

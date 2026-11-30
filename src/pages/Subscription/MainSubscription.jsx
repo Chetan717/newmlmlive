@@ -2,6 +2,7 @@ import { watchPayment } from "../../services/watchPayment.mjs";
 import { isAppWebView } from "../../services/membershipMode.mjs";
 import MembershipPrompt from "./MembershipPrompt";
 import MembershipActivated from "./MembershipActivated";
+import PaymentConfirmation from "./PaymentConfirmation";
 import { isVerifiedActivePurchase, shouldShowActivationPopup } from "../../services/membershipReturn.mjs";
 import { useAppWebView } from "../../services/useAppWebView";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -133,6 +134,16 @@ export default function MainSubscription() {
     [notice, setNotice] = useState(""),
     [legacy, setLegacy] = useState(null),
     [legacyBusy, setLegacyBusy] = useState(false);
+  const resultPaid = isPaid(outcome);
+  const resultPending = Boolean(outcome && !terminalPaymentStatus.has(outcome.status));
+  const needsActivationRefresh = view === "result" && resultPaid && outcome.mode === "live" &&
+    !isVerifiedActivePurchase(outcome, data.entitlement) && !appOnly;
+  const confirmationOpen = !appOnly && !checkout && !returnSuccess &&
+    Boolean(pending || resultPending || needsActivationRefresh);
+  const hidePlans = confirmationOpen || (!appOnly && checkout && Boolean(pending || resultPending));
+  const confirmationResult = resultPending ? outcome : pending?.checkout;
+  const retryConfirmation = !needsActivationRefresh && (confirmationResult?.retryAllowed || confirmationResult?.retryDraft);
+
   // One same-URL history entry protects the internal checkout stack. Browser
   // Back and older native WebViews stay in the payment screen during processing.
   // If native injection arrives after mount, immediately close purchase-only UI.
@@ -144,8 +155,9 @@ export default function MainSubscription() {
     setReturnSuccess(null);
   }, [appOnly]);
   const internalBackRef = useRef(null);
-  const internalActive = !appOnly && (checkout || details || showPremiumPrompt || returnSuccess || view !== "plans");
+  const internalActive = !appOnly && (checkout || details || showPremiumPrompt || returnSuccess || confirmationOpen || view !== "plans");
   internalBackRef.current = { active: internalActive, checkout, back: () => {
+    if (confirmationOpen) return;
     if (returnSuccess) setReturnSuccess(null);
     else if (checkout) window.dispatchEvent(new Event("mlmlive-payment-back"));
     else if (details) setDetails(false);
@@ -350,7 +362,7 @@ export default function MainSubscription() {
     if (!uid || !watchId || checkout || (appOnly && !pending?.purchaseId && !outcome?.purchaseId)) return;
     let current = true;
     const stop = watchPayment(async () => {
-      const result = payments.readPending() ? await payments.check(10000) : await payments.statusFor(watchId, false);
+      const result = payments.readPending() ? await payments.check(appOnly ? 10000 : 5000) : await payments.statusFor(watchId, false);
       if (!current || owner.current !== uid || !result) return false;
       setPending(payments.readPending());
       if (isPaid(result)) { await onPaid(result); return true; }
@@ -359,17 +371,15 @@ export default function MainSubscription() {
           (!previous.purchaseId || previous.purchaseId === result.purchaseId))) setOutcome(result);
       if (terminalPaymentStatus.has(result.status)) { await reload(true); return true; }
       return false;
-    });
+    }, window, { fast: !appOnly });
     return () => { current = false; stop(); };
   }, [uid, watchId, checkout, appOnly, pending?.purchaseId, outcome?.purchaseId, onPaid, reload]);
-  const needsActivationRefresh = view === "result" && isPaid(outcome) && outcome.mode === "live" &&
-    !isVerifiedActivePurchase(outcome, data.entitlement) && !appOnly;
   useEffect(() => {
     if (!uid || !needsActivationRefresh) return;
     return watchPayment(async () => {
       const ledger = await reload(true);
       return !!ledger && isVerifiedActivePurchase(outcome, ledger);
-    });
+    }, window, { fast: true, initialDelay: 5000 });
   }, [uid, needsActivationRefresh, outcome?.purchaseId, reload]);
   function retryPlan(result) {
     if (!result?.plan || isAppWebView()) return;
@@ -410,17 +420,6 @@ export default function MainSubscription() {
       if (!groups.has(g.purchaseId)) groups.set(g.purchaseId, []);
       groups.get(g.purchaseId).push(g);
     }
-  const resultPaid = isPaid(outcome),
-    resultPending =
-      outcome &&
-      ![
-        "paid",
-        "failed",
-        "expired",
-        "refunded",
-        "partially_refunded",
-        "disputed",
-      ].includes(outcome.status);
   const ResultIcon = resultPaid ? Crown : resultPending ? Clock : X;
   const historyMore = async (initial = false) => {
     if (historyInFlight.current) return;
@@ -473,7 +472,7 @@ export default function MainSubscription() {
     <div
       className={`mlm-plans mlm-plans-page ${view === "result" ? "mlm-result-page" : view === "plans" ? "mlm-plans-no-hero" : ""}`}
     >
-      {view !== "result" && view !== "plans" && (
+      {!hidePlans && view !== "result" && view !== "plans" && (
         <header className="mlm-plans-header">
           <div className="mlm-header-content"><div className="mlm-title-row">
             <button className="mlm-back" aria-label="Back to plans" onClick={() => setView("plans")}><ArrowLeft size={22}/></button>
@@ -481,13 +480,18 @@ export default function MainSubscription() {
           </div></div>
         </header>
       )}
+      <PaymentConfirmation open={confirmationOpen}
+        planName={confirmationResult?.plan?.PlanName || pending?.plan?.PlanName || outcome?.plan?.PlanName}
+        activating={needsActivationRefresh}
+        onRetry={retryConfirmation && confirmationResult?.plan ? () => retryPlan(confirmationResult) : undefined}/>
       <MembershipActivated open={!appOnly && Boolean(returnSuccess)} result={returnSuccess} onClose={dismissReturn}/>
       <MembershipPrompt open={appOnly && showMembership} onClose={() => setShowMembership(false)} onRefresh={async () => { const entitlement = await reload(true); if (!entitlement) throw new Error("Could not refresh your membership. Please try again."); return entitlement; }}/>
-      <PaymentSheet open={!appOnly && showPremiumPrompt} title="Premium design" onClose={closePremiumPrompt}
+      <PaymentSheet open={!appOnly && !hidePlans && showPremiumPrompt} title="Premium design" onClose={closePremiumPrompt}
         footer={<button className="mlm-primary" onClick={closePremiumPrompt}>View plans</button>}>
         <p>Choose a Poster Design or Combo plan to download this premium design.</p>
       </PaymentSheet>
-      <main className="mlm-plans-content">
+      <main className="mlm-plans-content" hidden={hidePlans}>
+        {!hidePlans && <>
         {catalog.mode === "test" && (
           <p className="mlm-notice mlm-test-notice">
             TEST MODE · Test purchases do not activate live access.
@@ -757,10 +761,11 @@ export default function MainSubscription() {
             )}
           </>
         )}
+        </>}
       </main>
       {!appOnly && <><PlanModal
         plan={selected}
-        openA={details}
+        openA={details && !confirmationOpen}
         setOpenA={setDetails}
         onProceedToCheckout={() => {
           if (isAppWebView()) { setDetails(false); setShowMembership(true); return; }

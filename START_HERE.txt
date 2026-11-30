@@ -1,0 +1,25 @@
+MLMLIVE V36 - PAYMENT CONFIRMATION UI / APP RETURN PATCH
+Base: MLMLIVE_WEBAPP(4).zip (provided Nov 30 2026)
+
+SCOPE
+Frontend only. Firebase Functions, admin, Razorpay SDK configuration, paymentClientCore.mjs, payment verification, same-order retry, credits, commissions, webhook, and Firestore rules are unchanged. Existing verified-live-active-grant check and expomlm:/// app link remain intact.
+
+CHANGES
+- Dedicated confirmation dialog immediately after the payment gateway closes, and while a pending checkout is recovered automatically. Plan content is not rendered underneath the pending state. No manual status check button.
+- Indeterminate loading (not a fake percentage), offline message, and a longer-than-usual message after two minutes. Payment may take longer; no guaranteed bank confirmation time.
+- Browser automatic watcher begins immediately when pending is handed over from checkout, then 5s, 5s, 8s, 8s, 10s, 15s, 20s, 30s, 60s, 120s, then 300s. These are gaps after each completed request, not a promise of total processing time. Existing read-only status and request deduplication retained. Native default cadence retained; rate-limit responses back off for 5 minutes.
+- Retry only displayed when the existing checkout status permits retry or an existing recovery draft may be replayed; existing startFresh logic revalidates before opening any gateway. No retry is offered on an uncertain gateway exception until fresh status confirms eligibility.
+- Once existing activation checks pass, success popup automatically attempts to open expomlm:/// on foreground Android. Go To App remains a direct-tap fallback. Browser policy may block automatic launch; device verification required.
+
+INSTALL (existing web app project, NOT admin project)
+1. Back up / commit your currently deployed web app source.
+2. Extract this patch ZIP directly into the root of your MLMLIVE web app project (the directory containing package.json). Allow replacement of the listed src files. Do not delete other files. tests/paymentConfirmationUX.test.mjs is a new regression test. START_HERE.txt and VALIDATION.txt are documentation only.
+3. Run from the web app root:
+   npm ci
+   node --test tests/paymentConfirmationUX.test.mjs tests/paymentWatcher.test.mjs tests/autoReturnV34.test.mjs tests/paymentRecoveryV31.test.mjs tests/paymentCaptureRecoveryV32.test.mjs tests/paymentFreshCheckout.test.mjs tests/payments.test.mjs tests/checkoutPreGatewayError.test.mjs
+   npm run build
+4. Deploy only your existing web app on Vercel using the normal web app deployment workflow (e.g., git push to the existing Vercel-connected branch). No Firebase deploy or admin deployment is required. Keep existing environment configuration unchanged.
+5. Before broad production rollout, validate on Android with the installed release app and Chrome: successful UPI/card; pending -> successful; gateway cancel/failed attempt; offline -> online; browser background -> foreground; Go To App tap if automatic return is blocked. Confirm one purchase, one grant, correct credits and no duplicate charge. If delayed payment remains pending, do not pay again.
+
+ROLLBACK
+Restore the five modified files from your backup / Git (MainSubscription.jsx, CheckoutModal.jsx, MembershipActivated.jsx, membership.css, watchPayment.mjs), remove the newly added PaymentConfirmation.jsx and its new regression test, then rebuild and redeploy the web app only.

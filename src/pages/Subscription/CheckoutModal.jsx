@@ -11,6 +11,7 @@ import {
   openPaymentCheckout,
 } from "../../services/paymentCheckout";
 import PaymentSheet from "./PaymentSheet";
+import PaymentConfirmation from "./PaymentConfirmation";
 import { money } from "./planState.mjs";
 
 export function CheckoutModal({
@@ -29,7 +30,8 @@ export function CheckoutModal({
     [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
-    [gatewayOpen, setGatewayOpen] = useState(false);
+    [gatewayOpen, setGatewayOpen] = useState(false),
+    [confirming, setConfirming] = useState(false);
   const busyRef = useRef(false),
     version = useRef(0),
     completed = useRef("");
@@ -113,6 +115,7 @@ export function CheckoutModal({
       } finally {
         setGatewayOpen(false);
       }
+      setConfirming(true);
       setMessage("Confirming your payment automatically…");
       const accountAttempt = version.current;
       const result =
@@ -129,9 +132,10 @@ export function CheckoutModal({
       const recovery = payments.readPending();
       const presentation = checkoutErrorPresentation(e, gatewayAttempted, recovery, paymentMessage(e));
       setMessage(presentation.message);
-      if (presentation.result) onPaymentResult?.({ ...presentation.result, plan: presentation.result.plan || plan });
+      if (presentation.result) onPaymentResult?.({ ...presentation.result, retryAllowed: false, plan: presentation.result.plan || plan });
     } finally {
       refresh();
+      setConfirming(false);
       busyRef.current = false;
       setBusy(false);
     }
@@ -158,8 +162,9 @@ export function CheckoutModal({
   const price = quote?.price;
   return (<>
     {isOpen && gatewayOpen && <div className="mlm-payment-progress" role="status" aria-live="polite"><ShieldCheck size={18}/> Payment in progress. Please do not close the app until payment is complete.</div>}
+    <PaymentConfirmation open={isOpen && confirming && !gatewayOpen} planName={plan.PlanName}/>
     <PaymentSheet
-      open={isOpen && !gatewayOpen}
+      open={isOpen && !gatewayOpen && !confirming}
       title="Secure checkout"
       onClose={close}
       busy={busy}
