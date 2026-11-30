@@ -22,6 +22,20 @@ export function matchesCheckout(order, quote) {
 export const isPaid = (result) => result?.status === "paid" && Boolean(result?.purchaseId);
 export const terminalPaymentStatus = new Set(["paid", "refunded", "partially_refunded", "disputed", "failed", "expired"]);
 
+// An exception before the payment gateway opens is not evidence of a pending bank payment.
+// Preserve the recovery ID; only a server-confirmed order state can clear it.
+export function checkoutErrorPresentation(error, gatewayAttempted, recovery, fallback) {
+  const code = String(error?.code || "").replace(/^functions\//, "");
+  if (!gatewayAttempted) {
+    let message = fallback || "Checkout could not be opened. Please try again.";
+    if (code === "not-found") message = "We could not find the earlier checkout. No new payment was opened. If money was debited, contact support before paying again.";
+    else if (["unavailable", "deadline-exceeded", "internal"].includes(code)) message = "Payment service is temporarily unavailable. No new payment screen was opened. Check your earlier payment before trying again.";
+    else if (code === "failed-precondition" && /mode|original payment key/i.test(error?.message || "")) message = "Payment configuration is unavailable. No new payment was opened. Please contact support.";
+    return { message, result: null };
+  }
+  return { message: fallback, result: recovery ? { ...recovery.checkout, plan: recovery.plan, purchaseId: recovery.purchaseId || recovery.checkout?.purchaseId, status: "pending" } : null };
+}
+
 export function createPaymentClient({ call, getUid, storage, now = Date.now, newId = newPaymentRequestId }) {
   const cache = new Map();
   const inflight = new Map();

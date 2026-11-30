@@ -5,7 +5,7 @@ import PlanBanner from "./PlanBanner";
 import { flushSync } from "react-dom";
 import { getUser } from "../../utils/authStorage";
 import { payments, paymentMessage } from "../../services/paymentService";
-import { isPaid, serviceLabel, matchesCheckout, confirmGatewayPayment } from "../../services/paymentClientCore.mjs";
+import { isPaid, serviceLabel, matchesCheckout, confirmGatewayPayment, checkoutErrorPresentation } from "../../services/paymentClientCore.mjs";
 import {
   ensurePaymentCheckout,
   openPaymentCheckout,
@@ -89,6 +89,7 @@ export function CheckoutModal({
     busyRef.current = true;
     setBusy(true);
     setMessage("Preparing secure checkout…");
+    let gatewayAttempted = false;
     try {
       await ensurePaymentCheckout();
       const order = await payments.startFresh(quote);
@@ -107,6 +108,7 @@ export function CheckoutModal({
       await new Promise((resolve) => requestAnimationFrame(() => resolve()));
       let outcome;
       try {
+        gatewayAttempted = true;
         outcome = await openPaymentCheckout(order, getUser() || {});
       } finally {
         setGatewayOpen(false);
@@ -124,11 +126,12 @@ export function CheckoutModal({
     } catch (e) {
       setGatewayOpen(false);
       if (e?.details?.checkoutNotCreated === true) setQuote(null);
-      setMessage(paymentMessage(e));
-      // A lost confirmation is not a failed payment. Route known recovery
-      // records to the status screen rather than leaving checkout stuck.
+      // Do not manufacture a pending payment from a configuration/status error
+      // before the gateway is opened. Keep the existing recovery record safe.
       const recovery = payments.readPending();
-      if (recovery) onPaymentResult?.({ ...recovery.checkout, plan: recovery.plan || plan, status: "pending" });
+      const presentation = checkoutErrorPresentation(e, gatewayAttempted, recovery, paymentMessage(e));
+      setMessage(presentation.message);
+      if (presentation.result) onPaymentResult?.({ ...presentation.result, plan: presentation.result.plan || plan });
     } finally {
       refresh();
       busyRef.current = false;
