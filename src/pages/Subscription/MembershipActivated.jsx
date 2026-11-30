@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Smartphone } from "lucide-react";
 import PaymentSheet from "./PaymentSheet";
-import { APP_RETURN_URL } from "../../services/membershipReturn.mjs";
+import { APP_RETURN_URL, scheduleAutomaticAppReturn } from "../../services/membershipReturn.mjs";
 import "./membership.css";
 export default function MembershipActivated({open, result, onClose}) {
   const [attempted, setAttempted] = useState(false);
   useEffect(() => { if (!open) setAttempted(false); }, [open]);
+  // Only mounted after the live purchase and its active grant are verified.
+  useEffect(() => {
+    if (!open || !result?.purchaseId) return;
+    return scheduleAutomaticAppReturn(window);
+  }, [open, result?.purchaseId]);
   return <PaymentSheet open={open} title="Membership activated" variant="center" onClose={onClose}
     footer={<>
       <a href={APP_RETURN_URL} onClick={() => setAttempted(true)} className="mlm-primary mlm-go-to-app"><Smartphone size={19}/> Go To App</a>

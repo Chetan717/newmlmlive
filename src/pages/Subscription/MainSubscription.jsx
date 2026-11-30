@@ -1,7 +1,7 @@
 import { isAppWebView } from "../../services/membershipMode.mjs";
 import MembershipPrompt from "./MembershipPrompt";
 import MembershipActivated from "./MembershipActivated";
-import { isVerifiedActivePurchase, shouldShowActivationPopup, attemptAutomaticAppReturn } from "../../services/membershipReturn.mjs";
+import { isVerifiedActivePurchase, shouldShowActivationPopup } from "../../services/membershipReturn.mjs";
 import { useAppWebView } from "../../services/useAppWebView";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -341,8 +341,7 @@ export default function MainSubscription() {
     shownActivations.current.add(JSON.stringify([uid, outcome.purchaseId]));
     setShowPremiumPrompt(false);
     setReturnSuccess(outcome);
-    // Best effort; the success popup retains a real clickable app link.
-    attemptAutomaticAppReturn(window);
+    // The mounted success popup handles the foreground-aware app return.
   }, [uid, view, outcome, data, loading, appOnly]);
   const check = async () => {
     if (checking) return;

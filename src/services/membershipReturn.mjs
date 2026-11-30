@@ -66,3 +66,31 @@ export function attemptAutomaticAppReturn(env = globalThis.window) {
   try { env.location.assign(APP_RETURN_URL); return true; }
   catch { return false; }
 }
+
+// Wait for the success sheet to mount and for the browser to return to the foreground
+// after UPI. Attempt only once, never loop or override a dismissed popup.
+export function scheduleAutomaticAppReturn(env = globalThis.window) {
+  if (!env || !/Android/i.test(String(env.navigator?.userAgent || "")) || !env.document) return () => {};
+  const doc = env.document;
+  let timer = null, finished = false;
+  const cleanup = () => {
+    finished = true;
+    if (timer !== null) env.clearTimeout(timer);
+    timer = null;
+    doc.removeEventListener("visibilitychange", queue);
+    env.removeEventListener("focus", queue);
+  };
+  function queue() {
+    if (finished || timer !== null || doc.visibilityState === "hidden") return;
+    timer = env.setTimeout(() => {
+      timer = null;
+      if (finished || doc.visibilityState === "hidden") return;
+      cleanup();
+      attemptAutomaticAppReturn(env);
+    }, 0);
+  }
+  doc.addEventListener("visibilitychange", queue);
+  env.addEventListener("focus", queue);
+  queue();
+  return cleanup;
+}
