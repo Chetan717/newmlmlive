@@ -824,5 +824,33 @@
           "size": "rectangle"
         }
       ]
+    },
+    {
+      "ID": "JRV6Xx4CWkayxi8ppKDs",
+      "name": "REACH GLOBAL",
+      "logos": [
+        {
+          "link": "https://cdn.mlmposter.com/companies/logos/1794302215517_xarcu9.webp",
+          "size": "square"
+        },
+        {
+          "link": "https://cdn.mlmposter.com/companies/logos/1794302215517_xarcu9.webp",
+          "size": "square"
+        }
+      ]
+    },
+    {
+      "ID": "lZrpovUHyOrFdE9oI8T9",
+      "name": "Accurate Lifekey",
+      "logos": [
+        {
+          "link": "https://cdn.mlmposter.com/companies/logos/1796017758682_35n3xo.webp",
+          "size": "square"
+        },
+        {
+          "link": "https://cdn.mlmposter.com/companies/logos/1796017758682_35n3xo.webp",
+          "size": "square"
+        }
+      ]
     }
 ]
