@@ -166,7 +166,15 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
     if (inflight.has(key)) return inflight.get(key);
     const promise = (async () => {
       if (readPending()) {
-        const previous = await closePrevious();
+        let previous;
+        try { previous = await closePrevious(); }
+        catch (error) {
+          // An explicit pre-reservation rejection proves this draft cannot charge.
+          // Never discard a known purchase or an ambiguous network failure.
+          assertOwner(owner);
+          if (error?.details?.checkoutNotCreated !== true || readPending()) throw error;
+          previous = { status: "expired" };
+        }
         assertOwner(owner);
         if (!previous || !["failed", "expired"].includes(previous.status)) return { ...previous, previousCheckout: true };
       }
@@ -183,17 +191,23 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
   }
   function remember(checkout) {
     rememberMode(checkout);
+    if (!checkout?.purchaseId || terminal.has(checkout.status)) return;
+    if (readPending()?.purchaseId !== checkout.purchaseId) checks.delete(storageKey());
     writePending({ planId: checkout.plan.planId, plan: checkout.plan, purchaseId: checkout.purchaseId, checkout,
       quoteId: checkout.quoteId, couponCode: checkout.couponCode || "" });
   }
   async function check(minimumInterval = 15000) {
     const key = storageKey();
+    const pending = readPending();
+    if (!pending) { checks.delete(key); return null; }
+    const identity = pending.purchaseId || pending.requestId;
     const previous = checks.get(key);
-    if (previous && now() - previous.at < minimumInterval) return previous.promise;
-    const promise = closePrevious();
-    checks.set(key, { at: now(), promise });
-    promise.catch(() => checks.delete(key));
-    return promise;
+    if (previous?.identity === identity && (!previous.done || now() - previous.at < minimumInterval)) return previous.promise;
+    const entry = { identity, at: now(), done: false, promise: null };
+    entry.promise = closePrevious().finally(() => { entry.done = true; });
+    checks.set(key, entry);
+    entry.promise.catch(() => { if (checks.get(key) === entry) checks.delete(key); });
+    return entry.promise;
   }
   return {
     entitlement: async (force = false) => (await cached("paymentEntitlement", 30000, {}, force)).entitlement,

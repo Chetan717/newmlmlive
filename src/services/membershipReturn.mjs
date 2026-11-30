@@ -57,3 +57,12 @@ export function shouldShowActivationPopup({ uid, candidate, result, ledger, show
       shown?.has(JSON.stringify([uid, result?.purchaseId]))) return false;
   return isVerifiedActivePurchase(result, ledger.entitlement, now);
 }
+
+// Automatic navigation is best-effort on Android; browsers may require a tap.
+// Called only after the current account's live grant has been verified.
+export function attemptAutomaticAppReturn(env = globalThis.window) {
+  if (!env || !/Android/i.test(String(env.navigator?.userAgent || "")) ||
+      env.document?.visibilityState === "hidden") return false;
+  try { env.location.assign(APP_RETURN_URL); return true; }
+  catch { return false; }
+}

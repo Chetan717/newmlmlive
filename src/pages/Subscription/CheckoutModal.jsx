@@ -29,14 +29,12 @@ export function CheckoutModal({
     [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
-    [pending, setPending] = useState(null),
     [gatewayOpen, setGatewayOpen] = useState(false);
   const busyRef = useRef(false),
     version = useRef(0),
     completed = useRef("");
   const refresh = useCallback(() => {
     const p = payments.readPending();
-    setPending(p);
     onPendingChange?.(p);
     return p;
   }, [onPendingChange]);
@@ -83,23 +81,8 @@ export function CheckoutModal({
         ? "Payment was not completed. You can choose a plan and try again."
         : "Payment confirmation is pending. If money was debited, do not pay again.",
     );
+    // Leave checkout for a clear status screen; a retry opens a new checkout.
     onPaymentResult?.(result || { status: "pending" });
-  };
-  const check = async () => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    setMessage("Checking payment…");
-    try {
-      const result = await payments.check();
-      if (result) await finish(result);
-    } catch (e) {
-      setMessage(paymentMessage(e));
-    } finally {
-      refresh();
-      busyRef.current = false;
-      setBusy(false);
-    }
   };
   const purchase = async () => {
     if (isAppWebView() || busyRef.current || !quote || loading) return;
@@ -140,6 +123,10 @@ export function CheckoutModal({
       setGatewayOpen(false);
       if (e?.details?.checkoutNotCreated === true) setQuote(null);
       setMessage(paymentMessage(e));
+      // A lost confirmation is not a failed payment. Route known recovery
+      // records to the status screen rather than leaving checkout stuck.
+      const recovery = payments.readPending();
+      if (recovery) onPaymentResult?.({ ...recovery.checkout, plan: recovery.plan || plan, status: "pending" });
     } finally {
       refresh();
       busyRef.current = false;
@@ -176,20 +163,13 @@ export function CheckoutModal({
       variant="screen"
       footer={
         <>
-          {pending && (
-            <button onClick={check} disabled={busy} className="mlm-secondary">
-              Check payment
-            </button>
-          )}
           <button
             onClick={purchase}
             disabled={busy || loading || !quote}
             className="mlm-primary"
           >
             <LockKeyhole size={19} />
-            {busy
-              ? "Please wait…"
-              : `Continue to pay ${price ? money(price.totalPaise) : ""}`}
+            {busy ? "Please wait…" : `Continue to pay ${price ? money(price.totalPaise) : ""}`}
           </button>
           <div className="mlm-secure-footer"><ShieldCheck size={20}/><span>Secured by <strong>Razorpay</strong></span></div>
           {!quote && !loading && (
@@ -263,11 +243,6 @@ export function CheckoutModal({
       {message && (
         <p role="status" className="mlm-notice">
           {message}
-        </p>
-      )}
-      {pending?.checkout?.orderId && (
-        <p className="mlm-small mlm-muted mlm-break">
-          Previous order for status check: {pending.checkout.orderId}
         </p>
       )}
     </PaymentSheet></>

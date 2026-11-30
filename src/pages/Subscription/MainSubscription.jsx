@@ -1,7 +1,7 @@
 import { isAppWebView } from "../../services/membershipMode.mjs";
 import MembershipPrompt from "./MembershipPrompt";
 import MembershipActivated from "./MembershipActivated";
-import { isVerifiedActivePurchase, shouldShowActivationPopup } from "../../services/membershipReturn.mjs";
+import { isVerifiedActivePurchase, shouldShowActivationPopup, attemptAutomaticAppReturn } from "../../services/membershipReturn.mjs";
 import { useAppWebView } from "../../services/useAppWebView";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -292,6 +292,8 @@ export default function MainSubscription() {
     shownActivations.current.add(JSON.stringify([uid, outcome.purchaseId]));
     setShowPremiumPrompt(false);
     setReturnSuccess(outcome);
+    // Best effort; the success popup retains a real clickable app link.
+    attemptAutomaticAppReturn(window);
   }, [uid, view, outcome, data, loading, appOnly]);
   const check = async () => {
     if (checking) return;
@@ -299,13 +301,16 @@ export default function MainSubscription() {
     setChecking(true);
     setNotice("");
     try {
-      const result = isAppWebView() ? (payments.readPending()?.purchaseId ? await payments.recover(false) : null) : await payments.check();
+      const result = isAppWebView() ? (payments.readPending()?.purchaseId ? await payments.recover(false) : null) : await payments.check(0);
       if (owner.current !== account) return;
       setPending(payments.readPending());
       if (isPaid(result)) await onPaid(result);
       else if (result) {
         setOutcome(result);
         setView("result");
+      } else {
+        setNotice("No payment is awaiting confirmation. You can start a fresh checkout.");
+        if (!appOnly) setView("plans");
       }
     } catch (e) {
       if (owner.current === account) setNotice(paymentMessage(e));
@@ -456,7 +461,7 @@ export default function MainSubscription() {
                   ? "Test purchase verified"
                   : "Your plan is ready"
                 : resultPending
-                  ? (outcome.status === "created" ? "Previous checkout needs a status check" : "Payment confirmation pending")
+                  ? "Payment confirmation pending"
                   : outcome.status === "refunded"
                     ? "Payment refunded"
                     : outcome.status === "partially_refunded"
@@ -469,7 +474,7 @@ export default function MainSubscription() {
               {resultPaid
                 ? `${outcome.plan?.PlanName || "Your plan"} — payment verified.`
                 : resultPending
-                  ? (appOnly ? "If money was debited, check payment status or contact support." : "If money was debited, check this payment before paying again. This is the earlier order, not a new charge.")
+                  ? (appOnly ? "If money was debited, check payment status or contact support." : "Your bank has not confirmed this payment yet. Check its status before paying again.")
                   : (appOnly ? "This checkout is closed. If money was debited, contact support with your order ID." : "This checkout is closed. You can choose a new plan. If money was debited, contact support with your order ID.")}
             </p>
             <div className="mlm-payment-summary">
@@ -513,14 +518,14 @@ export default function MainSubscription() {
                     {invoiceBusy ? "Preparing…" : "Invoice"}
                   </button>
                 </>
-              ) : pending ? (
+              ) : resultPending && pending ? (
                 <>
                   <button
                     className="mlm-primary"
                     disabled={checking}
                     onClick={check}
                   >
-                    {checking ? "Checking…" : "Check payment"}
+                    {checking ? "Checking…" : "Check payment status"}
                   </button>
 
                 </>
@@ -532,7 +537,7 @@ export default function MainSubscription() {
                     void reload(true);
                   }}
                 >
-                  {appOnly ? "Back to my plans" : "View available plans"}
+                  {appOnly ? "Back to my plans" : "Choose plan & try again"}
                 </button>
               )}
               <button
@@ -545,17 +550,17 @@ export default function MainSubscription() {
           </section>
         ) : (
           <>
-            {pending && (
+            {pending && (appOnly || pending.checkout?.status !== "created") && (
               <section className="mlm-pending-card">
                 <Clock size={20} />
                 <div>
-                  <h3>{pending.checkout?.status === "created" ? "Previous checkout" : "Payment confirmation pending"}</h3>
+                  <h3>Payment confirmation pending</h3>
                   <p>
                     {pending.plan?.PlanName || pending.checkout?.plan?.PlanName}{" "}
                     · {appOnly ? "Check payment status." : "Check this order before paying again."}
                   </p>
                   <button disabled={checking} onClick={check}>
-                    {checking ? "Checking…" : "Check payment"}
+                    {checking ? "Checking…" : "Check payment status"}
                   </button>
 
                 </div>
@@ -615,7 +620,6 @@ export default function MainSubscription() {
                         onClick={() => {
                           payments.remember(p);
                           setPending(isAppWebView() && !payments.readPending()?.purchaseId ? null : payments.readPending());
-        success = true;
                           void check();
                         }}
                       >
