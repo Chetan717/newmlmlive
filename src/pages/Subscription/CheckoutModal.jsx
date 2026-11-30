@@ -23,8 +23,9 @@ export function CheckoutModal({
   onPendingChange,
   suggestedCoupon = "",
 }) {
-  const [coupon, setCoupon] = useState(""),
-    [quote, setQuote] = useState(null),
+  // The catalog supplies the coupon. Checkout never permits customer edits.
+  const coupon = suggestedCoupon || "";
+  const [quote, setQuote] = useState(null),
     [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
@@ -61,13 +62,11 @@ export function CheckoutModal({
     completed.current = "";
     setMessage("");
     refresh();
-    const code = suggestedCoupon;
-    setCoupon(code);
-    void loadQuote(code);
+    void loadQuote(coupon);
     return () => {
       version.current++;
     };
-  }, [isOpen, plan?.planId, suggestedCoupon, refresh, loadQuote]);
+  }, [isOpen, plan?.planId, coupon, refresh, loadQuote]);
   const finish = async (result) => {
     refresh();
     if (isPaid(result)) {
@@ -215,46 +214,21 @@ export function CheckoutModal({
       {quote?.mode === "test" && (
         <p className="mlm-notice">Test payment — live access stays separate.</p>
       )}
-      <label className="mlm-label">
-        Coupon code
-        <div className="mlm-coupon-row">
-          <TicketPercent size={22} className="mlm-coupon-icon" aria-hidden="true"/>
-          <input
-            aria-label="Coupon code"
-            value={coupon}
-            maxLength={6}
-            disabled={busy}
-            placeholder="Enter coupon code"
-            onChange={(e) => {
-              setCoupon(
-                e.target.value.replace(/[^a-z0-9]/gi, "").toUpperCase(),
-              );
-              setQuote(null);
-            }}
-          />
-          <button
-            disabled={
-              busy ||
-              loading ||
-              (coupon.length > 0 && coupon.length !== 6)
-            }
-            onClick={() => loadQuote(coupon)}
-          >
-            {loading ? "Checking…" : "Apply"}
-          </button>
-        </div>
-      </label>
       {coupon && (
-        <button
-          disabled={busy || loading}
-          className="mlm-text-button"
-          onClick={() => {
-            setCoupon("");
-            void loadQuote("");
-          }}
-        >
-          Remove coupon
-        </button>
+        <label className="mlm-label">
+          Coupon code
+          <div className="mlm-coupon-row">
+            <TicketPercent size={22} className="mlm-coupon-icon" aria-hidden="true"/>
+            <input
+              aria-label="Coupon code (locked)"
+              value={coupon}
+              readOnly
+              tabIndex={-1}
+              style={{ paddingRight: 40, background: "#f5f8fc", cursor: "default" }}
+            />
+            <LockKeyhole size={17} aria-hidden="true" style={{ position: "absolute", right: 13, top: 16, color: "#64748b", pointerEvents: "none" }}/>
+          </div>
+        </label>
       )}
       <h3 className="mlm-price-title">Price details</h3>
       <div className="mlm-payment-summary" aria-live="polite">
