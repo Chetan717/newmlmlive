@@ -9,7 +9,7 @@ test('same plan repriced from 249 to 1: confirmed unpaid old order is replaced w
  const s=setup((n,d)=>n==='paymentStatus'?order(old,'old','expired'):order(fresh,'new'));
  s.client.remember(order(old,'old'));const result=await s.client.startFresh(fresh);
  assert.equal(result.price.totalPaise,118);assert.equal(result.orderId,'order_new');assert(matchesCheckout(result,fresh));assert.equal(s.calls.length,2);
- assert.deepEqual(s.calls[0],['paymentStatus',{purchaseId:'old',closeUnpaid:true}]);assert.equal(s.calls[1][1].quoteId,'fresh_quote');
+ assert.deepEqual(s.calls[0],['paymentStatus',{purchaseId:'old',closeUnpaid:false}]);assert.equal(s.calls[1][1].quoteId,'fresh_quote');
 });
 test('old different plan, changed coupon, mismatched amount or mode cannot open gateway',()=>{
  const v=order(fresh,'new');for(const bad of [{...v,plan:{planId:'other'}},{...v,quoteId:'wrong'},{...v,price:{totalPaise:29382}},{...v,couponCode:'OTHER1'},{...v,mode:'test'},{...v,status:'pending'},{...v,orderId:''}]) assert.equal(matchesCheckout(bad,fresh),false);
@@ -24,8 +24,32 @@ test('new purchase happy path calls only create; double-click same quote coalesc
  const s=setup(()=>order(fresh,'new'));const result=await Promise.all([s.client.startFresh(fresh),s.client.startFresh(fresh)]);assert.equal(s.calls.length,1);assert.equal(result[0].orderId,result[1].orderId);
 });
 test('cross-device lock conflict does not reopen or silently close the other checkout',async()=>{
- const s=setup(()=>{throw Object.assign(new Error('prior checkout'),{details:{checkoutNotCreated:true,pendingCheckout:order(old,'old')}});});const result=await s.client.startFresh(fresh);assert.equal(result.previousCheckout,true);assert.equal(s.client.readPending().purchaseId,'old');assert.equal(s.calls.length,1);assert.equal(matchesCheckout(result,fresh),false);
+ const s=setup((name)=>{if(name==='paymentStatus') return order(old,'old','pending'); throw Object.assign(new Error('prior checkout'),{details:{checkoutNotCreated:true,pendingCheckout:order(old,'old')}});});const result=await s.client.startFresh(fresh);assert.equal(result.previousCheckout,true);assert.equal(s.client.readPending().purchaseId,'old');assert.equal(s.calls.length,2);assert.equal(s.calls[1][1].closeUnpaid,false);assert.equal(matchesCheckout(result,fresh),false);
 });
 test('cancel and retry same plan gets new request ID after server confirms no charge',async()=>{
  let creates=0;const s=setup((n,d)=>n==='paymentStatus'?order(fresh,`p${creates}`,'expired'):order(fresh,`p${++creates}`));const a=await s.client.startFresh(fresh);await s.client.closePrevious();const b=await s.client.startFresh(fresh);assert.notEqual(a.orderId,b.orderId);assert.notEqual(s.calls[0][1].requestId,s.calls[2][1].requestId);
+});
+
+test("user retry after decline or an eligible pending attempt reopens the same quote and order", async () => {
+  for (const status of ["created","pending"]) {
+    const first = order(fresh,"existing",status);
+    const s=setup(name => { assert.equal(name,"paymentStatus"); return {...first,retryAllowed:true}; });
+    s.client.remember(first);
+    const next=await s.client.startFresh(fresh);
+    assert.equal(next.orderId,first.orderId);
+    assert(matchesCheckout(next,fresh));
+    assert.equal(s.calls.length,1);
+  }
+});
+
+test("automatic check of a lost create response only looks up its original request", async () => {
+  const s=setup(name => {
+    if (name==="paymentCreateOrder") throw new Error("response lost");
+    throw Object.assign(new Error("reservation not visible yet"),{code:"functions/not-found"});
+  });
+  await assert.rejects(s.client.create(fresh));
+  const state=await s.client.check(0);
+  assert.equal(state.retryDraft,true);
+  assert.deepEqual(s.calls[1],["paymentStatus",{requestId:s.client.readPending().requestId}]);
+  assert.equal(s.calls.filter(([name])=>name==="paymentCreateOrder").length,1);
 });

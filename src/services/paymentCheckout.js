@@ -33,13 +33,13 @@ export async function openPaymentCheckout(checkout, user = {}) {
     let failureMessage = "";
     const finish = (value) => { if (!finished) { finished = true; resolve(value); } };
     const gateway = new window.Razorpay({
-      ...options, retry: { enabled: false },
+      ...options, retry: { enabled: true },
       handler: (response) => finish({ status: "verify", response }),
       modal: { ondismiss: () => finish({ status: failureMessage ? "failed" : "cancelled", message: failureMessage }) },
     });
     // A failed-attempt event can arrive while Checkout is still visible. Do
     // not restore our app dialog on top of a gateway that is still interactive.
-    gateway.on("payment.failed", () => { failureMessage = "Payment was not completed. Check the status if money was debited."; });
+    gateway.on("payment.failed", () => { failureMessage = "Payment was not completed. The status will update automatically."; });
     try { gateway.open(); } catch (error) { reject(error); }
   });
 }

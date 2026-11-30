@@ -81,7 +81,7 @@ export function CheckoutModal({
         ? "Payment was not completed. You can choose a plan and try again."
         : "Payment confirmation is pending. If money was debited, do not pay again.",
     );
-    // Leave checkout for a clear status screen; a retry opens a new checkout.
+    // Leave the gateway before showing the result or offering a same-order retry.
     onPaymentResult?.(result || { status: "pending" });
   };
   const purchase = async () => {
@@ -94,7 +94,7 @@ export function CheckoutModal({
       await ensurePaymentCheckout();
       const order = await payments.startFresh(quote);
       refresh();
-      if (order?.previousCheckout || isPaid(order) || !order?.orderId || order.status !== "created") {
+      if (order?.previousCheckout || isPaid(order) || !order?.orderId || (order.status !== "created" && !order.retryAllowed)) {
         await finish(order);
         return;
       }
@@ -113,15 +113,13 @@ export function CheckoutModal({
       } finally {
         setGatewayOpen(false);
       }
-      setMessage("Confirming your payment… Please do not close the app.");
+      setMessage("Confirming your payment automatically…");
       const accountAttempt = version.current;
       const result =
         outcome.status === "verify" && outcome.response
           ? await confirmGatewayPayment({ verify: payments.verify, status: payments.statusFor, purchaseId: order.purchaseId,
               response: outcome.response, stillCurrent: () => version.current === accountAttempt })
-          : outcome.status === "pending" && !/checkout closed/i.test(outcome.message || "")
-            ? await payments.recover(false)
-            : await payments.closePrevious();
+          : await payments.statusFor(order.purchaseId, false);
       await finish(result);
     } catch (e) {
       setGatewayOpen(false);
@@ -199,14 +197,15 @@ export function CheckoutModal({
       {quote?.mode === "test" && (
         <p className="mlm-notice">Test payment — live access stays separate.</p>
       )}
-      {coupon && (
+      {quote?.couponNotice && <p className="mlm-notice" role="status">{quote.couponNotice}</p>}
+      {quote?.couponCode && (
         <label className="mlm-label">
           Coupon code
           <div className="mlm-coupon-row">
             <TicketPercent size={22} className="mlm-coupon-icon" aria-hidden="true"/>
             <input
               aria-label="Coupon code (locked)"
-              value={coupon}
+              value={quote.couponCode}
               readOnly
               tabIndex={-1}
               style={{ paddingRight: 40, background: "#f5f8fc", cursor: "default" }}

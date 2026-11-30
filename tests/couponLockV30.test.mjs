@@ -7,8 +7,8 @@ test("coupon is sourced only from catalog, not mutable state", () => {
   assert.doesNotMatch(code, /setCoupon|onChange=|Remove coupon|"Apply"/);
 });
 test("coupon is readonly and omitted when none is available", () => {
-  assert.match(code, /\{coupon && \(\s*<label/);
-  assert.match(code, /aria-label="Coupon code \(locked\)"\s+value=\{coupon\}\s+readOnly/);
+  assert.match(code, /\{quote\?\.couponCode && \(\s*<label/);
+  assert.match(code, /aria-label="Coupon code \(locked\)"\s+value=\{quote\.couponCode\}\s+readOnly/);
 });
 test("automatic quote and retry use the same catalog coupon", () => {
   assert.match(code, /void loadQuote\(coupon\)/);

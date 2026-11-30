@@ -14,7 +14,7 @@ export const serviceLabel = (kind = "poster") => ({
 })[kind] || "Poster Design";
 // Reject mismatched frozen quotes before any browser/native gateway opens.
 export function matchesCheckout(order, quote) {
-  return Boolean(order?.orderId && order.status === "created" &&
+  return Boolean(order?.orderId && (order.status === "created" || (order.status === "pending" && order.retryAllowed === true)) &&
     order.plan?.planId === quote?.plan?.planId && order.quoteId === quote?.quoteId &&
     order.mode === quote?.mode && Number.isSafeInteger(quote?.price?.totalPaise) &&
     order.price?.totalPaise === quote.price.totalPaise && order.couponCode === (quote.couponCode || ""));
@@ -29,7 +29,7 @@ export function checkoutErrorPresentation(error, gatewayAttempted, recovery, fal
   if (!gatewayAttempted) {
     let message = fallback || "Checkout could not be opened. Please try again.";
     if (code === "not-found") message = "We could not find the earlier checkout. No new payment was opened. If money was debited, contact support before paying again.";
-    else if (["unavailable", "deadline-exceeded", "internal"].includes(code)) message = "Payment service is temporarily unavailable. No new payment screen was opened. Check your earlier payment before trying again.";
+    else if (["unavailable", "deadline-exceeded", "internal"].includes(code)) message = "Payment service is temporarily unavailable. No new payment screen was opened. Your earlier payment will update automatically.";
     else if (code === "failed-precondition" && /mode|original payment key/i.test(error?.message || "")) message = "Payment configuration is unavailable. No new payment was opened. Please contact support.";
     return { message, result: null };
   }
@@ -88,7 +88,7 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
     return value;
   }
   function accept(result) {
-    if (!result?.purchaseId) throw new Error("Payment confirmation is pending. Please check payment status.");
+    if (!result?.purchaseId) throw new Error("Payment confirmation is pending. Your status will update automatically.");
     if (terminalPaymentStatus.has(result.status)) {
       storage.removeItem(storageKey());
       checks.delete(storageKey());
@@ -124,7 +124,7 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
     rememberMode(quote);
     let pending = readPending();
     if (pending && (pending.planId !== quote.plan.planId || pending.quoteId !== quote.quoteId)) {
-      throw new Error("An earlier payment is pending. Check that payment before starting another.");
+      throw new Error("An earlier payment is pending. Its status updates automatically.");
     }
     if (!pending) {
       checks.delete(storageKey());
@@ -148,10 +148,10 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
           quoteId: pending.quoteId, requestId: pending.requestId,
         });
       assertOwner(owner);
-      if (storageKey() !== draftKey) throw new Error("Payment mode changed. Refresh your plans and check payment again.");
+      if (storageKey() !== draftKey) throw new Error("Payment mode changed. Reopen your plans to see the current checkout.");
       const current = readPending();
       if (!current || (pending.purchaseId ? current.purchaseId !== pending.purchaseId : current.requestId !== pending.requestId))
-        throw new Error("Payment session changed in another tab. Check the latest payment before continuing.");
+        throw new Error("Your checkout changed in another tab. Payment confirmation continues automatically.");
       return accept(result);
     })().catch((error) => {
       if (getUid() && scope() === owner && !pending.purchaseId && error?.details?.checkoutNotCreated === true) {
@@ -192,7 +192,8 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
         latest.mode === value.mode && terminalPaymentStatus.has(latest.status)) {
       return accept(latest);
     }
-    if (!local && value?.pendingCheckout) remember(value.pendingCheckout);
+    if ((!local || (!local.purchaseId && local.planId === value.pendingCheckout?.plan?.planId &&
+        local.quoteId === value.pendingCheckout?.quoteId)) && value?.pendingCheckout) remember(value.pendingCheckout);
     return null;
   }
   async function closePrevious() {
@@ -208,25 +209,32 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
     const owner = scope(), key = `${storageKey()}:fresh`;
     if (inflight.has(key)) return inflight.get(key);
     const promise = (async () => {
-      if (readPending()) {
-        let previous;
-        try { previous = await closePrevious(); }
-        catch (error) {
-          // An explicit pre-reservation rejection proves this draft cannot charge.
-          // Never discard a known purchase or an ambiguous network failure.
+      const draft = readPending();
+      if (draft) {
+        let prior;
+        try {
+          // Only an explicit Pay click may replay an ambiguous create request.
+          prior = draft.purchaseId ? await statusFor(draft.purchaseId) : await recover(false);
+          if (!draft.purchaseId && prior?.orderId && !terminalPaymentStatus.has(prior.status))
+            prior = await statusFor(prior.purchaseId);
+          assertOwner(owner);
+          if (prior?.retryAllowed && matchesCheckout(prior, quote)) return prior;
+          // A changed price requires explicit acceptance of a fresh quote.
+          if (prior?.retryAllowed && prior.quoteId !== quote.quoteId)
+            prior = await statusFor(prior.purchaseId, true);
+        } catch (error) {
           assertOwner(owner);
           if (error?.details?.checkoutNotCreated !== true || readPending()) throw error;
-          previous = { status: "expired" };
+          prior = { status: "failed" };
         }
-        assertOwner(owner);
-        if (!previous || !["failed", "expired"].includes(previous.status)) return { ...previous, previousCheckout: true };
+        if (!["failed", "expired"].includes(prior?.status)) return { ...prior, previousCheckout: true };
       }
       try { return await create(quote); }
       catch (error) {
-        // Server found an order on a different device. Do not automatically
-        // close an interactive checkout there; user can explicitly check it.
-        if (error?.details?.pendingCheckout) return { ...error.details.pendingCheckout, previousCheckout: true };
-        throw error;
+        const other = error?.details?.pendingCheckout;
+        if (!other) throw error;
+        const current = await statusFor(other.purchaseId);
+        return current.retryAllowed && matchesCheckout(current, quote) ? current : { ...current, previousCheckout: true };
       }
     })().finally(() => inflight.delete(key));
     inflight.set(key, promise);
@@ -247,7 +255,17 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
     const previous = checks.get(key);
     if (previous?.identity === identity && (!previous.done || now() - previous.at < minimumInterval)) return previous.promise;
     const entry = { identity, at: now(), done: false, promise: null };
-    entry.promise = closePrevious().finally(() => { entry.done = true; });
+    const owner = scope();
+    entry.promise = (pending.purchaseId ? statusFor(pending.purchaseId) :
+      call("paymentStatus", { requestId: pending.requestId }).then(result => {
+        assertOwner(owner);
+        if (key !== storageKey() || pending.requestId !== readPending()?.requestId) return null;
+        return accept(result);
+      }).catch(error => {
+        if (String(error.code).replace(/^functions\//, "") !== "not-found") throw error;
+        // The reservation may still be in transit. Keep its request ID for the next explicit Pay click.
+        return { status: "awaiting_order", plan: pending.plan, retryDraft: true };
+      })).finally(() => { entry.done = true; });
     checks.set(key, entry);
     entry.promise.catch(() => { if (checks.get(key) === entry) checks.delete(key); });
     return entry.promise;
@@ -285,7 +303,7 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
         razorpay_signature: response.razorpay_signature,
       });
       assertOwner(owner);
-      if (storageKey() !== draftKey) throw new Error("Payment mode changed. Check payment again from the subscription page.");
+      if (storageKey() !== draftKey) throw new Error("Payment mode changed. Reopen your plans to see the current checkout.");
       if (readPending()?.purchaseId !== purchaseId) {
         // Payment was still verified on the server. Do not overwrite another
         // tab's recovery record or silently clear a different active checkout.
@@ -308,9 +326,9 @@ export async function confirmGatewayPayment({ verify, status, purchaseId, respon
   }
   if (terminalPaymentStatus.has(result?.status)) return result;
   for (const delay of [800, 1600, 3200]) {
-    if (!stillCurrent()) throw new Error("Payment session changed. Check your payment status.");
+    if (!stillCurrent()) throw new Error("Payment session changed. Confirmation continues automatically.");
     await wait(delay);
-    if (!stillCurrent()) throw new Error("Payment session changed. Check your payment status.");
+    if (!stillCurrent()) throw new Error("Payment session changed. Confirmation continues automatically.");
     try { result = await status(purchaseId, false); error = null; }
     catch (e) {
       if (["permission-denied", "unauthenticated", "invalid-argument", "not-found"].includes(String(e?.code || "").replace(/^functions\//, ""))) throw e;
@@ -319,5 +337,5 @@ export async function confirmGatewayPayment({ verify, status, purchaseId, respon
     if (terminalPaymentStatus.has(result?.status)) return result;
   }
   if (result) return result;
-  throw error || new Error("Payment confirmation is pending. Check payment status.");
+  throw error || new Error("Payment confirmation is pending and will update automatically.");
 }

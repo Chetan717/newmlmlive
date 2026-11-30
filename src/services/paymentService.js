@@ -24,11 +24,11 @@ export const payments = createPaymentClient({
 export function paymentMessage(error) {
   const code = String(error?.code || "").replace("functions/", "");
   if (["unavailable", "deadline-exceeded", "internal"].includes(code))
-    return "Confirmation is pending. If money was debited, check this payment before paying again.";
+    return "Confirmation is pending. Your payment status will update automatically.";
   if (code === "unauthenticated") return "Your session has expired. Please sign in again.";
   if (code === "resource-exhausted") {
     if (/Contact support|support-assisted|pending payment history/i.test(error?.message || "")) return error.message;
-    return "Too many attempts. Please wait before checking again.";
+    return "Too many requests. Automatic confirmation will resume shortly.";
   }
-  return error?.message?.replace(/^Firebase:\s*/i, "") || "Unable to confirm payment. Please check your connection and try Check payment.";
+  return error?.message?.replace(/^Firebase:\s*/i, "") || "Unable to confirm payment. Your payment status will update when the connection returns.";
 }

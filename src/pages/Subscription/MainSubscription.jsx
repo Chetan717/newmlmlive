@@ -1,3 +1,4 @@
+import { watchPayment } from "../../services/watchPayment.mjs";
 import { isAppWebView } from "../../services/membershipMode.mjs";
 import MembershipPrompt from "./MembershipPrompt";
 import MembershipActivated from "./MembershipActivated";
@@ -128,8 +129,7 @@ export default function MainSubscription() {
     [details, setDetails] = useState(false),
     [checkout, setCheckout] = useState(false),
     [pending, setPending] = useState(null);
-  const [checking, setChecking] = useState(false),
-    [invoiceBusy, setInvoiceBusy] = useState(""),
+  const [invoiceBusy, setInvoiceBusy] = useState(""),
     [notice, setNotice] = useState(""),
     [legacy, setLegacy] = useState(null),
     [legacyBusy, setLegacyBusy] = useState(false);
@@ -214,6 +214,7 @@ export default function MainSubscription() {
             try {
               const status = await payments.statusFor(id, false);
               if (terminalPaymentStatus.has(status?.status)) resolved = status;
+              else if (previous?.purchaseId === id) setOutcome(status);
             } catch (e) {
               // Provider/network errors must preserve the recovery record.
               if (owner.current === uid && epoch.current === n) setNotice(paymentMessage(e));
@@ -275,7 +276,7 @@ export default function MainSubscription() {
     setPending(null);
     setNotice("");
     setInvoiceBusy("");
-    setChecking(false);
+
     void reload();
     return () => {
       epoch.current++;
@@ -286,7 +287,7 @@ export default function MainSubscription() {
     const resume = () => {
       if (
         document.visibilityState === "hidden" ||
-        checkout || showMembership ||
+        checkout || payments.readPending() || showMembership ||
         Date.now() - last < (payments.readPending()?.purchaseId || (outcomeRef.current && !terminalPaymentStatus.has(outcomeRef.current.status)) ? 1500 : 30000)
       )
         return;
@@ -343,32 +344,39 @@ export default function MainSubscription() {
     setReturnSuccess(outcome);
     // The mounted success popup handles the foreground-aware app return.
   }, [uid, view, outcome, data, loading, appOnly]);
-  const check = async () => {
-    if (checking) return;
-    const account = uid;
-    setChecking(true);
-    setNotice("");
-    try {
-      const id = payments.readPending()?.purchaseId || outcomeRef.current?.purchaseId;
-      const result = isAppWebView()
-        ? (id ? await payments.statusFor(id, false) : null)
-        : (payments.readPending() ? await payments.check(0) : id ? await payments.statusFor(id, false) : null);
-      if (owner.current !== account) return;
+  const watchId = pending?.purchaseId || pending?.requestId ||
+    (outcome && !terminalPaymentStatus.has(outcome.status) ? outcome.purchaseId : "");
+  useEffect(() => {
+    if (!uid || !watchId || checkout || (appOnly && !pending?.purchaseId && !outcome?.purchaseId)) return;
+    let current = true;
+    const stop = watchPayment(async () => {
+      const result = payments.readPending() ? await payments.check(10000) : await payments.statusFor(watchId, false);
+      if (!current || owner.current !== uid || !result) return false;
       setPending(payments.readPending());
-      if (isPaid(result)) await onPaid(result);
-      else if (result) {
-        setOutcome(result);
-        setView("result");
-      } else {
-        setNotice("No payment is awaiting confirmation. You can start a fresh checkout.");
-        if (!appOnly) setView("plans");
-      }
-    } catch (e) {
-      if (owner.current === account) setNotice(paymentMessage(e));
-    } finally {
-      if (owner.current === account) setChecking(false);
-    }
-  };
+      if (isPaid(result)) { await onPaid(result); return true; }
+      const previous = outcomeRef.current;
+      if (result.retryDraft || (previous && !terminalPaymentStatus.has(previous.status) &&
+          (!previous.purchaseId || previous.purchaseId === result.purchaseId))) setOutcome(result);
+      if (terminalPaymentStatus.has(result.status)) { await reload(true); return true; }
+      return false;
+    });
+    return () => { current = false; stop(); };
+  }, [uid, watchId, checkout, appOnly, pending?.purchaseId, outcome?.purchaseId, onPaid, reload]);
+  const needsActivationRefresh = view === "result" && isPaid(outcome) && outcome.mode === "live" &&
+    !isVerifiedActivePurchase(outcome, data.entitlement) && !appOnly;
+  useEffect(() => {
+    if (!uid || !needsActivationRefresh) return;
+    return watchPayment(async () => {
+      const ledger = await reload(true);
+      return !!ledger && isVerifiedActivePurchase(outcome, ledger);
+    });
+  }, [uid, needsActivationRefresh, outcome?.purchaseId, reload]);
+  function retryPlan(result) {
+    if (!result?.plan || isAppWebView()) return;
+    setSelected(result.plan);
+    setDetails(false);
+    setCheckout(true);
+  }
   const invoice = async (id) => {
     if (invoiceBusy) return;
     const account = uid;
@@ -512,7 +520,7 @@ export default function MainSubscription() {
                   ? "Test purchase verified"
                   : "Your plan is ready"
                 : resultPending
-                  ? "Payment confirmation pending"
+                  ? outcome.attemptState === "failed" ? "Payment attempt failed" : "Confirming your payment"
                   : outcome.status === "refunded"
                     ? "Payment refunded"
                     : outcome.status === "partially_refunded"
@@ -525,7 +533,7 @@ export default function MainSubscription() {
               {resultPaid
                 ? `${outcome.plan?.PlanName || "Your plan"} — payment verified.`
                 : resultPending
-                  ? (appOnly ? "If money was debited, check payment status or contact support." : "We are checking your payment with Razorpay. If money was debited, do not pay again.")
+                  ? (outcome.retryAllowed || outcome.retryDraft ? "You can try another payment method. Your order status updates automatically." : "Your payment is being confirmed automatically. You can leave this page.")
                   : (appOnly ? "This checkout is closed. If money was debited, contact support with your order ID." : "This checkout is closed. You can choose a new plan. If money was debited, contact support with your order ID.")}
             </p>
             <div className="mlm-payment-summary">
@@ -554,7 +562,7 @@ export default function MainSubscription() {
               {resultPaid ? (
                 <>
                   {!appOnly && outcome.mode === "live" && !isVerifiedActivePurchase(outcome, data.entitlement) && (
-                    <button className="mlm-secondary" disabled={loading} onClick={() => void reload(true)}><RefreshCw size={16}/>{loading ? "Checking activation…" : "Check membership activation"}</button>
+                    <span role="status">Updating your membership automatically…</span>
                   )}
                   <button className="mlm-primary" onClick={() => setView("my")}>
                     View my plans
@@ -569,28 +577,9 @@ export default function MainSubscription() {
                     {invoiceBusy ? "Preparing…" : "Invoice"}
                   </button>
                 </>
-              ) : resultPending && (pending || outcome.purchaseId) ? (
-                <>
-                  <button
-                    className="mlm-primary"
-                    disabled={checking}
-                    onClick={check}
-                  >
-                    {checking ? "Checking…" : "Check payment status"}
-                  </button>
-
-                </>
-              ) : (
-                <button
-                  className="mlm-primary"
-                  onClick={() => {
-                    setView("plans");
-                    void reload(true);
-                  }}
-                >
-                  {appOnly ? "Back to my plans" : "Choose plan & try again"}
-                </button>
-              )}
+              ) : !appOnly && (outcome.retryAllowed || outcome.retryDraft || ["failed", "expired"].includes(outcome.status)) ? (
+                <button className="mlm-primary" onClick={() => retryPlan(outcome)}>Try another payment method</button>
+              ) : null}
               <button
                 className="mlm-text-button"
                 onClick={() => setView("history")}
@@ -601,18 +590,17 @@ export default function MainSubscription() {
           </section>
         ) : (
           <>
-            {pending && (appOnly || pending.checkout?.status !== "created") && (
+            {pending && (
               <section className="mlm-pending-card">
                 <Clock size={20} />
                 <div>
                   <h3>Payment confirmation pending</h3>
                   <p>
                     {pending.plan?.PlanName || pending.checkout?.plan?.PlanName}{" "}
-                    · {appOnly ? "Check payment status." : "Check this order before paying again."}
+                    · Status updates automatically.
                   </p>
-                  <button disabled={checking} onClick={check}>
-                    {checking ? "Checking…" : "Check payment status"}
-                  </button>
+                  {!appOnly && (pending.checkout?.retryAllowed || outcome?.retryDraft) &&
+                    <button onClick={() => retryPlan(pending.checkout || outcome)}>Try another payment method</button>}
 
                 </div>
               </section>
@@ -660,23 +648,7 @@ export default function MainSubscription() {
                           : "Invoice"}
                       </button>
                     )}
-                    {[
-                      "created",
-                      "pending",
-                      "creating",
-                      "creation_unknown",
-                    ].includes(p.status) && (
-                      <button
-                        className="mlm-text-button"
-                        onClick={() => {
-                          payments.remember(p);
-                          setPending(isAppWebView() && !payments.readPending()?.purchaseId ? null : payments.readPending());
-                          void check();
-                        }}
-                      >
-                        Check payment
-                      </button>
-                    )}
+
                   </article>
                 ))}
                 {data.cursor && (
