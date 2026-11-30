@@ -1,4 +1,4 @@
-import { isAppWebView, membershipFlag } from "../../services/membershipMode.mjs";
+import { isAppWebView } from "../../services/membershipMode.mjs";
 import MembershipPrompt from "./MembershipPrompt";
 import MembershipActivated from "./MembershipActivated";
 import { isVerifiedActivePurchase, shouldShowActivationPopup } from "../../services/membershipReturn.mjs";
@@ -99,13 +99,11 @@ export default function MainSubscription() {
   const dismissReturn = useCallback(() => setReturnSuccess(null), []);
   const [showPremiumPrompt, setShowPremiumPrompt] = useState(false);
   const [showMembership, setShowMembership] = useState(false);
-  const [browserWelcome, setBrowserWelcome] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     if (params.get("showMembership") !== "1" || !uid) return;
-    if (membershipFlag(location.search)) {
-      setBrowserWelcome(true);
-    }
+    // Handoff already authenticated the user. Consume the flag without
+    // interrupting the subscription page with a second membership prompt.
     params.delete("showMembership");
     navigate(location.pathname + (params.size ? "?" + params.toString() : "") + location.hash, { replace: true, state: location.state });
   }, [location, navigate, uid]);
@@ -142,18 +140,16 @@ export default function MainSubscription() {
     if (!appOnly) return;
     setDetails(false);
     setCheckout(false);
-    setBrowserWelcome(false);
     setShowPremiumPrompt(false);
     setReturnSuccess(null);
   }, [appOnly]);
   const internalBackRef = useRef(null);
-  const internalActive = !appOnly && (checkout || details || showPremiumPrompt || browserWelcome || returnSuccess || view !== "plans");
+  const internalActive = !appOnly && (checkout || details || showPremiumPrompt || returnSuccess || view !== "plans");
   internalBackRef.current = { active: internalActive, checkout, back: () => {
     if (returnSuccess) setReturnSuccess(null);
     else if (checkout) window.dispatchEvent(new Event("mlmlive-payment-back"));
     else if (details) setDetails(false);
     else if (showPremiumPrompt) setShowPremiumPrompt(false);
-    else if (browserWelcome) setBrowserWelcome(false);
     else setView("plans");
   }};
   useEffect(() => {
@@ -294,7 +290,6 @@ export default function MainSubscription() {
     if (view !== "result" || loading || appOnly || isAppWebView()) return;
     if (!shouldShowActivationPopup({ uid, candidate: activationCandidate.current, result: outcome, ledger: data, shown: shownActivations.current })) return;
     shownActivations.current.add(JSON.stringify([uid, outcome.purchaseId]));
-    setBrowserWelcome(false);
     setShowPremiumPrompt(false);
     setReturnSuccess(outcome);
   }, [uid, view, outcome, data, loading, appOnly]);
@@ -424,7 +419,6 @@ export default function MainSubscription() {
       )}
       <MembershipActivated open={!appOnly && Boolean(returnSuccess)} result={returnSuccess} onClose={dismissReturn}/>
       <MembershipPrompt open={appOnly && showMembership} onClose={() => setShowMembership(false)} onRefresh={async () => { const entitlement = await reload(true); if (!entitlement) throw new Error("Could not refresh your membership. Please try again."); return entitlement; }}/>
-      <MembershipPrompt open={!appOnly && browserWelcome} browserWelcome onClose={() => setBrowserWelcome(false)} onAccess={() => { setBrowserWelcome(false); setView("plans"); requestAnimationFrame(() => document.querySelector(".mlm-available-plans")?.scrollIntoView({ block: "start", behavior: "smooth" })); }}/>
       <PaymentSheet open={!appOnly && showPremiumPrompt} title="Premium design" onClose={closePremiumPrompt}
         footer={<button className="mlm-primary" onClick={closePremiumPrompt}>View plans</button>}>
         <p>Choose a Poster Design or Combo plan to download this premium design.</p>
