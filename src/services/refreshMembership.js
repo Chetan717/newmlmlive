@@ -9,7 +9,7 @@ export async function refreshMembership({ fresh = false } = {}) {
   const old = recent.get(uid);
   if (old && (old.running || (!fresh && Date.now() - old.at < 15000))) return old.promise;
   const entry = { running: true, at: Date.now(), promise: null };
-  entry.promise = Promise.resolve().then(() => payments.entitlement(true)).then(value => {
+  entry.promise = Promise.resolve().then(() => fresh ? payments.refreshEntitlement() : payments.entitlement(true)).then(value => {
     if (auth.currentUser?.uid !== uid) throw new Error("Your account changed. Please try again.");
     plansTabVisibility.fromEntitlement(uid, value);
     entry.at = Date.now();

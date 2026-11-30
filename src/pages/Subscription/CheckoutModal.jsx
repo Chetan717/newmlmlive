@@ -5,7 +5,7 @@ import PlanBanner from "./PlanBanner";
 import { flushSync } from "react-dom";
 import { getUser } from "../../utils/authStorage";
 import { payments, paymentMessage } from "../../services/paymentService";
-import { isPaid, serviceLabel, matchesCheckout } from "../../services/paymentClientCore.mjs";
+import { isPaid, serviceLabel, matchesCheckout, confirmGatewayPayment } from "../../services/paymentClientCore.mjs";
 import {
   ensurePaymentCheckout,
   openPaymentCheckout,
@@ -112,9 +112,11 @@ export function CheckoutModal({
         setGatewayOpen(false);
       }
       setMessage("Confirming your payment… Please do not close the app.");
+      const accountAttempt = version.current;
       const result =
         outcome.status === "verify" && outcome.response
-          ? await payments.verify(order.purchaseId, outcome.response)
+          ? await confirmGatewayPayment({ verify: payments.verify, status: payments.statusFor, purchaseId: order.purchaseId,
+              response: outcome.response, stillCurrent: () => version.current === accountAttempt })
           : outcome.status === "pending" && !/checkout closed/i.test(outcome.message || "")
             ? await payments.recover(false)
             : await payments.closePrevious();

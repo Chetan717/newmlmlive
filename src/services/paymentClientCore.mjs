@@ -20,7 +20,7 @@ export function matchesCheckout(order, quote) {
     order.price?.totalPaise === quote.price.totalPaise && order.couponCode === (quote.couponCode || ""));
 }
 export const isPaid = (result) => result?.status === "paid" && Boolean(result?.purchaseId);
-const terminal = new Set(["paid", "refunded", "partially_refunded", "disputed", "failed", "expired"]);
+export const terminalPaymentStatus = new Set(["paid", "refunded", "partially_refunded", "disputed", "failed", "expired"]);
 
 export function createPaymentClient({ call, getUid, storage, now = Date.now, newId = newPaymentRequestId }) {
   const cache = new Map();
@@ -75,7 +75,7 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
   }
   function accept(result) {
     if (!result?.purchaseId) throw new Error("Payment confirmation is pending. Please check payment status.");
-    if (terminal.has(result.status)) {
+    if (terminalPaymentStatus.has(result.status)) {
       storage.removeItem(storageKey());
       checks.delete(storageKey());
       invalidate();
@@ -122,13 +122,13 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
   async function recover(closeUnpaid = false) {
     const owner = scope();
     const draftKey = storageKey();
-    const key = `${draftKey}:recover:${closeUnpaid}`;
-    if (inflight.has(key)) return inflight.get(key);
     const pending = readPending();
     if (!pending) return null;
+    const key = `${draftKey}:recover:${pending.purchaseId || pending.requestId}:${closeUnpaid}`;
+    if (inflight.has(key)) return inflight.get(key);
     const promise = (async () => {
       const result = pending.purchaseId
-        ? await call("paymentStatus", { purchaseId: pending.purchaseId, ...(closeUnpaid ? { closeUnpaid: true } : {}) })
+        ? await call("paymentStatus", { purchaseId: pending.purchaseId, closeUnpaid })
         : await call("paymentCreateOrder", {
           planId: pending.planId, couponCode: pending.couponCode,
           quoteId: pending.quoteId, requestId: pending.requestId,
@@ -151,6 +151,35 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
     }).finally(() => inflight.delete(key));
     inflight.set(key, promise);
     return promise;
+  }
+  async function statusFor(purchaseId, closeUnpaid = false) {
+    if (!purchaseId) return null;
+    const owner = scope(), draftKey = storageKey();
+    const key = `${draftKey}:status:${purchaseId}:${closeUnpaid}`;
+    if (inflight.has(key)) return inflight.get(key);
+    const promise = (async () => {
+      const result = await call("paymentStatus", { purchaseId, closeUnpaid });
+      assertOwner(owner);
+      if (storageKey() !== draftKey) throw new Error("Payment mode changed. Refresh your plans.");
+      if (result?.purchaseId !== purchaseId) throw new Error("Could not confirm this payment. Please try again.");
+      if (readPending()?.purchaseId === purchaseId) return accept(result);
+      if (terminalPaymentStatus.has(result.status)) invalidate();
+      return result;
+    })().finally(() => inflight.delete(key));
+    inflight.set(key, promise);
+    return promise;
+  }
+  // The catalog already reads the current checkout lock. Clear only a matching
+  // terminal server record, never a different or unresolved payment draft.
+  function syncCatalog(value) {
+    const local = readPending();
+    const latest = value?.latestCheckout;
+    if (local?.purchaseId && latest?.purchaseId === local.purchaseId &&
+        latest.mode === value.mode && terminalPaymentStatus.has(latest.status)) {
+      return accept(latest);
+    }
+    if (!local && value?.pendingCheckout) remember(value.pendingCheckout);
+    return null;
   }
   async function closePrevious() {
     // If the original create response was lost, recover exactly that request ID
@@ -191,7 +220,7 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
   }
   function remember(checkout) {
     rememberMode(checkout);
-    if (!checkout?.purchaseId || terminal.has(checkout.status)) return;
+    if (!checkout?.purchaseId || terminalPaymentStatus.has(checkout.status)) return;
     if (readPending()?.purchaseId !== checkout.purchaseId) checks.delete(storageKey());
     writePending({ planId: checkout.plan.planId, plan: checkout.plan, purchaseId: checkout.purchaseId, checkout,
       quoteId: checkout.quoteId, couponCode: checkout.couponCode || "" });
@@ -211,6 +240,10 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
   }
   return {
     entitlement: async (force = false) => (await cached("paymentEntitlement", 30000, {}, force)).entitlement,
+    refreshEntitlement: async () => {
+      invalidate();
+      return (await cached("paymentEntitlement", 0, { reconcilePending: true }, true)).entitlement;
+    },
     catalog: async (force = false) => rememberMode(await cached("paymentCatalog", 5 * 60000, {}, force)),
     history: async (cursor = null, force = false) => rememberMode(await cached("paymentHistory", 30000, { ...(cursor ? { cursor } : {}) }, force)),
     legacyHistory: (cursor = null) => cached("paymentLegacyHistory", 60000, { ...(cursor ? { cursor } : {}) }),
@@ -220,7 +253,7 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
       assertOwner(owner);
       return rememberMode(value);
     },
-    create, recover, check, readPending, invalidate,
+    create, recover, check, readPending, invalidate, statusFor, syncCatalog,
     receipt: async (purchaseId) => {
       const owner = scope();
       const result = await call("paymentReceipt", { purchaseId });
@@ -248,4 +281,29 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
       return accept(result);
     },
   };
+}
+
+// A gateway success callback can precede capture/order API convergence. Retry
+// read-only status a bounded number of times; never initiate another checkout.
+export async function confirmGatewayPayment({ verify, status, purchaseId, response, wait = ms => new Promise(r => setTimeout(r, ms)), stillCurrent = () => true }) {
+  let result = null, error = null;
+  try { result = await verify(purchaseId, response); }
+  catch (e) {
+    if (["permission-denied", "unauthenticated", "invalid-argument"].includes(String(e?.code || "").replace(/^functions\//, ""))) throw e;
+    error = e;
+  }
+  if (terminalPaymentStatus.has(result?.status)) return result;
+  for (const delay of [800, 1600, 3200]) {
+    if (!stillCurrent()) throw new Error("Payment session changed. Check your payment status.");
+    await wait(delay);
+    if (!stillCurrent()) throw new Error("Payment session changed. Check your payment status.");
+    try { result = await status(purchaseId, false); error = null; }
+    catch (e) {
+      if (["permission-denied", "unauthenticated", "invalid-argument", "not-found"].includes(String(e?.code || "").replace(/^functions\//, ""))) throw e;
+      error = e; continue;
+    }
+    if (terminalPaymentStatus.has(result?.status)) return result;
+  }
+  if (result) return result;
+  throw error || new Error("Payment confirmation is pending. Check payment status.");
 }

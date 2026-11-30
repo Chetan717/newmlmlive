@@ -23,7 +23,7 @@ import PaymentSheet from "./PaymentSheet";
 import { useAuth } from "../../Auth/AuthContext";
 import { payments, paymentMessage } from "../../services/paymentService";
 import { plansTabVisibility } from "../../services/plansTabVisibility.mjs";
-import { isPaid, serviceLabel } from "../../services/paymentClientCore.mjs";
+import { isPaid, serviceLabel, terminalPaymentStatus } from "../../services/paymentClientCore.mjs";
 import { CheckoutModal } from "./CheckoutModal";
 import { PlanModal } from "./PlanModal";
 import {
@@ -176,6 +176,10 @@ export default function MainSubscription() {
       window.removeEventListener("popstate", pop);
     };
   }, [internalActive]);
+  const checkoutOpenRef = useRef(checkout);
+  checkoutOpenRef.current = checkout;
+  const outcomeRef = useRef(outcome);
+  outcomeRef.current = outcome;
   const [historyBusy, setHistoryBusy] = useState(false);
   const historyInFlight = useRef(false), historyLoaded = useRef(false);
   const reload = useCallback(
@@ -191,14 +195,59 @@ export default function MainSubscription() {
       setError("");
       let success = false;
       try {
-        const c = await payments.catalog(force);
+        let c = await payments.catalog(force);
         if (owner.current !== uid || epoch.current !== n) return;
+        // The browser and Android WebView have separate storage. Reconcile the
+        // server's checkout on entry/refresh, not just the local pending banner.
+        // Do not close an order or interfere with an interactive checkout.
+        let resolved = null;
+        if (!checkoutOpenRef.current) {
+          resolved = payments.syncCatalog(c);
+          const previous = outcomeRef.current;
+          if (!resolved && previous?.purchaseId && !terminalPaymentStatus.has(previous.status) &&
+              c.latestCheckout?.purchaseId === previous.purchaseId && terminalPaymentStatus.has(c.latestCheckout.status)) {
+            resolved = c.latestCheckout;
+          }
+          const id = payments.readPending()?.purchaseId ||
+            (previous?.purchaseId && !terminalPaymentStatus.has(previous.status) ? previous.purchaseId : null);
+          if (!resolved && id) {
+            try {
+              const status = await payments.statusFor(id, false);
+              if (terminalPaymentStatus.has(status?.status)) resolved = status;
+            } catch (e) {
+              // Provider/network errors must preserve the recovery record.
+              if (owner.current === uid && epoch.current === n) setNotice(paymentMessage(e));
+            }
+          }
+          if (owner.current !== uid || epoch.current !== n) return;
+          if (isPaid(resolved)) {
+            // The first catalog read may have preceded settlement. Refresh the
+            // ledger once before showing success or unlocking plan benefits.
+            payments.invalidate();
+            c = await payments.catalog(true);
+            if (owner.current !== uid || epoch.current !== n) return;
+          }
+        }
         setCatalog(c);
         setData(old => ({ ...old, entitlement: c.entitlement, entitlementOwner: uid, entitlementEpoch: n }));
         plansTabVisibility.fromEntitlement(uid, c.entitlement);
         historyLoaded.current = false;
-        if (!payments.readPending() && c.pendingCheckout) payments.remember(c.pendingCheckout);
+        if (!payments.readPending() && c.pendingCheckout && c.pendingCheckout.purchaseId !== resolved?.purchaseId) payments.remember(c.pendingCheckout);
         setPending(isAppWebView() && !payments.readPending()?.purchaseId ? null : payments.readPending());
+        if (resolved && !checkoutOpenRef.current) {
+          setNotice("");
+          if (isPaid(resolved)) {
+            plansTabVisibility.fromPayment(uid, resolved);
+            setOutcome(resolved);
+            if (isAppWebView()) setView("plans");
+            else {
+              activationCandidate.current = { uid, purchaseId: resolved.purchaseId, minEpoch: n };
+              setView("result");
+            }
+          } else if (outcomeRef.current?.purchaseId === resolved.purchaseId) {
+            setOutcome(resolved);
+          }
+        }
         success = c.entitlement || false;
       } catch (e) {
         if (owner.current === uid && epoch.current === n) setError(paymentMessage(e));
@@ -233,12 +282,12 @@ export default function MainSubscription() {
     };
   }, [uid, reload]);
   useEffect(() => {
-    let last = Date.now();
+    let last = 0;
     const resume = () => {
       if (
         document.visibilityState === "hidden" ||
         checkout || showMembership ||
-        Date.now() - last < 30000
+        Date.now() - last < (payments.readPending()?.purchaseId || (outcomeRef.current && !terminalPaymentStatus.has(outcomeRef.current.status)) ? 1500 : 30000)
       )
         return;
       last = Date.now();
@@ -301,7 +350,10 @@ export default function MainSubscription() {
     setChecking(true);
     setNotice("");
     try {
-      const result = isAppWebView() ? (payments.readPending()?.purchaseId ? await payments.recover(false) : null) : await payments.check(0);
+      const id = payments.readPending()?.purchaseId || outcomeRef.current?.purchaseId;
+      const result = isAppWebView()
+        ? (id ? await payments.statusFor(id, false) : null)
+        : (payments.readPending() ? await payments.check(0) : id ? await payments.statusFor(id, false) : null);
       if (owner.current !== account) return;
       setPending(payments.readPending());
       if (isPaid(result)) await onPaid(result);
@@ -474,7 +526,7 @@ export default function MainSubscription() {
               {resultPaid
                 ? `${outcome.plan?.PlanName || "Your plan"} — payment verified.`
                 : resultPending
-                  ? (appOnly ? "If money was debited, check payment status or contact support." : "Your bank has not confirmed this payment yet. Check its status before paying again.")
+                  ? (appOnly ? "If money was debited, check payment status or contact support." : "We are checking your payment with Razorpay. If money was debited, do not pay again.")
                   : (appOnly ? "This checkout is closed. If money was debited, contact support with your order ID." : "This checkout is closed. You can choose a new plan. If money was debited, contact support with your order ID.")}
             </p>
             <div className="mlm-payment-summary">
@@ -518,7 +570,7 @@ export default function MainSubscription() {
                     {invoiceBusy ? "Preparing…" : "Invoice"}
                   </button>
                 </>
-              ) : resultPending && pending ? (
+              ) : resultPending && (pending || outcome.purchaseId) ? (
                 <>
                   <button
                     className="mlm-primary"
