@@ -33,7 +33,7 @@ export function PlanModal({ plan, openA, setOpenA, onProceedToCheckout }) {
       </div>
       {(plan.serviceType === "video" || plan.serviceType === "combo") && <p className="mlm-additional-note"><ShieldCheck size={20}/> 1 video credit = 1 edited video. Up to 3 corrections before final approval.</p>}
       <p className="mlm-muted mlm-small">
-        GST and any valid coupon are calculated in the next step. No automatic
+        The final price and any valid coupon discount are shown in the next step. No automatic
         renewal.
       </p>
     </PaymentSheet>

@@ -46,3 +46,10 @@ test('UPI UTR/RRN appears as an original bank reference, preserves leading zeros
  for(const upiRrn of [undefined,null,'invalid',123456789012]){const pdf=createPaymentInvoice({...upi,upiRrn}).output();assert(pdf.includes('UPI UTR / RRN'));assert(pdf.includes('Not available'));}
  assert(!createPaymentInvoice({...invoice,upiRrn:'012345678901'}).output().includes('UPI UTR / RRN'));
 });
+
+test('new no-GST invoice hides the tax row, preserves UPI/RRN and total; historical invoice keeps original GST',()=>{
+ const newInvoice={...invoice,paymentMethod:'upi',upiId:'sample@bank',upiRrn:'012345678901',price:{...invoice.price,gstBps:0,gstPaise:0,totalPaise:100000}};
+ const doc=createPaymentInvoice(newInvoice), out=doc.output();
+ assert(!out.includes('GST')); assert(out.includes('1000.00')); assert(out.includes('sample@bank')); assert(out.includes('012345678901')); assert.equal(doc.getNumberOfPages(),1);
+ assert(createPaymentInvoice(invoice).output().includes('GST')); assert(createPaymentInvoice(invoice).output().includes('1180.00'));
+});

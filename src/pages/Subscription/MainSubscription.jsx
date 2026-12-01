@@ -723,7 +723,7 @@ export default function MainSubscription() {
                       ))}
                     
                     <p className="mlm-catalog-note">
-                      One-time payment, no automatic renewal. GST is calculated
+                      One-time payment, no automatic renewal. Final price is shown
                       at checkout. You can buy a service again after its plan
                       expires or credits are used.
                     </p>

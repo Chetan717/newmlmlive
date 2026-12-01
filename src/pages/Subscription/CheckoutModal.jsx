@@ -235,10 +235,12 @@ export function CheckoutModal({
                 <strong>− {money(price.discountPaise)}</strong>
               </p>
             )}
-            <p>
-              <span>GST ({price.gstBps / 100}%)</span>
-              <strong>{money(price.gstPaise)}</strong>
-            </p>
+            {(price.gstBps > 0 || price.gstPaise > 0) && (
+              <p>
+                <span>GST ({price.gstBps / 100}%)</span>
+                <strong>{money(price.gstPaise)}</strong>
+              </p>
+            )}
             <p className="mlm-summary-total">
               <span>Total payable</span>
               <strong>{money(price.totalPaise)}</strong>

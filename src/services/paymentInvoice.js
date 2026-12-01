@@ -89,7 +89,8 @@ export function createPaymentInvoice(invoice) {
   const price = invoice.price;
   const rows = [["Plan amount", amount(price.basePaise)]];
   if (price.discountPaise) rows.push(["Discount", `- ${amount(price.discountPaise)}`]);
-  rows.push([`GST (${price.gstBps / 100}%)`, amount(price.gstPaise)]);
+  // Historical paid invoices must continue to show the original tax.
+  if (price.gstBps > 0 || price.gstPaise > 0) rows.push([`GST (${price.gstBps / 100}%)`, amount(price.gstPaise)]);
   const refund = invoice.refundedPaise ? amount(invoice.refundedPaise) : null;
   const details = [["Invoice reference", ref], ["Order ID", invoice.orderId], ["Payment ID", invoice.paymentId],
     ...(upi ? [["UPI UTR / RRN", typeof invoice.upiRrn === "string" && /^[0-9]{12}$/.test(invoice.upiRrn) ? invoice.upiRrn : "Not available"]] : [])]
