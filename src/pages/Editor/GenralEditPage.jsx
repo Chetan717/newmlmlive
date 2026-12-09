@@ -3359,8 +3359,8 @@ function GeneralEditPage({
                             : 165
                           : isAnyversary
                             ? isRight
-                              ? 75
-                              : 205
+                              ? 45
+                              : 180
                             : isAchievement
                               ? 110
                               : isClosing
