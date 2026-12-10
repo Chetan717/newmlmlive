@@ -106,9 +106,9 @@ const readPreviewSeedGraphic = () => {
   const seed = readStoredJson("session", "editorTemplateSeed");
   const graphic = Array.isArray(seed?.items)
     ? seed.items.find(
-        (item) =>
-          item && (item.url || item.backgroundVideoUrl || item.videoUrl),
-      )
+      (item) =>
+        item && (item.url || item.backgroundVideoUrl || item.videoUrl),
+    )
     : null;
   if (!graphic) return null;
 
@@ -210,7 +210,7 @@ const VideoCanvas = React.memo(function VideoCanvas({
         if (p && typeof p.catch === "function") {
           p.catch(() => {
             videoEl.muted = true;
-            videoEl.play().catch(() => {});
+            videoEl.play().catch(() => { });
           });
         }
         rafId = requestAnimationFrame(tick);
@@ -671,11 +671,11 @@ function useAnimatedProgress(target) {
 
 function GeneralEditPage({
   selectedTopFrame,
-  setIsOpenFtr = () => {},
-  setIsOpen = () => {},
+  setIsOpenFtr = () => { },
+  setIsOpen = () => { },
   selectedFooterFrame,
   middaleImage,
-  setmiddaleImage = () => {},
+  setmiddaleImage = () => { },
   previewOnly = false,
   previewFormData = null,
   previewSelectedGraphic = null,
@@ -809,11 +809,11 @@ function GeneralEditPage({
           parsed.image ||
           parsed.profileimage)
         ? {
-            name: parsed.name || parsed.profilename || "",
-            image: parsed.image || parsed.profileimage || "",
-            profilename: parsed.profilename || parsed.name || "",
-            profileimage: parsed.profileimage || parsed.image || "",
-          }
+          name: parsed.name || parsed.profilename || "",
+          image: parsed.image || parsed.profileimage || "",
+          profilename: parsed.profilename || parsed.name || "",
+          profileimage: parsed.profileimage || parsed.image || "",
+        }
         : null;
     } catch {
       return null;
@@ -866,21 +866,21 @@ function GeneralEditPage({
         const savedAchieve = localStorage.getItem("achieve_form");
         if (savedAchieve) setAchievementForm(JSON.parse(savedAchieve));
       }
-    } catch (err) {}
+    } catch (err) { }
 
     try {
       if (!(previewOnly && previewIncomeFormData !== undefined)) {
         const savedIncome = localStorage.getItem("income_form");
         if (savedIncome) setIncomeFormData(JSON.parse(savedIncome));
       }
-    } catch (err) {}
+    } catch (err) { }
 
     try {
       if (!(previewOnly && previewMeetingData !== undefined)) {
         const savedMeeting = localStorage.getItem("Meeting");
         if (savedMeeting) setMeetingData(JSON.parse(savedMeeting));
       }
-    } catch (err) {}
+    } catch (err) { }
 
     try {
       const raw = localStorage.getItem("SelectedDesignation");
@@ -896,11 +896,11 @@ function GeneralEditPage({
             parsed.image ||
             parsed.profileimage)
           ? {
-              name: parsed.name || parsed.profilename || "",
-              image: parsed.image || parsed.profileimage || "",
-              profilename: parsed.profilename || parsed.name || "",
-              profileimage: parsed.profileimage || parsed.image || "",
-            }
+            name: parsed.name || parsed.profilename || "",
+            image: parsed.image || parsed.profileimage || "",
+            profilename: parsed.profilename || parsed.name || "",
+            profileimage: parsed.profileimage || parsed.image || "",
+          }
           : null,
       );
     } catch {
@@ -948,6 +948,12 @@ function GeneralEditPage({
 
   const isBonanza = isBonanzaFlowType(Template_Type);
   const isThankyouRank = Template_Type === "ThankYou_Banner_B";
+  const isMotivational = selll?.Subtype === "TRENDING MOTIVATION";
+
+  const isTrendingMotivation =
+    Template_Type === "Motivational" &&
+    selll?.Subtype === "TRENDING MOTIVATION";
+
   const isTraining = Template_Type === "Training";
   const isWelcomeClosing = Template_Type === "Welcome_Closing";
   const isAchievement = Template_Type === "Achievements";
@@ -974,7 +980,9 @@ function GeneralEditPage({
   const isMlmToday = selll?.type === "Today_Trending";
   const isAwpl = mlmProfile?.companyName === "AWPL";
 
-  const showImageFooter = !NO_FOOTER_TYPES.has(Template_Type);
+  const showImageFooter =
+    !NO_FOOTER_TYPES.has(Template_Type) &&
+    !isTrendingMotivation;
 
   const rankInitialAttrs = useMemo(() => {
     const w = isMeeting
@@ -1902,7 +1910,7 @@ function GeneralEditPage({
         // its limit and silently reload the page. Cap it lower on iOS.
         node.cache({ pixelRatio: isIOS() ? 2 : 4 });
         node.getLayer()?.batchDraw();
-      } catch (_) {}
+      } catch (_) { }
     }, 50);
     return () => clearTimeout(t);
   }, [ImageRank, ImageChief, isMeeting]);
@@ -2163,7 +2171,7 @@ function GeneralEditPage({
     videoEl.muted = true;
     const startPlay = videoEl.play();
     if (startPlay && typeof startPlay.catch === "function")
-      startPlay.catch(() => {});
+      startPlay.catch(() => { });
     setVideoPlaying(true);
     // if (!checkCredits(VIDEO_CREDIT_COST)) return; {change for free}
     exportInProgressRef.current = true;
@@ -2190,7 +2198,7 @@ function GeneralEditPage({
       if (videoEl.paused) {
         try {
           await videoEl.play();
-        } catch (_) {}
+        } catch (_) { }
       }
       // Lower resolution on iOS to stay within its stricter per-tab memory
       // budget — recording continuously at 3x/4x was pushing Safari's
@@ -2207,7 +2215,7 @@ function GeneralEditPage({
           stage.getLayers().forEach((l) => l.batchDraw());
           const c = stage.toCanvas({ pixelRatio: ratio });
           ctx.drawImage(c, 0, 0, rec.width, rec.height);
-        } catch (_) {}
+        } catch (_) { }
         rafId = requestAnimationFrame(drawFrame);
       };
       drawFrame();
@@ -2308,10 +2316,10 @@ function GeneralEditPage({
       if (rafId) cancelAnimationFrame(rafId);
       try {
         if (recorder && recorder.state !== "inactive") recorder.stop();
-      } catch (_) {}
+      } catch (_) { }
       try {
         if (stream) stream.getTracks().forEach((t) => t.stop());
-      } catch (_) {}
+      } catch (_) { }
       setExportLoading(false);
       exportInProgressRef.current = false;
       setTimeout(() => {
@@ -2346,7 +2354,7 @@ function GeneralEditPage({
       let duration = null;
       try {
         duration = await getAudioDuration(file);
-      } catch (_) {}
+      } catch (_) { }
       setAudioUploadProgress(100);
       if (!duration || duration <= 0) {
         showToast("Could not read this audio file. Try another one.", "error");
@@ -2517,7 +2525,7 @@ function GeneralEditPage({
       if (audioPlayerRef.current) {
         audioPlayerRef.current.pause();
         audioPlayerRef.current.src = url;
-        audioPlayerRef.current.play().catch(() => {});
+        audioPlayerRef.current.play().catch(() => { });
       }
       setPlayingAudioId(track.id);
       setPlayingAudioUrl(url);
@@ -2657,7 +2665,7 @@ function GeneralEditPage({
         if (!loaded)
           throw new Error(
             "Could not load video engine. " +
-              (lastErr?.message || "Network error"),
+            (lastErr?.message || "Network error"),
           );
         ffmpegRef.current = ffmpeg;
       }
@@ -2666,7 +2674,7 @@ function GeneralEditPage({
       let duration = null;
       try {
         duration = await getAudioDuration(selectedMusic.file);
-      } catch (_) {}
+      } catch (_) { }
       if (!duration || duration <= 0)
         throw new Error(
           "Could not read audio duration. Try a different audio file.",
@@ -2751,13 +2759,13 @@ function GeneralEditPage({
         );
       try {
         await ffmpeg.deleteFile("input.png");
-      } catch (_) {}
+      } catch (_) { }
       try {
         await ffmpeg.deleteFile(audName);
-      } catch (_) {}
+      } catch (_) { }
       try {
         await ffmpeg.deleteFile("output.mp4");
-      } catch (_) {}
+      } catch (_) { }
       if (selectedForExport.current !== selected) throw new Error("Design changed during export.");
       const fileName = `mlmbooster_${Date.now()}.mp4`;
       if (window.ReactNativeWebView) {
@@ -2848,13 +2856,15 @@ function GeneralEditPage({
   };
 
   const ActualProfilename = profileName?.toUpperCase() || "PROFILENAME";
-  const profileNameFontSize = isSubGeneralType
-    ? 11
-    : (ActualProfilename?.length ?? 0) <= 20
-      ? 9
-      : (ActualProfilename?.length ?? 0) < 25
-        ? 8
-        : 7;
+  const profileNameFontSize =
+    isTrendingMotivation ? 9.5 :
+      isSubGeneralType
+        ? 11
+        : (ActualProfilename?.length ?? 0) <= 20
+          ? 9
+          : (ActualProfilename?.length ?? 0) < 25
+            ? 8
+            : 7;
   const companyNameFrt =
     mlmProfile?.companyName === `${`ANVIK INTERNATIONAL`}`
       ? "ANVIK"
@@ -2916,7 +2926,7 @@ function GeneralEditPage({
           : "flex flex-col justify-start items-center w-full h-[calc(100dvh-60px)] overflow-hidden"
       }
     >
-      <MembershipPrompt open={membershipOpen} service="poster" onClose={() => setMembershipOpen(false)}/>
+      <MembershipPrompt open={membershipOpen} service="poster" onClose={() => setMembershipOpen(false)} />
       {toast && <Toast message={toast.message} type={toast.type} />}
 
       <div
@@ -3097,178 +3107,179 @@ function GeneralEditPage({
                 {isProduct
                   ? null
                   : (() => {
-                      const allSlots = [
-                        { img: Imagetop1, url: topuplineURLs?.[0] },
-                        { img: Imagetop2, url: topuplineURLs?.[1] },
-                        { img: Imagetop3, url: topuplineURLs?.[2] },
-                        { img: Imagetop4, url: topuplineURLs?.[3] },
-                        { img: Imagetop5, url: topuplineURLs?.[4] },
-                        { img: Imagetop6, url: topuplineURLs?.[5] },
-                        { img: Imagetop7, url: topuplineURLs?.[6] },
-                        { img: Imagetop8, url: topuplineURLs?.[7] },
-                        { img: Imagetop9, url: topuplineURLs?.[8] },
-                        { img: Imagetop10, url: topuplineURLs?.[9] },
-                        { img: Imagetop11, url: topuplineURLs?.[10] },
-                        { img: Imagetop12, url: topuplineURLs?.[11] },
-                        { img: Imagetop13, url: topuplineURLs?.[12] },
-                        { img: Imagetop14, url: topuplineURLs?.[13] },
-                        { img: Imagetop15, url: topuplineURLs?.[14] },
-                      ];
+                    const allSlots = [
+                      { img: Imagetop1, url: topuplineURLs?.[0] },
+                      { img: Imagetop2, url: topuplineURLs?.[1] },
+                      { img: Imagetop3, url: topuplineURLs?.[2] },
+                      { img: Imagetop4, url: topuplineURLs?.[3] },
+                      { img: Imagetop5, url: topuplineURLs?.[4] },
+                      { img: Imagetop6, url: topuplineURLs?.[5] },
+                      { img: Imagetop7, url: topuplineURLs?.[6] },
+                      { img: Imagetop8, url: topuplineURLs?.[7] },
+                      { img: Imagetop9, url: topuplineURLs?.[8] },
+                      { img: Imagetop10, url: topuplineURLs?.[9] },
+                      { img: Imagetop11, url: topuplineURLs?.[10] },
+                      { img: Imagetop12, url: topuplineURLs?.[11] },
+                      { img: Imagetop13, url: topuplineURLs?.[12] },
+                      { img: Imagetop14, url: topuplineURLs?.[13] },
+                      { img: Imagetop15, url: topuplineURLs?.[14] },
+                    ];
 
-                      if (isGurupornima) {
-                        const guruSlots = allSlots
-                          .filter((slot) => slot.url)
-                          .slice(0, 15);
-                        const lengthSlot = guruSlots.length;
+                    if (isGurupornima) {
+                      const guruSlots = allSlots
+                        .filter((slot) => slot.url)
+                        .slice(0, 15);
+                      const lengthSlot = guruSlots.length;
 
-                        // 1–8 images: 4 + 4
-                        // 9–15 images: 5 + 5 + 5
-                        const guruRows =
-                          lengthSlot <= 8
-                            ? [
-                                guruSlots.slice(0, 4),
-                                guruSlots.slice(4, 8),
-                              ].filter((row) => row.length)
-                            : [
-                                guruSlots.slice(0, 5),
-                                guruSlots.slice(5, 10),
-                                guruSlots.slice(10, 15),
-                              ].filter((row) => row.length);
+                      // 1–8 images: 4 + 4
+                      // 9–15 images: 5 + 5 + 5
+                      const guruRows =
+                        lengthSlot <= 8
+                          ? [
+                            guruSlots.slice(0, 4),
+                            guruSlots.slice(4, 8),
+                          ].filter((row) => row.length)
+                          : [
+                            guruSlots.slice(0, 5),
+                            guruSlots.slice(5, 10),
+                            guruSlots.slice(10, 15),
+                          ].filter((row) => row.length);
 
-                        const GURU_SLOT_SIZE = lengthSlot <= 8 ? 62 : 52;
-                        const GURU_SLOT_PADDING = 3;
-                        const GURU_INNER_SIZE =
-                          GURU_SLOT_SIZE - GURU_SLOT_PADDING * 2;
-                        const GURU_COLUMN_GAP = 6;
-                        const GURU_ROW_GAP = 4;
-                        const GURU_START_Y = lengthSlot <= 4 ? 80 : 40;
+                      const GURU_SLOT_SIZE = lengthSlot <= 8 ? 62 : 52;
+                      const GURU_SLOT_PADDING = 3;
+                      const GURU_INNER_SIZE =
+                        GURU_SLOT_SIZE - GURU_SLOT_PADDING * 2;
+                      const GURU_COLUMN_GAP = 6;
+                      const GURU_ROW_GAP = 4;
+                      const GURU_START_Y = lengthSlot <= 4 ? 80 : 40;
 
-                        // Keep positions stable while the individual images load.
+                      // Keep positions stable while the individual images load.
 
-                        return guruRows.flatMap((row, rowIndex) => {
-                          const rowWidth =
-                            row.length * GURU_SLOT_SIZE +
-                            Math.max(0, row.length - 1) * GURU_COLUMN_GAP;
-                          const rowStartX = (STAGE_WIDTH - rowWidth) / 2;
-                          const y =
-                            GURU_START_Y +
-                            rowIndex * (GURU_SLOT_SIZE + GURU_ROW_GAP);
+                      return guruRows.flatMap((row, rowIndex) => {
+                        const rowWidth =
+                          row.length * GURU_SLOT_SIZE +
+                          Math.max(0, row.length - 1) * GURU_COLUMN_GAP;
+                        const rowStartX = (STAGE_WIDTH - rowWidth) / 2;
+                        const y =
+                          GURU_START_Y +
+                          rowIndex * (GURU_SLOT_SIZE + GURU_ROW_GAP);
 
-                          return row.map((slot, columnIndex) => {
-                            const x =
-                              rowStartX +
-                              columnIndex * (GURU_SLOT_SIZE + GURU_COLUMN_GAP);
+                        return row.map((slot, columnIndex) => {
+                          const x =
+                            rowStartX +
+                            columnIndex * (GURU_SLOT_SIZE + GURU_COLUMN_GAP);
 
-                            return (
-                              <React.Fragment
-                                key={`guru-top-upline-${rowIndex}-${columnIndex}`}
-                              >
-                                <Image
-                                  image={ImagetopFrame}
-                                  x={x}
-                                  y={y}
-                                  width={GURU_SLOT_SIZE}
-                                  height={GURU_SLOT_SIZE}
-                                />
-                                {slot.img ? (
-                                  <Group
-                                    x={x}
-                                    y={y}
-                                    clipFunc={(ctx) => {
-                                      ctx.arc(
-                                        GURU_SLOT_SIZE / 2,
-                                        GURU_SLOT_SIZE / 2,
-                                        GURU_INNER_SIZE / 2,
-                                        0,
-                                        Math.PI * 2,
-                                        false,
-                                      );
-                                      ctx.closePath();
-                                    }}
-                                  >
-                                    <Image
-                                      image={slot.img}
-                                      x={GURU_SLOT_PADDING}
-                                      y={GURU_SLOT_PADDING}
-                                      width={GURU_INNER_SIZE}
-                                      height={GURU_INNER_SIZE}
-                                      crop={getTopUplineHeadCrop(slot.img)}
-                                      onTap={() => setIsOpen(true)}
-                                      onClick={() => setIsOpen(true)}
-                                    />
-                                  </Group>
-                                ) : null}
-                              </React.Fragment>
-                            );
-                          });
-                        });
-                      }
-
-                      const slots = allSlots.filter((slot) => slot.img);
-                      const HowMuchTopupline = topuplineURLs.length;
-                      const SLOT_SIZE =
-                        HowMuchTopupline <= 8
-                          ? 25
-                          : HowMuchTopupline <= 12
-                            ? 19
-                            : HowMuchTopupline >= 12
-                              ? 15
-                              : 15;
-                      const SLOT_PADDING = 2;
-                      const INNER_SIZE = SLOT_SIZE - SLOT_PADDING * 2;
-                      const totalWidth = slots.length * SLOT_SIZE;
-                      const extraOffset = slots.length === 7 ? -10 : 0;
-                      const startX =
-                        (STAGE_WIDTH - totalWidth) / 2 + extraOffset;
-                      return slots.map((slot, i) => {
-                        const x = startX + i * SLOT_SIZE;
-                        return (
-                          <React.Fragment key={i}>
-                            <Image
-                              image={ImagetopFrame}
-                              x={x}
-                              y={2}
-                              width={SLOT_SIZE}
-                              height={SLOT_SIZE}
-                            />
-                            <Group
-                              x={x}
-                              y={2}
-                              clipFunc={(ctx) => {
-                                ctx.arc(
-                                  SLOT_SIZE / 2,
-                                  SLOT_SIZE / 2,
-                                  INNER_SIZE / 2,
-                                  0,
-                                  Math.PI * 2,
-                                  false,
-                                );
-                                ctx.closePath();
-                              }}
+                          return (
+                            <React.Fragment
+                              key={`guru-top-upline-${rowIndex}-${columnIndex}`}
                             >
                               <Image
-                                image={slot.img}
-                                x={SLOT_PADDING}
-                                y={SLOT_PADDING}
-                                width={INNER_SIZE}
-                                height={INNER_SIZE}
-                                crop={getTopUplineHeadCrop(slot.img)}
-                                onTap={() => setIsOpen(true)}
-                                onClick={() => setIsOpen(true)}
+                                image={ImagetopFrame}
+                                x={x}
+                                y={y}
+                                width={GURU_SLOT_SIZE}
+                                height={GURU_SLOT_SIZE}
                               />
-                            </Group>
-                          </React.Fragment>
-                        );
+                              {slot.img ? (
+                                <Group
+                                  x={x}
+                                  y={y}
+                                  clipFunc={(ctx) => {
+                                    ctx.arc(
+                                      GURU_SLOT_SIZE / 2,
+                                      GURU_SLOT_SIZE / 2,
+                                      GURU_INNER_SIZE / 2,
+                                      0,
+                                      Math.PI * 2,
+                                      false,
+                                    );
+                                    ctx.closePath();
+                                  }}
+                                >
+                                  <Image
+                                    image={slot.img}
+                                    x={GURU_SLOT_PADDING}
+                                    y={GURU_SLOT_PADDING}
+                                    width={GURU_INNER_SIZE}
+                                    height={GURU_INNER_SIZE}
+                                    crop={getTopUplineHeadCrop(slot.img)}
+                                    onTap={() => setIsOpen(true)}
+                                    onClick={() => setIsOpen(true)}
+                                  />
+                                </Group>
+                              ) : null}
+                            </React.Fragment>
+                          );
+                        });
                       });
-                    })()}
+                    }
+
+                    const slots = allSlots.filter((slot) => slot.img);
+                    const HowMuchTopupline = topuplineURLs.length;
+                    const SLOT_SIZE =
+                      HowMuchTopupline <= 8
+                        ? 25
+                        : HowMuchTopupline <= 12
+                          ? 19
+                          : HowMuchTopupline >= 12
+                            ? 15
+                            : 15;
+                    const SLOT_PADDING = 2;
+                    const INNER_SIZE = SLOT_SIZE - SLOT_PADDING * 2;
+                    const totalWidth = slots.length * SLOT_SIZE;
+                    const extraOffset = slots.length === 7 ? -10 : 0;
+                    const startX =
+                      (STAGE_WIDTH - totalWidth) / 2 + extraOffset;
+                    return slots.map((slot, i) => {
+                      const x = startX + i * SLOT_SIZE;
+                      return (
+                        <React.Fragment key={i}>
+                          <Image
+                            image={ImagetopFrame}
+                            x={x}
+                            y={2}
+                            width={SLOT_SIZE}
+                            height={SLOT_SIZE}
+                          />
+                          <Group
+                            x={x}
+                            y={2}
+                            clipFunc={(ctx) => {
+                              ctx.arc(
+                                SLOT_SIZE / 2,
+                                SLOT_SIZE / 2,
+                                INNER_SIZE / 2,
+                                0,
+                                Math.PI * 2,
+                                false,
+                              );
+                              ctx.closePath();
+                            }}
+                          >
+                            <Image
+                              image={slot.img}
+                              x={SLOT_PADDING}
+                              y={SLOT_PADDING}
+                              width={INNER_SIZE}
+                              height={INNER_SIZE}
+                              crop={getTopUplineHeadCrop(slot.img)}
+                              onTap={() => setIsOpen(true)}
+                              onClick={() => setIsOpen(true)}
+                            />
+                          </Group>
+                        </React.Fragment>
+                      );
+                    });
+                  })()}
 
                 {isMeeting ||
-                isSubGeneralType ||
-                isMlmToday ||
-                isSubGeneralType2 ? null : (
+                  isSubGeneralType ||
+                  isMlmToday ||
+                  isSubGeneralType2 ? null : (
                   <Text
                     fontFamily="Montserrat"
                     x={
+
                       isCapping
                         ? isRight
                           ? 24
@@ -3343,9 +3354,9 @@ function GeneralEditPage({
                 )}
 
                 {isMeeting ||
-                isSubGeneralType ||
-                isMlmToday ||
-                isSubGeneralType2 ? null : (
+                  isSubGeneralType ||
+                  isMlmToday ||
+                  isSubGeneralType2 ? null : (
                   <Text
                     fontFamily="Montserrat"
                     x={
@@ -3432,11 +3443,69 @@ function GeneralEditPage({
                   />
                 ) : null}
 
-                {isSubGeneralType ? (
+                {
+                  isMotivational ? (
+                    <Image
+                      ref={profileImageRef}
+                      image={renderedProfileImage}
+                      x={isRight ? 180 : 0}
+                      y={34}
+                      width={175}
+                      height={230}
+                      scaleX={profileAttrs.scaleX}
+                      offsetX={profileAttrs.offsetX}
+                      scaleY={profileAttrs.scaleY}
+                      offsetY={profileAttrs.offsetY}
+                      // draggable
+                      onClick={handleImageClick("profile")}
+                      onTap={handleImageClick("profile")}
+                    />
+                  ) :
+
+                    isSubGeneralType ? (
+                      <Image
+                        ref={profileImageRef}
+                        image={renderedProfileImage}
+                        x={isRight ? 190 : -10}
+                        y={56}
+                        width={175}
+                        height={230}
+                        scaleX={profileAttrs.scaleX}
+                        offsetX={profileAttrs.offsetX}
+                        scaleY={profileAttrs.scaleY}
+                        offsetY={profileAttrs.offsetY}
+                        // draggable
+                        onClick={handleImageClick("profile")}
+                        onTap={handleImageClick("profile")}
+                      />
+                    ) : isSubGeneralType2 || isAchievement ? null : (
+                      <Image
+                        ref={rankImageRef}
+                        image={isMeeting ? ImageChief : ImageRank}
+                        x={rankAttrs.x}
+                        y={rankAttrs.y}
+                        width={rankAttrs.width}
+                        height={rankAttrs.height}
+                        scaleX={rankAttrs.scaleX}
+                        offsetX={rankAttrs.offsetX}
+                        scaleY={rankAttrs.scaleY}
+                        offsetY={rankAttrs.offsetY}
+                        filters={
+                          isWelcomeClosing ? [FadeBottomFilter] : [FadeEdgesFilter]
+                        }
+                        // draggable
+                        onClick={handleImageClick("rank")}
+                        onTap={handleImageClick("rank")}
+                      />
+                    )}
+
+
+                {/* { 
+                  isSubGeneralType  ? (
                   <Image
                     ref={profileImageRef}
                     image={renderedProfileImage}
-                    x={isRight ? 190 : -10}
+                    x={ isRight ? 190 : -10}
                     y={56}
                     width={175}
                     height={230}
@@ -3447,35 +3516,8 @@ function GeneralEditPage({
                     // draggable
                     onClick={handleImageClick("profile")}
                     onTap={handleImageClick("profile")}
-                    // onDragMove={makeDragMove("profile")}
-                    // onDragEnd={handleDragEnd("profile")}
-                    // onTouchMove={makePinchMove("profile")}
-                    // onTouchEnd={handlePinchEnd}
-                    // onTouchCancel={handleTouchCancel}
-                    // onTransformEnd={handleTransformEnd("profile")}
                   />
                 ) : isSubGeneralType2 || isAchievement ? null : (
-                  // <Image
-                  //   ref={rankImageRef}
-                  //   image={isMeeting ? ImageChief : ImageRank}
-                  //   x={rankAttrs.x}
-                  //   y={rankAttrs.y}
-                  //   width={rankAttrs.width}
-                  //   height={rankAttrs.height}
-                  //   scaleX={rankAttrs.scaleX}
-                  //   offsetX={rankAttrs.offsetX}
-                  //   scaleY={rankAttrs.scaleY}
-                  //   offsetY={rankAttrs.offsetY}
-                  //   draggable
-                  //   onClick={handleImageClick("rank")}
-                  //   onTap={handleImageClick("rank")}
-                  //   onDragMove={makeDragMove("rank")}
-                  //   onDragEnd={handleDragEnd("rank")}
-                  //   onTouchMove={makePinchMove("rank")}
-                  //   onTouchEnd={handlePinchEnd}
-                  //   onTouchCancel={handleTouchCancel}
-                  //   onTransformEnd={handleTransformEnd("rank")}
-                  // />
                   <Image
                     ref={rankImageRef}
                     image={isMeeting ? ImageChief : ImageRank}
@@ -3493,14 +3535,8 @@ function GeneralEditPage({
                     // draggable
                     onClick={handleImageClick("rank")}
                     onTap={handleImageClick("rank")}
-                    // onDragMove={makeDragMove("rank")}
-                    // onDragEnd={handleDragEnd("rank")}
-                    // onTouchMove={makePinchMove("rank")}
-                    // onTouchEnd={handlePinchEnd}
-                    // onTouchCancel={handleTouchCancel}
-                    // onTransformEnd={handleTransformEnd("rank")}
                   />
-                )}
+                )} */}
 
                 {isMeeting || isSubGeneralType || isSubGeneralType2 ? null : (
                   <Image
@@ -3514,15 +3550,15 @@ function GeneralEditPage({
                     offsetX={stickerAttrs.offsetX}
                     scaleY={stickerAttrs.scaleY}
                     offsetY={stickerAttrs.offsetY}
-                    // draggable
-                    // onClick={handleImageClick("sticker")}
-                    // onTap={handleImageClick("sticker")}
-                    // onDragMove={makeDragMove("sticker")}
-                    // onDragEnd={handleDragEnd("sticker")}
-                    // onTouchMove={makePinchMove("sticker")}
-                    // onTouchEnd={handlePinchEnd}
-                    // onTouchCancel={handleTouchCancel}
-                    // onTransformEnd={handleTransformEnd("sticker")}
+                  // draggable
+                  // onClick={handleImageClick("sticker")}
+                  // onTap={handleImageClick("sticker")}
+                  // onDragMove={makeDragMove("sticker")}
+                  // onDragEnd={handleDragEnd("sticker")}
+                  // onTouchMove={makePinchMove("sticker")}
+                  // onTouchEnd={handlePinchEnd}
+                  // onTouchCancel={handleTouchCancel}
+                  // onTransformEnd={handleTransformEnd("sticker")}
                   />
                 )}
 
@@ -3646,13 +3682,13 @@ function GeneralEditPage({
                 ) : null}
 
                 {isSubGeneralType ||
-                isSubGeneralType2 ||
-                Template_Type === "Anniversary_Birthday" ||
-                isBonanza ||
-                // Template_Type === "Capping" ||
-                isWelcome ||
-                isMeeting ||
-                isTraining ? null : (
+                  isSubGeneralType2 ||
+                  Template_Type === "Anniversary_Birthday" ||
+                  isBonanza ||
+                  // Template_Type === "Capping" ||
+                  isWelcome ||
+                  isMeeting ||
+                  isTraining ? null : (
                   <GoldenAmountImages
                     amountText={amountText}
                     digitImageMap={digitImageMap}
@@ -3947,21 +3983,21 @@ function GeneralEditPage({
                 ) : null}
 
                 {isMeeting ||
-                isSubGeneralType ||
-                !showImageFooter ? null : isRight ? (
-                  <Image
-                    scaleX={-1}
-                    scaleY={1}
-                    image={Imagefooter}
-                    x={320}
-                    y={280}
-                    listening={true}
-                    width={350}
-                    height={41}
-                    onClick={() => setIsOpenFtr(true)}
-                    onTap={() => setIsOpenFtr(true)}
-                  />
-                ) : (
+                  isSubGeneralType ||
+                  !showImageFooter ? null : isRight ? (
+                    <Image
+                      scaleX={-1}
+                      scaleY={1}
+                      image={Imagefooter}
+                      x={320}
+                      y={280}
+                      listening={true}
+                      width={350}
+                      height={41}
+                      onClick={() => setIsOpenFtr(true)}
+                      onTap={() => setIsOpenFtr(true)}
+                    />
+                  ) : (
                   <Image
                     image={Imagefooter}
                     x={0}
@@ -4002,53 +4038,53 @@ function GeneralEditPage({
                   )
                 ) : null}
                 {isSubGeneralType ||
-                (isMeeting && meetingData?.hostMode === "none") ||
-                !ImageProfile
+                  (isMeeting && meetingData?.hostMode === "none") ||
+                  !ImageProfile
                   ? null
                   : (() => {
-                      const fW = isMeeting ? 60 : 87.5;
-                      const fH = isMeeting ? 70 : 115;
-                      const fY = isMeeting ? 250 : 210;
-                      const baseX = isRight
-                        ? isMeeting
-                          ? 60
-                          : 86
-                        : isMeeting
-                          ? 260
-                          : 234;
-                      const baseScaleX = isRight ? -1 : 1;
-                      const leftEdge = baseScaleX === -1 ? baseX - fW : baseX;
-                      const curScaleX = footerImgFlip
-                        ? -baseScaleX
-                        : baseScaleX;
-                      const curOffsetX = curScaleX === -1 ? fW : 0;
-                      return (
-                        <Image
-                          ref={profileImageRef}
-                          image={renderedProfileImage}
-                          x={leftEdge}
-                          y={fY}
-                          scaleX={curScaleX}
-                          offsetX={curOffsetX}
-                          width={fW}
-                          height={fH}
-                          onClick={() => {
-                            setFooterImgFlip((f) => !f);
-                            setDismissedFlipHints((previous) => ({
-                              ...previous,
-                              profile: true,
-                            }));
-                          }}
-                          onTap={() => {
-                            setFooterImgFlip((f) => !f);
-                            setDismissedFlipHints((previous) => ({
-                              ...previous,
-                              profile: true,
-                            }));
-                          }}
-                        />
-                      );
-                    })()}
+                    const fW = isMeeting ? 60 : 87.5;
+                    const fH = isMeeting ? 70 : 115;
+                    const fY = isMeeting ? 250 : 210;
+                    const baseX = isRight
+                      ? isMeeting
+                        ? 60
+                        : 86
+                      : isMeeting
+                        ? 260
+                        : 234;
+                    const baseScaleX = isRight ? -1 : 1;
+                    const leftEdge = baseScaleX === -1 ? baseX - fW : baseX;
+                    const curScaleX = footerImgFlip
+                      ? -baseScaleX
+                      : baseScaleX;
+                    const curOffsetX = curScaleX === -1 ? fW : 0;
+                    return (
+                      <Image
+                        ref={profileImageRef}
+                        image={renderedProfileImage}
+                        x={leftEdge}
+                        y={fY}
+                        scaleX={curScaleX}
+                        offsetX={curOffsetX}
+                        width={fW}
+                        height={fH}
+                        onClick={() => {
+                          setFooterImgFlip((f) => !f);
+                          setDismissedFlipHints((previous) => ({
+                            ...previous,
+                            profile: true,
+                          }));
+                        }}
+                        onTap={() => {
+                          setFooterImgFlip((f) => !f);
+                          setDismissedFlipHints((previous) => ({
+                            ...previous,
+                            profile: true,
+                          }));
+                        }}
+                      />
+                    );
+                  })()}
 
                 {isMeeting ? (
                   isRight ? (
@@ -4087,8 +4123,8 @@ function GeneralEditPage({
                 {isMeeting ? (
                   meetingData?.meetingMode === "online" ? (
                     meetingData?.platformType === "instagram" ||
-                    meetingData?.platformType === "youtube" ||
-                    meetingData?.platformType === "facebook" ? (
+                      meetingData?.platformType === "youtube" ||
+                      meetingData?.platformType === "facebook" ? (
                       <Group
                         x={
                           meetingData?.hostMode === "add"
@@ -4204,8 +4240,8 @@ function GeneralEditPage({
                 ) : null}
 
                 {isMeeting &&
-                meetingData?.hostMode === "none" &&
-                showMobile === "yes" ? (
+                  meetingData?.hostMode === "none" &&
+                  showMobile === "yes" ? (
                   <Group x={isRight ? 0 : 240} y={298}>
                     <Text
                       fontFamily="Montserrat"
@@ -4380,8 +4416,8 @@ function GeneralEditPage({
                         />
                         <Text
                           fontFamily="Montserrat"
-                          x={ isRank_B ? 36 : 28}
-                          y={ isRank_B ? 295 : 297}
+                          x={isRank_B ? 36 : 28}
+                          y={isRank_B ? 295 : 297}
                           width={150}
                           height={20}
                           text={`+91${profileMobile}` || "+91XXXXXXXXXX"}
@@ -4465,7 +4501,288 @@ function GeneralEditPage({
                           />
                           {showSocial === "never"
                             ? socialText && (
-                                <Group x={(200 - socialGroupWidth) / 2} y={12}>
+                              <Group x={(200 - socialGroupWidth) / 2} y={12}>
+                                {SocialURLs.Youtube && (
+                                  <Image
+                                    image={yt}
+                                    x={iconPositions.youtube}
+                                    y={0}
+                                    width={9}
+                                    height={9}
+                                  />
+                                )}
+                                {SocialURLs.Instagram && (
+                                  <Image
+                                    image={insta}
+                                    x={iconPositions.instagram}
+                                    y={0}
+                                    width={9}
+                                    height={9}
+                                  />
+                                )}
+                                {SocialURLs.Facebook && (
+                                  <Image
+                                    image={fb}
+                                    x={iconPositions.facebook}
+                                    y={0}
+                                    width={9}
+                                    height={9}
+                                  />
+                                )}
+                                {SocialURLs.X && (
+                                  <Image
+                                    image={xlogo}
+                                    x={iconPositions.x}
+                                    y={0}
+                                    width={9}
+                                    height={9}
+                                  />
+                                )}
+                                <Text
+                                  fontFamily="Montserrat"
+                                  x={textStartX}
+                                  y={0}
+                                  width={100 - textStartX}
+                                  height={9}
+                                  text={socialText}
+                                  fontSize={fs(6)}
+                                  fill="white"
+                                  fontStyle="bold"
+                                  align="left"
+                                  verticalAlign="middle"
+                                  onClick={() => setIsOpenFtr(true)}
+                                  onTap={() => setIsOpenFtr(true)}
+                                />
+                              </Group>
+                            )
+                            : null}
+                        </Group>
+                      );
+                    })()}
+                  </>
+                )}
+
+                {isSubGeneralType ? (
+                  isRight ? (
+                    <>
+                      {showMobile === "yes" && (
+                        <>
+                          <Text
+                            fontFamily="Montserrat"
+                            x={isTrendingMotivation ? 193 : 35}
+                            y={isTrendingMotivation ? 296.5 : 298}
+                            width={150}
+                            height={5}
+                            text="CALL FOR ASSOCIATION"
+                            fontSize={fs(isTrendingMotivation ? 7 : 4.5)}
+                            fill={isTrendingMotivation ? `black` : `white`}
+                            fontStyle="bold"
+                            verticalAlign="middle"
+                            onClick={() => setIsOpenFtr(true)}
+                            onTap={() => setIsOpenFtr(true)}
+                          />
+                          <Text
+                            fontFamily="Montserrat"
+                            x={isTrendingMotivation ? 195 : 30}
+                            y={isTrendingMotivation ? 297.8 : 297}
+                            width={150}
+                            height={20}
+                            text={`+91${profileMobile}` || "+91XXXXXXXXXX"}
+                            fontSize={fs(isTrendingMotivation ? 10 : 7.5)}
+                            fill={isTrendingMotivation ? `black` : `white`}
+                            fontStyle="bold"
+                            verticalAlign="middle"
+                            onClick={() => setIsOpenFtr(true)}
+                            onTap={() => setIsOpenFtr(true)}
+                          />
+                        </>
+                      )}
+                      {(() => {
+                        let iconX = 0;
+                        const iconPositions = {};
+                        if (SocialURLs.Youtube) {
+                          iconPositions.youtube = iconX;
+                          iconX += 7;
+                        }
+                        if (SocialURLs.Instagram) {
+                          iconPositions.instagram = iconX;
+                          iconX += 7;
+                        }
+                        if (SocialURLs.Facebook) {
+                          iconPositions.facebook = iconX;
+                          iconX += 7;
+                        }
+                        if (SocialURLs.X) {
+                          iconPositions.x = iconX;
+                          iconX += 7;
+                        }
+                        const textStartX = iconX + 3;
+                        const socialGroupWidth = socialText
+                          ? textStartX + socialText.length * 3.5
+                          : 0;
+                        return (
+                          <Group
+                            x={isTrendingMotivation
+                              ? 119 : 105}
+                            y={
+                              isTrendingMotivation
+                                ? 291
+                                : isProduct
+                                  ? 300
+                                  : isSubGeneralType || isSubGeneralType2
+                                    ? 295
+                                    : isRank_B
+                                      ? 290
+                                      : 300
+                            }
+                          >
+                            
+                            <Text
+                              fontFamily="Montserrat"
+                              x={isTrendingMotivation ? 15 : 23}
+                              y={isTrendingMotivation ? -18 : 0}
+                              width={200}
+                              height={2}
+                              text={ActualProfilename}
+                              fontSize={fs(profileNameFontSize)}
+                              fill="white"
+                              fontStyle="1000"
+                              align="center"
+                              verticalAlign="middle"
+                              onClick={() => setIsOpenFtr(true)}
+                              onTap={() => setIsOpenFtr(true)}
+                            />
+                            <Text
+                              fontFamily="Montserrat"
+                              x={isTrendingMotivation ? 15 : 25}
+                              y={isTrendingMotivation ? -7.5 : 10.5}
+                              width={200}
+                              height={2}
+                              text={ActualDesignation}
+                              fontSize={fs(7)}
+                              fill="white"
+                              fontStyle="bold"
+                              align="center"
+                              verticalAlign="middle"
+                              onClick={() => setIsOpenFtr(true)}
+                              onTap={() => setIsOpenFtr(true)}
+                            />
+                          </Group>
+                        );
+                      })()}
+                    </>
+                  ) : (
+                    <>
+                      {showMobile === "yes" && (
+                        <>
+                          <Text
+                            fontFamily="Montserrat"
+                            x={isTrendingMotivation ? 240 : 240}
+                            y={isTrendingMotivation ? 280 : isRank_B ? 295 : 298}
+                            width={150}
+                            height={5}
+                            text="CALL FOR ASSOCIATION"
+                            fontSize={fs(4.5)}
+                            fill={`white`}
+                            fontStyle="bold"
+                            verticalAlign="middle"
+                            onClick={() => setIsOpenFtr(true)}
+                            onTap={() => setIsOpenFtr(true)}
+                          />
+                          <Text
+                            fontFamily="Montserrat"
+                            x={isTrendingMotivation ? 235 : 235}
+                            y={isTrendingMotivation ? 279 : isRank_B ? 295 : 297}
+                            width={150}
+                            height={20}
+                            text={`+91${profileMobile}` || "+91XXXXXXXXXX"}
+                            fontSize={fs(7.5)}
+                            fill={`white`}
+                            fontStyle="bold"
+                            verticalAlign="middle"
+                            onClick={() => setIsOpenFtr(true)}
+                            onTap={() => setIsOpenFtr(true)}
+                          />
+                        </>
+                      )}
+                      {(() => {
+                        let iconX = 0;
+                        const iconPositions = {};
+                        if (SocialURLs.Youtube) {
+                          iconPositions.youtube = iconX;
+                          iconX += 10;
+                        }
+                        if (SocialURLs.Instagram) {
+                          iconPositions.instagram = iconX;
+                          iconX += 10;
+                        }
+                        if (SocialURLs.Facebook) {
+                          iconPositions.facebook = iconX;
+                          iconX += 10;
+                        }
+                        if (SocialURLs.X) {
+                          iconPositions.x = iconX;
+                          iconX += 10;
+                        }
+                        const textStartX = iconX + 2;
+                        const socialGroupWidth = socialText
+                          ? textStartX + socialText.length * 3.5
+                          : 0;
+                        return (
+                          <Group
+                            x={0}
+                            y={
+                              isProduct
+                                ? 300
+                                : isSubGeneralType || isSubGeneralType2
+                                  ? 295
+                                  : isRank_B
+                                    ? 290
+                                    : 300
+                            }
+                          >
+                            <Text
+                              fontFamily="Montserrat"
+                              x={isTrendingMotivation ? -5 : -10}
+                              y={isTrendingMotivation ? -18 : 0}
+                              width={200}
+                              height={2}
+                              text={ActualProfilename}
+                              fontSize={fs(profileNameFontSize)}
+                              fill="white"
+                              fontStyle="1000"
+                              align="center"
+                              verticalAlign="middle"
+                              onClick={() => setIsOpenFtr(true)}
+                              onTap={() => setIsOpenFtr(true)}
+                            />
+                            <Text
+                              fontFamily="Montserrat"
+                              x={isTrendingMotivation ? -5 : -10}
+                              y={
+                                isTrendingMotivation
+                                  ? -7.5
+                                  : showSocial === "no"
+                                    ? 10.5
+                                    : 9.5
+                              }
+                              width={200}
+                              height={2}
+                              text={ActualDesignation}
+                              fontSize={fs(7)}
+                              fill="white"
+                              fontStyle="bold"
+                              align="center"
+                              verticalAlign="middle"
+                              onClick={() => setIsOpenFtr(true)}
+                              onTap={() => setIsOpenFtr(true)}
+                            />
+                            {showSocial === "never"
+                              ? socialText && (
+                                <Group
+                                  x={(200 - socialGroupWidth) / 2}
+                                  y={12}
+                                >
                                   {SocialURLs.Youtube && (
                                     <Image
                                       image={yt}
@@ -4519,277 +4836,6 @@ function GeneralEditPage({
                                   />
                                 </Group>
                               )
-                            : null}
-                        </Group>
-                      );
-                    })()}
-                  </>
-                )}
-
-                {isSubGeneralType ? (
-                  isRight ? (
-                    <>
-                      {showMobile === "yes" && (
-                        <>
-                          <Text
-                            fontFamily="Montserrat"
-                            x={35}
-                            y={298}
-                            width={150}
-                            height={5}
-                            text="CALL FOR ASSOCIATION"
-                            fontSize={fs(4.5)}
-                            fill={`white`}
-                            fontStyle="bold"
-                            verticalAlign="middle"
-                            onClick={() => setIsOpenFtr(true)}
-                            onTap={() => setIsOpenFtr(true)}
-                          />
-                          <Text
-                            fontFamily="Montserrat"
-                            x={30}
-                            y={297}
-                            width={150}
-                            height={20}
-                            text={`+91${profileMobile}` || "+91XXXXXXXXXX"}
-                            fontSize={fs(7.5)}
-                            fill={`white`}
-                            fontStyle="bold"
-                            verticalAlign="middle"
-                            onClick={() => setIsOpenFtr(true)}
-                            onTap={() => setIsOpenFtr(true)}
-                          />
-                        </>
-                      )}
-                      {(() => {
-                        let iconX = 0;
-                        const iconPositions = {};
-                        if (SocialURLs.Youtube) {
-                          iconPositions.youtube = iconX;
-                          iconX += 7;
-                        }
-                        if (SocialURLs.Instagram) {
-                          iconPositions.instagram = iconX;
-                          iconX += 7;
-                        }
-                        if (SocialURLs.Facebook) {
-                          iconPositions.facebook = iconX;
-                          iconX += 7;
-                        }
-                        if (SocialURLs.X) {
-                          iconPositions.x = iconX;
-                          iconX += 7;
-                        }
-                        const textStartX = iconX + 3;
-                        const socialGroupWidth = socialText
-                          ? textStartX + socialText.length * 3.5
-                          : 0;
-                        return (
-                          <Group
-                            x={105}
-                            y={
-                              isProduct
-                                ? 300
-                                : isSubGeneralType || isSubGeneralType2
-                                  ? 295
-                                  : isRank_B
-                                    ? 290
-                                    : 300
-                            }
-                          >
-                            <Text
-                              fontFamily="Montserrat"
-                              x={23}
-                              y={0}
-                              width={200}
-                              height={2}
-                              text={ActualProfilename}
-                              fontSize={fs(profileNameFontSize)}
-                              fill="white"
-                              fontStyle="1000"
-                              align="center"
-                              verticalAlign="middle"
-                              onClick={() => setIsOpenFtr(true)}
-                              onTap={() => setIsOpenFtr(true)}
-                            />
-                            <Text
-                              fontFamily="Montserrat"
-                              x={25}
-                              y={10.5}
-                              width={200}
-                              height={2}
-                              text={ActualDesignation}
-                              fontSize={fs(7)}
-                              fill="white"
-                              fontStyle="bold"
-                              align="center"
-                              verticalAlign="middle"
-                              onClick={() => setIsOpenFtr(true)}
-                              onTap={() => setIsOpenFtr(true)}
-                            />
-                          </Group>
-                        );
-                      })()}
-                    </>
-                  ) : (
-                    <>
-                      {showMobile === "yes" && (
-                        <>
-                          <Text
-                            fontFamily="Montserrat"
-                            x={240}
-                            y={isRank_B ? 295 : 298}
-                            width={150}
-                            height={5}
-                            text="CALL FOR ASSOCIATION"
-                            fontSize={fs(4.5)}
-                            fill={`white`}
-                            fontStyle="bold"
-                            verticalAlign="middle"
-                            onClick={() => setIsOpenFtr(true)}
-                            onTap={() => setIsOpenFtr(true)}
-                          />
-                          <Text
-                            fontFamily="Montserrat"
-                            x={235}
-                            y={isRank_B ? 295 : 297}
-                            width={150}
-                            height={20}
-                            text={`+91${profileMobile}` || "+91XXXXXXXXXX"}
-                            fontSize={fs(7.5)}
-                            fill={`white`}
-                            fontStyle="bold"
-                            verticalAlign="middle"
-                            onClick={() => setIsOpenFtr(true)}
-                            onTap={() => setIsOpenFtr(true)}
-                          />
-                        </>
-                      )}
-                      {(() => {
-                        let iconX = 0;
-                        const iconPositions = {};
-                        if (SocialURLs.Youtube) {
-                          iconPositions.youtube = iconX;
-                          iconX += 10;
-                        }
-                        if (SocialURLs.Instagram) {
-                          iconPositions.instagram = iconX;
-                          iconX += 10;
-                        }
-                        if (SocialURLs.Facebook) {
-                          iconPositions.facebook = iconX;
-                          iconX += 10;
-                        }
-                        if (SocialURLs.X) {
-                          iconPositions.x = iconX;
-                          iconX += 10;
-                        }
-                        const textStartX = iconX + 2;
-                        const socialGroupWidth = socialText
-                          ? textStartX + socialText.length * 3.5
-                          : 0;
-                        return (
-                          <Group
-                            x={0}
-                            y={
-                              isProduct
-                                ? 300
-                                : isSubGeneralType || isSubGeneralType2
-                                  ? 295
-                                  : isRank_B
-                                    ? 290
-                                    : 300
-                            }
-                          >
-                            <Text
-                              fontFamily="Montserrat"
-                              x={-10}
-                              y={0}
-                              width={200}
-                              height={2}
-                              text={ActualProfilename}
-                              fontSize={fs(profileNameFontSize)}
-                              fill="white"
-                              fontStyle="1000"
-                              align="center"
-                              verticalAlign="middle"
-                              onClick={() => setIsOpenFtr(true)}
-                              onTap={() => setIsOpenFtr(true)}
-                            />
-                            <Text
-                              fontFamily="Montserrat"
-                              x={-10}
-                              y={showSocial === "no" ? 10.5 : 9.5}
-                              width={200}
-                              height={2}
-                              text={ActualDesignation}
-                              fontSize={fs(7)}
-                              fill="white"
-                              fontStyle="bold"
-                              align="center"
-                              verticalAlign="middle"
-                              onClick={() => setIsOpenFtr(true)}
-                              onTap={() => setIsOpenFtr(true)}
-                            />
-                            {showSocial === "never"
-                              ? socialText && (
-                                  <Group
-                                    x={(200 - socialGroupWidth) / 2}
-                                    y={12}
-                                  >
-                                    {SocialURLs.Youtube && (
-                                      <Image
-                                        image={yt}
-                                        x={iconPositions.youtube}
-                                        y={0}
-                                        width={9}
-                                        height={9}
-                                      />
-                                    )}
-                                    {SocialURLs.Instagram && (
-                                      <Image
-                                        image={insta}
-                                        x={iconPositions.instagram}
-                                        y={0}
-                                        width={9}
-                                        height={9}
-                                      />
-                                    )}
-                                    {SocialURLs.Facebook && (
-                                      <Image
-                                        image={fb}
-                                        x={iconPositions.facebook}
-                                        y={0}
-                                        width={9}
-                                        height={9}
-                                      />
-                                    )}
-                                    {SocialURLs.X && (
-                                      <Image
-                                        image={xlogo}
-                                        x={iconPositions.x}
-                                        y={0}
-                                        width={9}
-                                        height={9}
-                                      />
-                                    )}
-                                    <Text
-                                      fontFamily="Montserrat"
-                                      x={textStartX}
-                                      y={0}
-                                      width={100 - textStartX}
-                                      height={9}
-                                      text={socialText}
-                                      fontSize={fs(6)}
-                                      fill="white"
-                                      fontStyle="bold"
-                                      align="left"
-                                      verticalAlign="middle"
-                                      onClick={() => setIsOpenFtr(true)}
-                                      onTap={() => setIsOpenFtr(true)}
-                                    />
-                                  </Group>
-                                )
                               : null}
                           </Group>
                         );
@@ -5020,11 +5066,10 @@ function GeneralEditPage({
                     key={`${img}-${index}`}
                     type="button"
                     onClick={() => setmiddaleImage(img)}
-                    className={`h-[38px] w-[38px] flex-shrink-0 overflow-hidden rounded-[5px] border bg-transparent p-[2px] transition-all ${
-                      isActive
-                        ? "border-[#2F80EA] ring-1 ring-[#2F80EA]/20"
-                        : "border-[#D6DCE8] dark:border-[#40506A]"
-                    }`}
+                    className={`h-[38px] w-[38px] flex-shrink-0 overflow-hidden rounded-[5px] border bg-transparent p-[2px] transition-all ${isActive
+                      ? "border-[#2F80EA] ring-1 ring-[#2F80EA]/20"
+                      : "border-[#D6DCE8] dark:border-[#40506A]"
+                      }`}
                   >
                     <img
                       src={img}
@@ -5186,11 +5231,10 @@ function GeneralEditPage({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setAudioCategory(option.key)}
-                        className={`inline-flex h-10 min-w-[64px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-4 text-[13px] font-medium leading-none transition-colors ${
-                          active
-                            ? "border-[#2F80EA] bg-[#2F80EA] text-white"
-                            : "border-[#d7ddeb] dark:border-[#2d3a50] bg-white dark:bg-[#1b2536] text-[#667085] dark:text-[#b9c5d8]"
-                        }`}
+                        className={`inline-flex h-10 min-w-[64px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-4 text-[13px] font-medium leading-none transition-colors ${active
+                          ? "border-[#2F80EA] bg-[#2F80EA] text-white"
+                          : "border-[#d7ddeb] dark:border-[#2d3a50] bg-white dark:bg-[#1b2536] text-[#667085] dark:text-[#b9c5d8]"
+                          }`}
                       >
                         {option.label}
                       </button>
@@ -5302,19 +5346,17 @@ function GeneralEditPage({
                       return (
                         <div
                           key={track.id}
-                          className={`flex items-center gap-3 rounded-[18px] px-3 py-3 transition-colors ${
-                            isActive
-                              ? "bg-[#dfe9f8] dark:bg-[#173057]"
-                              : "bg-white dark:bg-[#151d2b]"
-                          }`}
+                          className={`flex items-center gap-3 rounded-[18px] px-3 py-3 transition-colors ${isActive
+                            ? "bg-[#dfe9f8] dark:bg-[#173057]"
+                            : "bg-white dark:bg-[#151d2b]"
+                            }`}
                         >
                           <button
                             onClick={() => handlePlayAudio(track)}
-                            className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full ${
-                              isActive || isPlaying
-                                ? "bg-[#2F80EA] text-white"
-                                : "bg-[#eef2f8] dark:bg-[#223047] text-[#667085] dark:text-[#b9c5d8]"
-                            }`}
+                            className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full ${isActive || isPlaying
+                              ? "bg-[#2F80EA] text-white"
+                              : "bg-[#eef2f8] dark:bg-[#223047] text-[#667085] dark:text-[#b9c5d8]"
+                              }`}
                           >
                             {isPlaying ? (
                               <svg
@@ -5367,11 +5409,10 @@ function GeneralEditPage({
                           <button
                             onClick={() => handleSelectFirestoreTrack(track)}
                             disabled={isLoadingT}
-                            className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border ${
-                              isActive
-                                ? "border-[#2F80EA] bg-[#2F80EA] text-white"
-                                : "border-[#d0d5dd] bg-white text-transparent"
-                            }`}
+                            className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border ${isActive
+                              ? "border-[#2F80EA] bg-[#2F80EA] text-white"
+                              : "border-[#d0d5dd] bg-white text-transparent"
+                              }`}
                           >
                             {isLoadingT ? (
                               <svg
@@ -5615,15 +5656,15 @@ function GeneralEditPage({
             achieverInfo={
               isRank || isBonanza
                 ? {
-                    name: formname,
-                    city: formcity,
-                    amount: amountText,
-                    rankname: selll?.Subtype,
-                    selectType: selll?.type,
-                    fromwish: ActualProfilename,
-                    formdesignation: ActualDesignation,
-                    formmobile: mlmProfile?.mobile,
-                  }
+                  name: formname,
+                  city: formcity,
+                  amount: amountText,
+                  rankname: selll?.Subtype,
+                  selectType: selll?.type,
+                  fromwish: ActualProfilename,
+                  formdesignation: ActualDesignation,
+                  formmobile: mlmProfile?.mobile,
+                }
                 : null
             }
             companyName={mlmProfile?.companyName || ""}

@@ -852,5 +852,19 @@
           "size": "square"
         }
       ]
+    },
+    {
+      "ID": "NatmiIPPw88Gs2EiBtRl",
+      "name": "HERBALESSENCE",
+      "logos": [
+        {
+          "link": "https://cdn.mlmposter.com/companies/logos/1790243722361_tszh14.webp",
+          "size": "square"
+        },
+        {
+          "link": "https://cdn.mlmposter.com/companies/logos/1796799348009_pmb00s.webp",
+          "size": "rectangle"
+        }
+      ]
     }
 ]
