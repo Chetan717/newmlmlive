@@ -241,7 +241,6 @@ export function CheckoutModal({
       {quote?.mode === "test" && (
         <p className="mlm-notice">Test payment — live access stays separate.</p>
       )}
-      {quote?.couponNotice && <p className="mlm-notice" role="status">{quote.couponNotice}</p>}
       {quote?.couponCode && (
         <label className="mlm-label">
           Coupon code
@@ -259,7 +258,6 @@ export function CheckoutModal({
         </label>
       )}
       <h3 className="mlm-price-title">Price details</h3>
-      <p className="mlm-notice">Purchasing for {getUser()?.name || "MLM LIVE account"} · Mobile ending {String(expectedUid || "").slice(-4)}</p>
       <div className="mlm-payment-summary" aria-live="polite">
         {loading ? (
           <p>Getting current price…</p>
@@ -290,7 +288,6 @@ export function CheckoutModal({
           <p>Refresh the price before continuing.</p>
         )}
       </div>
-      <p className="mlm-notice mlm-payment-warning" role="note"><ShieldCheck size={18}/> You can cancel checkout or go back. If money was debited, wait for confirmation before retrying. You may switch to your UPI app when prompted.</p>
       {message && (
         <p role="status" className="mlm-notice">
           {message}
