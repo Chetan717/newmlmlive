@@ -76,7 +76,7 @@ export default function PaymentSheet({
           {variant === "screen" && <button aria-label="Go back" disabled={busy} onClick={onClose} className="mlm-icon-button mlm-screen-back"><ArrowLeft size={22}/></button>}
           <h2>{title}</h2>
           {variant !== "screen" && <button
-            aria-label="Close plan details"
+            aria-label={title === "Payment status" ? "Close payment status" : "Close plan details"}
             disabled={busy}
             onClick={onClose}
             className="mlm-icon-button"

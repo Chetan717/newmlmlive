@@ -21,6 +21,7 @@ export function CheckoutModal({
   onBack,
   onPaymentSuccess,
   onPaymentResult,
+  onLeavePending,
   onPendingChange,
   suggestedCoupon = "",
 }) {
@@ -32,6 +33,7 @@ export function CheckoutModal({
     [message, setMessage] = useState(""),
     [gatewayOpen, setGatewayOpen] = useState(false),
     [confirming, setConfirming] = useState(false);
+  const leftAttempt = useRef(false);
   const busyRef = useRef(false),
     version = useRef(0),
     completed = useRef("");
@@ -67,8 +69,16 @@ export function CheckoutModal({
       version.current++;
     };
   }, [isOpen, plan?.planId, coupon, refresh, loadQuote]);
+  const leavePending = useCallback(() => {
+    leftAttempt.current = true;
+    onLeavePending?.();
+  }, [onLeavePending]);
   const finish = async (result) => {
     refresh();
+    if (leftAttempt.current) {
+      onPaymentResult?.(result || { status: "pending" }, { background: true });
+      return;
+    }
     if (isPaid(result)) {
       if (completed.current !== result.purchaseId) {
         completed.current = result.purchaseId;
@@ -89,6 +99,7 @@ export function CheckoutModal({
   const purchase = async () => {
     if (isAppWebView() || busyRef.current || !quote || loading) return;
     busyRef.current = true;
+    leftAttempt.current = false;
     setBusy(true);
     setMessage("Preparing secure checkout…");
     let gatewayAttempted = false;
@@ -118,6 +129,9 @@ export function CheckoutModal({
       setConfirming(true);
       setMessage("Confirming your payment automatically…");
       const accountAttempt = version.current;
+      // Cancellation is a UI decision, not a payment status. Let the customer
+      // return immediately; continue checking the same order on the server.
+      if (outcome.status !== "verify") leavePending();
       const result =
         outcome.status === "verify" && outcome.response
           ? await confirmGatewayPayment({ verify: payments.verify, status: payments.statusFor, purchaseId: order.purchaseId,
@@ -132,7 +146,7 @@ export function CheckoutModal({
       const recovery = payments.readPending();
       const presentation = checkoutErrorPresentation(e, gatewayAttempted, recovery, paymentMessage(e));
       setMessage(presentation.message);
-      if (presentation.result) onPaymentResult?.({ ...presentation.result, retryAllowed: false, plan: presentation.result.plan || plan });
+      if (presentation.result) onPaymentResult?.({ ...presentation.result, retryAllowed: false, plan: presentation.result.plan || plan }, { background: leftAttempt.current });
     } finally {
       refresh();
       setConfirming(false);
@@ -147,22 +161,26 @@ export function CheckoutModal({
     }
   }, [setIsOpen, onBack]);
   useEffect(() => {
-    if (!busy) return;
+    if (!isOpen || !busy || confirming || leftAttempt.current) return;
     const unload = e => { e.preventDefault(); e.returnValue = ""; };
     window.addEventListener("beforeunload", unload);
     return () => window.removeEventListener("beforeunload", unload);
-  }, [busy]);
+  }, [isOpen, busy, confirming]);
   useEffect(() => {
     if (!isOpen) return;
-    const back = () => { if (!busyRef.current) close(); else if (!gatewayOpen) setMessage("Payment is processing. Please do not close the app or go back until confirmation."); };
+    const back = () => {
+      if (confirming && !gatewayOpen) leavePending();
+      else if (!busyRef.current) close();
+      else if (!gatewayOpen) setMessage("Preparing secure checkout. Please wait a moment.");
+    };
     window.addEventListener("mlmlive-payment-back", back);
     return () => window.removeEventListener("mlmlive-payment-back", back);
-  }, [isOpen, close, gatewayOpen]);
+  }, [isOpen, close, gatewayOpen, confirming, leavePending]);
   if (isAppWebView() || !plan) return null;
   const price = quote?.price;
   return (<>
     {isOpen && gatewayOpen && <div className="mlm-payment-progress" role="status" aria-live="polite"><ShieldCheck size={18}/> Payment in progress. Please do not close the app until payment is complete.</div>}
-    <PaymentConfirmation open={isOpen && confirming && !gatewayOpen} planName={plan.PlanName}/>
+    <PaymentConfirmation open={isOpen && confirming && !gatewayOpen} planName={plan.PlanName} onClose={leavePending}/>
     <PaymentSheet
       open={isOpen && !gatewayOpen && !confirming}
       title="Secure checkout"
@@ -250,7 +268,7 @@ export function CheckoutModal({
           <p>Refresh the price before continuing.</p>
         )}
       </div>
-      <p className="mlm-notice mlm-payment-warning" role="note"><ShieldCheck size={18}/> Please do not close the app, refresh, or go back until payment is complete. You may switch to your UPI app when prompted.</p>
+      <p className="mlm-notice mlm-payment-warning" role="note"><ShieldCheck size={18}/> You can cancel checkout or go back. If money was debited, wait for confirmation before retrying. You may switch to your UPI app when prompted.</p>
       {message && (
         <p role="status" className="mlm-notice">
           {message}

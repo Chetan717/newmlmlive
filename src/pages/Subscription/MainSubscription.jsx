@@ -97,6 +97,7 @@ export default function MainSubscription() {
   owner.current = uid;
   const [returnSuccess, setReturnSuccess] = useState(null);
   const activationCandidate = useRef(null);
+  const backgroundPayment = useRef(true);
   const shownActivations = useRef(new Set());
   const dismissReturn = useCallback(() => setReturnSuccess(null), []);
   const [showPremiumPrompt, setShowPremiumPrompt] = useState(false);
@@ -138,14 +139,22 @@ export default function MainSubscription() {
   const resultPending = Boolean(outcome && !terminalPaymentStatus.has(outcome.status));
   const needsActivationRefresh = view === "result" && resultPaid && outcome.mode === "live" &&
     !isVerifiedActivePurchase(outcome, data.entitlement) && !appOnly;
-  const confirmationOpen = !appOnly && !checkout && !returnSuccess &&
+  const confirmationOpen = !appOnly && !checkout && !returnSuccess && view === "result" &&
     Boolean(pending || resultPending || needsActivationRefresh);
   const hidePlans = confirmationOpen || (!appOnly && checkout && Boolean(pending || resultPending));
   const confirmationResult = resultPending ? outcome : pending?.checkout;
   const retryConfirmation = !needsActivationRefresh && (confirmationResult?.retryAllowed || confirmationResult?.retryDraft);
 
-  // One same-URL history entry protects the internal checkout stack. Browser
-  // Back and older native WebViews stay in the payment screen during processing.
+  const dismissConfirmation = useCallback(() => {
+    backgroundPayment.current = true;
+    activationCandidate.current = null;
+    setReturnSuccess(null);
+    setCheckout(false);
+    setDetails(false);
+    setView("plans");
+  }, []);
+
+  // One same-URL history entry supports Back through the checkout stack.
   // If native injection arrives after mount, immediately close purchase-only UI.
   useEffect(() => {
     if (!appOnly) return;
@@ -157,12 +166,12 @@ export default function MainSubscription() {
   const internalBackRef = useRef(null);
   const internalActive = !appOnly && (checkout || details || showPremiumPrompt || returnSuccess || confirmationOpen || view !== "plans");
   internalBackRef.current = { active: internalActive, checkout, back: () => {
-    if (confirmationOpen) return;
+    if (confirmationOpen) { dismissConfirmation(); return; }
     if (returnSuccess) setReturnSuccess(null);
     else if (checkout) window.dispatchEvent(new Event("mlmlive-payment-back"));
     else if (details) setDetails(false);
     else if (showPremiumPrompt) setShowPremiumPrompt(false);
-    else setView("plans");
+    else dismissConfirmation();
   }};
   useEffect(() => {
     const back = () => { if (!internalBackRef.current?.active) return; internalBackRef.current.back(); };
@@ -253,7 +262,10 @@ export default function MainSubscription() {
             plansTabVisibility.fromPayment(uid, resolved);
             setOutcome(resolved);
             if (isAppWebView()) setView("plans");
-            else {
+            else if (backgroundPayment.current) {
+              activationCandidate.current = null;
+              setNotice("Payment verified. Check My plans for the updated status.");
+            } else {
               activationCandidate.current = { uid, purchaseId: resolved.purchaseId, minEpoch: n };
               setView("result");
             }
@@ -280,6 +292,7 @@ export default function MainSubscription() {
     setLegacy(null);
     setOutcome(null);
     activationCandidate.current = null;
+    backgroundPayment.current = true;
     setReturnSuccess(null);
     setView("plans");
     setDetails(false);
@@ -332,9 +345,19 @@ export default function MainSubscription() {
     if (scroller) scroller.scrollTop = 0;
   }, [view]);
   const onPaid = useCallback(
-    async (result) => {
+    async (result, { background = false } = {}) => {
       if (!isPaid(result) || !uid || owner.current !== uid) return;
       plansTabVisibility.fromPayment(uid, result);
+      if (background || backgroundPayment.current) {
+        if (!checkoutOpenRef.current) {
+          setOutcome(result);
+          setPending(payments.readPending());
+          activationCandidate.current = null;
+          setNotice("Payment verified. Check My plans for the updated status.");
+        }
+        await reload(true);
+        return;
+      }
       setOutcome(result);
       setView("result");
       setDetails(false);
@@ -349,7 +372,7 @@ export default function MainSubscription() {
     [reload, uid],
   );
   useEffect(() => {
-    if (view !== "result" || loading || appOnly || isAppWebView()) return;
+    if (backgroundPayment.current || view !== "result" || loading || appOnly || isAppWebView()) return;
     if (!shouldShowActivationPopup({ uid, candidate: activationCandidate.current, result: outcome, ledger: data, shown: shownActivations.current })) return;
     shownActivations.current.add(JSON.stringify([uid, outcome.purchaseId]));
     setShowPremiumPrompt(false);
@@ -383,6 +406,7 @@ export default function MainSubscription() {
   }, [uid, needsActivationRefresh, outcome?.purchaseId, reload]);
   function retryPlan(result) {
     if (!result?.plan || isAppWebView()) return;
+    backgroundPayment.current = false;
     setSelected(result.plan);
     setDetails(false);
     setCheckout(true);
@@ -483,6 +507,7 @@ export default function MainSubscription() {
       <PaymentConfirmation open={confirmationOpen}
         planName={confirmationResult?.plan?.PlanName || pending?.plan?.PlanName || outcome?.plan?.PlanName}
         activating={needsActivationRefresh}
+        onClose={dismissConfirmation}
         onRetry={retryConfirmation && confirmationResult?.plan ? () => retryPlan(confirmationResult) : undefined}/>
       <MembershipActivated open={!appOnly && Boolean(returnSuccess)} result={returnSuccess} onClose={dismissReturn}/>
       <MembershipPrompt open={appOnly && showMembership} onClose={() => setShowMembership(false)} onRefresh={async () => { const entitlement = await reload(true); if (!entitlement) throw new Error("Could not refresh your membership. Please try again."); return entitlement; }}/>
@@ -512,7 +537,7 @@ export default function MainSubscription() {
         )}
         {view === "result" && outcome ? (
           <section className="mlm-result">
-            <button type="button" className="mlm-secondary mlm-result-back" onClick={() => setView("plans")}><ArrowLeft size={18}/> Back to plans</button>
+            <button type="button" className="mlm-secondary mlm-result-back" onClick={dismissConfirmation}><ArrowLeft size={18}/> Back to plans</button>
             <div
               className={`mlm-result-symbol ${resultPaid ? "is-success" : resultPending ? "is-pending" : "is-failed"}`}
             >
@@ -598,10 +623,10 @@ export default function MainSubscription() {
               <section className="mlm-pending-card">
                 <Clock size={20} />
                 <div>
-                  <h3>Payment confirmation pending</h3>
+                  <h3>{pending.checkout?.retryAllowed ? "Payment not completed" : "Payment confirmation pending"}</h3>
                   <p>
                     {pending.plan?.PlanName || pending.checkout?.plan?.PlanName}{" "}
-                    · Status updates automatically.
+                    · Status updates automatically. You can continue using the app. If money was debited, wait for confirmation before retrying.
                   </p>
                   {!appOnly && (pending.checkout?.retryAllowed || pending.checkout?.canCheckRetry || outcome?.retryDraft) &&
                     <button onClick={() => retryPlan(pending.checkout || outcome)}>{pending.checkout?.canCheckRetry ? "Check payment options" : "Try another payment method"}</button>}
@@ -769,6 +794,7 @@ export default function MainSubscription() {
         setOpenA={setDetails}
         onProceedToCheckout={() => {
           if (isAppWebView()) { setDetails(false); setShowMembership(true); return; }
+          backgroundPayment.current = false;
           setDetails(false);
           setCheckout(true);
         }}
@@ -777,9 +803,21 @@ export default function MainSubscription() {
         plan={selected}
         isOpen={checkout}
         setIsOpen={setCheckout}
-        onBack={() => setDetails(true)}
+        onBack={() => { backgroundPayment.current = true; setDetails(true); }}
         onPaymentSuccess={onPaid}
-        onPaymentResult={(result) => {
+        onLeavePending={dismissConfirmation}
+        onPaymentResult={(result, { background = false } = {}) => {
+          if (owner.current !== uid) return;
+          if (background) {
+            if (isPaid(result)) { void onPaid(result, { background: true }); return; }
+            if (!checkoutOpenRef.current && !(isPaid(outcomeRef.current) && outcomeRef.current?.purchaseId === result.purchaseId)) {
+              setOutcome(result);
+              setNotice(result.retryAllowed || ["failed", "expired"].includes(result.status)
+                ? "Payment not completed. You can choose a plan and try again."
+                : "Payment status will update automatically. If money was debited, wait for confirmation.");
+            }
+            return;
+          }
           setOutcome(result);
           setView("result");
           setCheckout(false);
