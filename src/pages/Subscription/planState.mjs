@@ -1,4 +1,6 @@
-export function grantAvailable(g, now = Date.now()) {
+import { paymentNow } from "../../services/paymentClock.mjs";
+
+export function grantAvailable(g, now = paymentNow()) {
   if (g.revoked || !(g.expiresAtMs > now)) return false;
   return (g.serviceType || "poster") === "poster"
     ? g.unlimitedDownloads === true || Number(g.remainingDownloads) > 0
@@ -13,14 +15,15 @@ export async function canExportPoster(access, launched, readEntitlement) {
     throw new Error("Poster plan could not be verified.");
   }
   const poster = entitlement.services.poster;
+  const now = paymentNow();
   return poster.status === "active" && entitlement.grants.some(grant =>
     grant.purchaseId === poster.currentPurchaseId &&
     (grant.serviceType || "poster") === "poster" &&
-    grant.startsAtMs <= Date.now() && grantAvailable(grant)
+    grant.startsAtMs <= now && grantAvailable(grant, now)
   );
 }
 
-export function eligiblePlans(plans, entitlement, now = Date.now()) {
+export function eligiblePlans(plans, entitlement, now = paymentNow()) {
   const held = new Set(
     (entitlement?.grants || [])
       .filter((g) => grantAvailable(g, now))

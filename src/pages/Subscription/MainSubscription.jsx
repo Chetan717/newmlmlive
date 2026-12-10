@@ -1,7 +1,9 @@
+import { paymentNow } from "../../services/paymentClock.mjs";
 import { watchPayment } from "../../services/watchPayment.mjs";
 import { isAppWebView } from "../../services/membershipMode.mjs";
 import MembershipPrompt from "./MembershipPrompt";
 import MembershipActivated from "./MembershipActivated";
+import { checkoutStatus, checkoutExitNotice } from "../../services/checkoutStatus.mjs";
 import PaymentConfirmation from "./PaymentConfirmation";
 import { isVerifiedActivePurchase, shouldShowActivationPopup } from "../../services/membershipReturn.mjs";
 import { useAppWebView } from "../../services/useAppWebView";
@@ -66,7 +68,7 @@ function PlanCard({ plan, onChoose, priority = false }) {
 function ActiveCard({ grants, purchasedPlan, onInvoice, invoiceBusy }) {
   const first = grants[0];
   const kind = purchasedPlan?.serviceType || (grants.length > 1 ? "combo" : first.serviceType || "poster");
-  const now = Date.now();
+  const now = paymentNow();
   const scheduled = grants.every(g => g.startsAtMs > now);
   const name = first.planName || purchasedPlan?.PlanName || "Active plan";
   return (
@@ -135,6 +137,8 @@ export default function MainSubscription() {
     [notice, setNotice] = useState(""),
     [legacy, setLegacy] = useState(null),
     [legacyBusy, setLegacyBusy] = useState(false);
+  const checkoutNumber = useRef(0);
+  const renderedCheckout = checkoutNumber.current;
   const resultPaid = isPaid(outcome);
   const resultPending = Boolean(outcome && !terminalPaymentStatus.has(outcome.status));
   const needsActivationRefresh = view === "result" && resultPaid && outcome.mode === "live" &&
@@ -143,6 +147,9 @@ export default function MainSubscription() {
     Boolean(pending || resultPending || needsActivationRefresh);
   const hidePlans = confirmationOpen || (!appOnly && checkout && Boolean(pending || resultPending));
   const confirmationResult = resultPending ? outcome : pending?.checkout;
+  const pendingResult = pending?.checkout || (outcome?.purchaseId && outcome.purchaseId === pending?.purchaseId ? outcome : null)
+    || { status: "awaiting_order", plan: pending?.plan, requestId: pending?.requestId };
+  const pendingLabel = checkoutStatus(pendingResult);
   const retryConfirmation = !needsActivationRefresh && (confirmationResult?.retryAllowed || confirmationResult?.retryDraft);
 
   const dismissConfirmation = useCallback(() => {
@@ -331,12 +338,12 @@ export default function MainSubscription() {
   useEffect(() => {
     const next = (data.entitlement?.grants || [])
       .flatMap((g) => [g.startsAtMs, g.expiresAtMs])
-      .filter((t) => t > Date.now())
+      .filter((t) => t > paymentNow())
       .sort((a, b) => a - b)[0];
     if (!next) return;
     const timer = setTimeout(
       () => void reload(true),
-      Math.min(next - Date.now() + 1000, 2147483647),
+      Math.min(next - paymentNow() + 1000, 2147483647),
     );
     return () => clearTimeout(timer);
   }, [data.entitlement, reload]);
@@ -406,6 +413,8 @@ export default function MainSubscription() {
   }, [uid, needsActivationRefresh, outcome?.purchaseId, reload]);
   function retryPlan(result) {
     if (!result?.plan || isAppWebView()) return;
+    checkoutNumber.current++;
+    setNotice("");
     backgroundPayment.current = false;
     setSelected(result.plan);
     setDetails(false);
@@ -506,6 +515,7 @@ export default function MainSubscription() {
       )}
       <PaymentConfirmation open={confirmationOpen}
         planName={confirmationResult?.plan?.PlanName || pending?.plan?.PlanName || outcome?.plan?.PlanName}
+        result={confirmationResult || outcome || pendingResult}
         activating={needsActivationRefresh}
         onClose={dismissConfirmation}
         onRetry={retryConfirmation && confirmationResult?.plan ? () => retryPlan(confirmationResult) : undefined}/>
@@ -623,13 +633,16 @@ export default function MainSubscription() {
               <section className="mlm-pending-card">
                 <Clock size={20} />
                 <div>
-                  <h3>{pending.checkout?.retryAllowed ? "Payment not completed" : "Payment confirmation pending"}</h3>
+                  <h3>{pendingLabel.title}</h3>
                   <p>
                     {pending.plan?.PlanName || pending.checkout?.plan?.PlanName}{" "}
-                    · Status updates automatically. You can continue using the app. If money was debited, wait for confirmation before retrying.
+                    · {pendingLabel.description}
                   </p>
+                  {(pendingResult.orderId || pending.purchaseId || pending.requestId) && (
+                    <small className="mlm-break">Support reference: {pendingResult.orderId || pending.purchaseId || pending.requestId}</small>
+                  )}
                   {!appOnly && (pending.checkout?.retryAllowed || pending.checkout?.canCheckRetry || outcome?.retryDraft) &&
-                    <button onClick={() => retryPlan(pending.checkout || outcome)}>{pending.checkout?.canCheckRetry ? "Check payment options" : "Try another payment method"}</button>}
+                    <button onClick={() => retryPlan(pending.checkout || pendingResult)}>{pending.checkout?.canCheckRetry ? "Check payment options" : "Try another payment method"}</button>}
 
                 </div>
               </section>
@@ -794,27 +807,36 @@ export default function MainSubscription() {
         setOpenA={setDetails}
         onProceedToCheckout={() => {
           if (isAppWebView()) { setDetails(false); setShowMembership(true); return; }
+          checkoutNumber.current++;
+          setNotice("");
           backgroundPayment.current = false;
           setDetails(false);
           setCheckout(true);
         }}
       />
-      <CheckoutModal
+      {checkout && <CheckoutModal
+        key={uid}
         plan={selected}
         isOpen={checkout}
         setIsOpen={setCheckout}
         onBack={() => { backgroundPayment.current = true; setDetails(true); }}
         onPaymentSuccess={onPaid}
-        onLeavePending={dismissConfirmation}
-        onPaymentResult={(result, { background = false } = {}) => {
-          if (owner.current !== uid) return;
+        onLeavePending={(reason) => {
+          if (owner.current !== uid || checkoutNumber.current !== renderedCheckout) return;
+          dismissConfirmation();
+          setNotice(checkoutExitNotice(reason));
+        }}
+        onPaymentResult={(result, { background = false, reason } = {}) => {
+          if (owner.current !== uid || checkoutNumber.current !== renderedCheckout) return;
           if (background) {
             if (isPaid(result)) { void onPaid(result, { background: true }); return; }
             if (!checkoutOpenRef.current && !(isPaid(outcomeRef.current) && outcomeRef.current?.purchaseId === result.purchaseId)) {
               setOutcome(result);
-              setNotice(result.retryAllowed || ["failed", "expired"].includes(result.status)
-                ? "Payment not completed. You can choose a plan and try again."
-                : "Payment status will update automatically. If money was debited, wait for confirmation.");
+              if (["failed", "expired"].includes(result.status)) {
+                setNotice("Checkout closed. If money was debited, contact support with your order reference.");
+              } else if (!reason) {
+                setNotice(checkoutStatus(result).description);
+              }
             }
             return;
           }
@@ -824,7 +846,7 @@ export default function MainSubscription() {
         }}
         onPendingChange={setPending}
         suggestedCoupon={catalog.suggestedCoupon}
-      /></>}
+      />}</>}
     </div>
   );
 }

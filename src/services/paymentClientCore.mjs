@@ -51,13 +51,55 @@ export function createPaymentClient({ call, getUid, storage, readSavedStatus, no
   const assertOwner = (owner) => {
     if (scope() !== owner) throw new Error("Your account changed. Open the subscription page again.");
   };
-  function readPending() {
-    try { return JSON.parse(storage.getItem(storageKey()) || "null"); }
-    catch { return null; }
+  // An existing order can still be observed using its authenticated server record.
+  // A new payable checkout requires a recovery reference that survives a reload.
+  const observedDrafts = new Map();
+  let storageAvailable = true;
+  function requireCheckoutStorage() {
+    if (!storageAvailable) throw new Error("Allow site storage in this browser and reload Plans before paying. You can still view your plans and payment status.");
   }
-  function writePending(value) {
-    // If durable storage is unavailable, stop before creating a payable order.
-    storage.setItem(storageKey(), JSON.stringify(value));
+  function readPending() {
+    if (!getUid()) return null;
+    const key = storageKey();
+    if (storageAvailable) {
+      try {
+        const value = JSON.parse(storage.getItem(key) || "null");
+        if (value) observedDrafts.set(key, value);
+        else observedDrafts.delete(key);
+        return value;
+      } catch { storageAvailable = false; }
+    }
+    return observedDrafts.get(key) || null;
+  }
+  function writePending(value, requireDurable = false) {
+    const key = storageKey();
+    if (storageAvailable) {
+      try {
+        const raw = JSON.stringify(value);
+        storage.setItem(key, raw);
+        if (storage.getItem(key) !== raw) storageAvailable = false;
+      } catch { storageAvailable = false; }
+    }
+    if (requireDurable) requireCheckoutStorage();
+    observedDrafts.set(key, value);
+  }
+  function clearPending() {
+    const key = storageKey();
+    if (storageAvailable) {
+      try {
+        const previous = storage.getItem(key);
+        storage.removeItem(key);
+        // A storage adapter can silently ignore removal. Keep using the
+        // session view rather than restoring the same completed draft.
+        if (previous != null && storage.getItem(key) === previous) storageAvailable = false;
+      } catch { storageAvailable = false; }
+    }
+    observedDrafts.delete(key);
+  }
+  function checkPayableResult(result) {
+    if (result?.orderId && !result.previousCheckout && !terminalPaymentStatus.has(result.status) &&
+        (result.status === "created" || result.retryAllowed)) requireCheckoutStorage();
+    return result;
   }
   function invalidate() {
     revisions.set(scope(), (revisions.get(scope()) || 0) + 1);
@@ -71,15 +113,19 @@ export function createPaymentClient({ call, getUid, storage, readSavedStatus, no
       modes.set(key, value.mode);
       // Carry over a persisted checkout from the company-based release without
       // creating a second provider order. Only this account/mode is considered.
-      if (!readPending()) {
+      if (!readPending() && storageAvailable) {
         const prefix = `mlmlive.payment.pending.v1:${getUid()}:`;
-        for (const oldKey of storage.keys?.() || []) {
+        let keys;
+        try { keys = storage.keys?.() || []; }
+        catch { storageAvailable = false; return value; }
+        for (const oldKey of keys) {
           if (!oldKey.startsWith(prefix) || !oldKey.endsWith(`:${value.mode}`)) continue;
           try {
             const old = JSON.parse(storage.getItem(oldKey));
             if (old && (old.purchaseId || old.requestId)) {
               writePending({ ...old, scope: "app" });
-              storage.removeItem(oldKey); break;
+              if (storageAvailable) storage.removeItem(oldKey);
+              break;
             }
           } catch { /* A corrupt old draft is never payment authority. */ }
         }
@@ -90,7 +136,7 @@ export function createPaymentClient({ call, getUid, storage, readSavedStatus, no
   function accept(result) {
     if (!result?.purchaseId) throw new Error("Payment confirmation is pending. Your status will update automatically.");
     if (terminalPaymentStatus.has(result.status)) {
-      storage.removeItem(storageKey());
+      clearPending();
       checks.delete(storageKey());
       invalidate();
     } else {
@@ -129,15 +175,16 @@ export function createPaymentClient({ call, getUid, storage, readSavedStatus, no
     if (!pending) {
       checks.delete(storageKey());
       pending = { planId: quote.plan.planId, couponCode: quote.couponCode || "", quoteId: quote.quoteId, requestId: newId(), plan: quote.plan };
-      writePending(pending);
+      writePending(pending, true);
     }
-    return recover();
+    return checkPayableResult(await recover());
   }
   async function recover(closeUnpaid = false) {
     const owner = scope();
     const draftKey = storageKey();
     const pending = readPending();
     if (!pending) return null;
+    if (!pending.purchaseId) requireCheckoutStorage();
     const key = `${draftKey}:recover:${pending.purchaseId || pending.requestId}:${closeUnpaid}`;
     if (inflight.has(key)) return inflight.get(key);
     const promise = (async () => {
@@ -156,7 +203,7 @@ export function createPaymentClient({ call, getUid, storage, readSavedStatus, no
     })().catch((error) => {
       if (getUid() && scope() === owner && !pending.purchaseId && error?.details?.checkoutNotCreated === true) {
         if (storageKey() === draftKey && readPending()?.requestId === pending.requestId) {
-          storage.removeItem(storageKey());
+          clearPending();
           invalidate();
           if (error.details.pendingCheckout?.purchaseId) remember(error.details.pendingCheckout);
         }
@@ -240,7 +287,7 @@ export function createPaymentClient({ call, getUid, storage, readSavedStatus, no
         const current = await statusFor(other.purchaseId);
         return current.retryAllowed && matchesCheckout(current, quote) ? current : { ...current, previousCheckout: true };
       }
-    })().finally(() => inflight.delete(key));
+    })().then(checkPayableResult).finally(() => inflight.delete(key));
     inflight.set(key, promise);
     return promise;
   }

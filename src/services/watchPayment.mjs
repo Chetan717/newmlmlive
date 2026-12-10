@@ -17,11 +17,14 @@ export function watchPayment(check, env = window, { fast = false, initialDelay }
       // Rate-limit responses should not cause a burst of retries.
       if (String(error?.code || "").replace(/^functions\//, "") === "resource-exhausted") {
         step = delays.length - 1;
-        blockedUntil = Date.now() + 300000;
+        const seconds = Number(error?.details?.retryAfterSeconds);
+        const wait = Number.isFinite(seconds) && seconds > 0
+          ? Math.min(86400000, Math.ceil(seconds * 1000)) : 300000;
+        blockedUntil = Date.now() + wait;
       }
     }
     finally { running = false; }
-    schedule(delays[Math.min(++step, delays.length - 1)]);
+    schedule(Math.max(delays[Math.min(++step, delays.length - 1)], blockedUntil - Date.now()));
   }
   function resume() {
     if (!running && active && doc.visibilityState !== "hidden" && env.navigator?.onLine !== false) schedule(Math.max(0, 5000 - (Date.now() - last), blockedUntil - Date.now()));

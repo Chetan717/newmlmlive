@@ -1,3 +1,5 @@
+import { paymentNow } from "./paymentClock.mjs";
+
 // Navigation hints only. Never treat URL flags or stored markers as authorization.
 export const APP_RETURN_URL = 'expomlm:///';
 const BROWSER_KEY = 'mlmlive.membership.browser-return.v24';
@@ -20,7 +22,7 @@ export const clearBrowserReturn = (storage, uid) => clear(storage, BROWSER_KEY, 
 export const markVideoReturn = (storage, uid, now = Date.now()) => put(storage, VIDEO_KEY, uid, now);
 export const hasVideoReturn = (storage, uid, now = Date.now()) => matches(storage, VIDEO_KEY, uid, now);
 export const clearVideoReturn = (storage, uid) => clear(storage, VIDEO_KEY, uid);
-export function isUsableGrant(g, service, now = Date.now()) {
+export function isUsableGrant(g, service, now = paymentNow()) {
   if (!g || g.revoked || !(g.startsAtMs <= now && now < g.expiresAtMs)) return false;
   const kind = g.serviceType || 'poster';
   if (service && kind !== service) return false;
@@ -28,11 +30,11 @@ export function isUsableGrant(g, service, now = Date.now()) {
   if (kind === 'video') return Number(g.remainingCredits) - Number(g.reservedVideoCredits || 0) > 0;
   return false;
 }
-export function hasActiveService(entitlement, service, now = Date.now()) {
+export function hasActiveService(entitlement, service, now = paymentNow()) {
   if (!entitlement || !Array.isArray(entitlement.grants)) return false;
   return entitlement.grants.some(g => isUsableGrant(g, service === 'premium' ? null : service, now));
 }
-export function isVerifiedActivePurchase(result, entitlement, now = Date.now()) {
+export function isVerifiedActivePurchase(result, entitlement, now = paymentNow()) {
   return result?.status === 'paid' && result.mode === 'live' && Boolean(result.purchaseId) &&
     entitlement?.mode === 'live' && Array.isArray(entitlement.grants) &&
     entitlement.grants.some(g => g.purchaseId === result.purchaseId && isUsableGrant(g, null, now));
@@ -49,7 +51,7 @@ export function videoMembershipResult(balance) {
 
 // A successful website purchase is eligible whether or not it originated in the app.
 // Neither a URL flag nor a storage marker is required or trusted for activation.
-export function shouldShowActivationPopup({ uid, candidate, result, ledger, shown }, now = Date.now()) {
+export function shouldShowActivationPopup({ uid, candidate, result, ledger, shown }, now = paymentNow()) {
   if (!uid || candidate?.uid !== uid || candidate.purchaseId !== result?.purchaseId ||
       ledger?.entitlementOwner !== uid || !Number.isSafeInteger(ledger.entitlementEpoch) ||
       ledger.entitlementEpoch < candidate.minEpoch ||

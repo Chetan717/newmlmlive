@@ -17,10 +17,11 @@ export async function ensurePaymentCheckout() {
   assertBrowserPurchase();
   await loadWebSdk();
 }
-export async function openPaymentCheckout(checkout, user = {}) {
+export async function openPaymentCheckout(checkout, user = {}, { beforeOpen, opened } = {}) {
   await ensurePaymentCheckout();
   // Native metadata can appear while the SDK is loading. Recheck before opening.
   assertBrowserPurchase();
+  if (beforeOpen && !beforeOpen()) return { status: "abandoned" };
   const options = {
     key: checkout.keyId, order_id: checkout.orderId,
     amount: checkout.price.totalPaise, currency: "INR",
@@ -40,6 +41,9 @@ export async function openPaymentCheckout(checkout, user = {}) {
     // A failed-attempt event can arrive while Checkout is still visible. Do
     // not restore our app dialog on top of a gateway that is still interactive.
     gateway.on("payment.failed", () => { failureMessage = "Payment was not completed. The status will update automatically."; });
-    try { gateway.open(); } catch (error) { reject(error); }
+    try {
+      gateway.open();
+      opened?.();
+    } catch (error) { reject(error); }
   });
 }

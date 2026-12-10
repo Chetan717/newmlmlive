@@ -1,8 +1,9 @@
 import { isAppWebView } from "../../services/membershipMode.mjs";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LockKeyhole, ShieldCheck, CalendarDays, TicketPercent } from "lucide-react";
 import PlanBanner from "./PlanBanner";
 import { flushSync } from "react-dom";
+import { auth } from "@firebase-config";
 import { getUser } from "../../utils/authStorage";
 import { payments, paymentMessage } from "../../services/paymentService";
 import { isPaid, serviceLabel, matchesCheckout, confirmGatewayPayment, checkoutErrorPresentation } from "../../services/paymentClientCore.mjs";
@@ -33,10 +34,13 @@ export function CheckoutModal({
     [message, setMessage] = useState(""),
     [gatewayOpen, setGatewayOpen] = useState(false),
     [confirming, setConfirming] = useState(false);
-  const leftAttempt = useRef(false);
-  const busyRef = useRef(false),
-    version = useRef(0),
-    completed = useRef("");
+  const mounted = useRef(false);
+  const attempt = useRef(null);
+  const version = useRef(0);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const refresh = useCallback(() => {
     const p = payments.readPending();
     onPendingChange?.(p);
@@ -52,7 +56,13 @@ export function CheckoutModal({
         const q = await payments.quote(plan.planId, code);
         if (v === version.current) setQuote(q);
       } catch (e) {
-        if (v === version.current) setMessage(paymentMessage(e));
+        if (v === version.current) {
+          const code = String(e?.code || "").replace(/^functions\//, "");
+          const networkError = !code || ["unavailable", "deadline-exceeded", "internal"].includes(code);
+          setMessage(networkError
+            ? "Could not load the price. Check your connection and select Refresh price."
+            : paymentMessage(e));
+        }
       } finally {
         if (v === version.current) setLoading(false);
       }
@@ -61,7 +71,6 @@ export function CheckoutModal({
   );
   useEffect(() => {
     if (isAppWebView() || !isOpen || !plan?.planId) return;
-    completed.current = "";
     setMessage("");
     refresh();
     void loadQuote(coupon);
@@ -69,123 +78,133 @@ export function CheckoutModal({
       version.current++;
     };
   }, [isOpen, plan?.planId, coupon, refresh, loadQuote]);
-  const leavePending = useCallback(() => {
-    leftAttempt.current = true;
-    onLeavePending?.();
+  const leavePending = useCallback((reason = "pending") => {
+    const current = attempt.current;
+    if (current) current.leaveReason = reason;
+    onLeavePending?.(reason, current?.purchaseId);
   }, [onLeavePending]);
-  const finish = async (result) => {
-    refresh();
-    if (leftAttempt.current) {
-      onPaymentResult?.(result || { status: "pending" }, { background: true });
-      return;
-    }
-    if (isPaid(result)) {
-      if (completed.current !== result.purchaseId) {
-        completed.current = result.purchaseId;
-        await onPaymentSuccess?.(result);
-      }
-      setIsOpen(false);
-      return;
-    }
-    const status = result?.status || "pending";
-    setMessage(
-      ["failed", "expired"].includes(status)
-        ? "Payment was not completed. You can choose a plan and try again."
-        : "Payment confirmation is pending. If money was debited, do not pay again.",
-    );
-    // Leave the gateway before showing the result or offering a same-order retry.
-    onPaymentResult?.(result || { status: "pending" });
-  };
+
   const purchase = async () => {
-    if (isAppWebView() || busyRef.current || !quote || loading) return;
-    busyRef.current = true;
-    leftAttempt.current = false;
+    if (isAppWebView() || attempt.current || !quote || loading) return;
+    const uid = auth.currentUser?.uid;
+    if (!uid) {
+      setMessage("Please sign in again to continue.");
+      return;
+    }
+    const current = { purchaseId: "", leaveReason: "", gatewayVisible: false };
+    attempt.current = current;
+    const sameAccount = () => auth.currentUser?.uid === uid;
+    const inForeground = () => sameAccount() && mounted.current &&
+      attempt.current === current && !current.leaveReason;
+    const report = (result) => {
+      if (!sameAccount() || !result) return;
+      if (inForeground() && isPaid(result)) return onPaymentSuccess?.(result);
+      onPaymentResult?.(result, {
+        background: !inForeground(),
+        reason: current.leaveReason,
+        purchaseId: current.purchaseId,
+      });
+    };
     setBusy(true);
     setMessage("Preparing secure checkout…");
     let gatewayAttempted = false;
+    let order;
     try {
       await ensurePaymentCheckout();
-      const order = await payments.startFresh(quote);
+      if (!inForeground()) return;
+      order = await payments.startFresh(quote);
+      if (!sameAccount()) return;
       refresh();
+      current.purchaseId = order?.purchaseId || "";
+      if (!inForeground()) {
+        if (isPaid(order)) await report(order);
+        return;
+      }
       if (order?.previousCheckout || isPaid(order) || !order?.orderId || (order.status !== "created" && !order.retryAllowed)) {
-        await finish(order);
+        await report(order || { status: "creation_unknown", plan });
         return;
       }
       if (!matchesCheckout(order, quote) || order.plan.planId !== plan.planId) {
         setQuote(null);
-        throw Error("Checkout amount or plan changed. No payment opened. Refresh the price before trying again.");
+        throw Error("Checkout amount or plan changed. Refresh the price before trying again.");
       }
-      // Commit the removal of our dialog, focus handlers and scroll lock BEFORE
-      // Razorpay mounts its separate iframe/native screen. No external overlay is inert.
-      flushSync(() => setGatewayOpen(true));
-      await new Promise((resolve) => requestAnimationFrame(() => resolve()));
-      let outcome;
-      try {
-        gatewayAttempted = true;
-        outcome = await openPaymentCheckout(order, getUser() || {});
-      } finally {
-        setGatewayOpen(false);
+      const outcome = await openPaymentCheckout(order, getUser() || {}, {
+        beforeOpen: () => {
+          if (!inForeground()) return false;
+          // Release dialog focus and scroll lock before Razorpay opens its own dialog.
+          flushSync(() => setGatewayOpen(true));
+          return true;
+        },
+        opened: () => {
+          gatewayAttempted = true;
+          current.gatewayVisible = true;
+        },
+      });
+      current.gatewayVisible = false;
+      if (!sameAccount() || outcome.status === "abandoned") return;
+      if (mounted.current) setGatewayOpen(false);
+      if (outcome.status !== "verify") {
+        if (inForeground()) leavePending(outcome.status);
+        await report(await payments.statusFor(order.purchaseId, false));
+        return;
       }
-      setConfirming(true);
-      setMessage("Confirming your payment automatically…");
-      const accountAttempt = version.current;
-      // Cancellation is a UI decision, not a payment status. Let the customer
-      // return immediately; continue checking the same order on the server.
-      if (outcome.status !== "verify") leavePending();
-      const result =
-        outcome.status === "verify" && outcome.response
-          ? await confirmGatewayPayment({ verify: payments.verify, status: payments.statusFor, purchaseId: order.purchaseId,
-              response: outcome.response, stillCurrent: () => version.current === accountAttempt })
-          : await payments.statusFor(order.purchaseId, false);
-      await finish(result);
+      if (inForeground()) {
+        setConfirming(true);
+        setMessage("Confirming your payment automatically…");
+      }
+      const result = await confirmGatewayPayment({
+        verify: payments.verify, status: payments.statusFor, purchaseId: order.purchaseId,
+        response: outcome.response, stillCurrent: sameAccount,
+      });
+      await report(result);
     } catch (e) {
-      setGatewayOpen(false);
-      if (e?.details?.checkoutNotCreated === true) setQuote(null);
-      // Do not manufacture a pending payment from a configuration/status error
-      // before the gateway is opened. Keep the existing recovery record safe.
-      const recovery = payments.readPending();
+      if (!sameAccount()) return;
+      // A retry in another tab may have replaced the draft. Report only this
+      // attempt's purchase when handling a lost provider/verification response.
+      const recovery = order?.purchaseId
+        ? { checkout: order, plan: order.plan, purchaseId: order.purchaseId }
+        : payments.readPending();
       const presentation = checkoutErrorPresentation(e, gatewayAttempted, recovery, paymentMessage(e));
-      setMessage(presentation.message);
-      if (presentation.result) onPaymentResult?.({ ...presentation.result, retryAllowed: false, plan: presentation.result.plan || plan }, { background: leftAttempt.current });
+      if (inForeground()) {
+        if (e?.details?.checkoutNotCreated === true) setQuote(null);
+        setMessage(presentation.message);
+      }
+      if (presentation.result) await report({ ...presentation.result, retryAllowed: false });
     } finally {
-      refresh();
-      setConfirming(false);
-      busyRef.current = false;
-      setBusy(false);
+      current.gatewayVisible = false;
+      if (sameAccount()) refresh();
+      if (attempt.current === current) attempt.current = null;
+      if (mounted.current) {
+        setGatewayOpen(false);
+        setConfirming(false);
+        setBusy(false);
+      }
     }
   };
   const close = useCallback(() => {
-    if (!busyRef.current) {
-      setIsOpen(false);
-      onBack?.();
-    }
+    if (attempt.current?.gatewayVisible) return;
+    if (attempt.current) attempt.current.leaveReason = "back";
+    setIsOpen(false);
+    onBack?.();
   }, [setIsOpen, onBack]);
-  useEffect(() => {
-    if (!isOpen || !busy || confirming || leftAttempt.current) return;
-    const unload = e => { e.preventDefault(); e.returnValue = ""; };
-    window.addEventListener("beforeunload", unload);
-    return () => window.removeEventListener("beforeunload", unload);
-  }, [isOpen, busy, confirming]);
   useEffect(() => {
     if (!isOpen) return;
     const back = () => {
-      if (confirming && !gatewayOpen) leavePending();
-      else if (!busyRef.current) close();
-      else if (!gatewayOpen) setMessage("Preparing secure checkout. Please wait a moment.");
+      if (confirming) leavePending();
+      else close();
     };
     window.addEventListener("mlmlive-payment-back", back);
     return () => window.removeEventListener("mlmlive-payment-back", back);
-  }, [isOpen, close, gatewayOpen, confirming, leavePending]);
+  }, [isOpen, close, confirming, leavePending]);
   if (isAppWebView() || !plan) return null;
   const price = quote?.price;
   return (<>
     {isOpen && gatewayOpen && <div className="mlm-payment-progress" role="status" aria-live="polite"><ShieldCheck size={18}/> Payment in progress. Please do not close the app until payment is complete.</div>}
-    <PaymentConfirmation open={isOpen && confirming && !gatewayOpen} planName={plan.PlanName} onClose={leavePending}/>
+    <PaymentConfirmation open={isOpen && confirming && !gatewayOpen} planName={plan.PlanName} onClose={() => leavePending()}/>
     <PaymentSheet
       open={isOpen && !gatewayOpen && !confirming}
       title="Secure checkout"
       onClose={close}
-      busy={busy}
       variant="screen"
       footer={
         <>
@@ -207,7 +226,7 @@ export function CheckoutModal({
               Refresh price
             </button>
           )}
-          <button onClick={close} disabled={busy} className="mlm-text-button">
+          <button onClick={close} className="mlm-text-button">
             Back to plan details
           </button>
         </>

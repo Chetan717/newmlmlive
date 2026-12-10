@@ -1,3 +1,4 @@
+import { observePaymentTime } from "./paymentClock.mjs";
 import { assertBrowserPurchase } from "./membershipMode.mjs";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { app, auth } from "@firebase-config";
@@ -21,7 +22,9 @@ export const payments = createPaymentClient({
     if (["paymentQuote", "paymentCreateOrder", "paymentVerify"].includes(name)) assertBrowserPurchase();
     if (!auth.currentUser) throw new Error("Please sign in again to manage your plan.");
     if (!callables.has(name)) callables.set(name, httpsCallable(functions, name, { timeout: 65000 }));
-    return (await callables.get(name)(data)).data;
+    const result = (await callables.get(name)(data)).data;
+    observePaymentTime(result?.serverTimeMs);
+    return result;
   },
 });
 
@@ -32,7 +35,12 @@ export function paymentMessage(error) {
   if (code === "unauthenticated") return "Your session has expired. Please sign in again.";
   if (code === "resource-exhausted") {
     if (/Contact support|support-assisted|pending payment history/i.test(error?.message || "")) return error.message;
-    return "Too many requests. Automatic confirmation will resume shortly.";
+    const seconds = error?.details?.retryAfterSeconds;
+    if (Number.isFinite(seconds) && seconds > 0) {
+      const minutes = Math.ceil(seconds / 60);
+      return `Too many requests. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`;
+    }
+    return "Too many requests. Please try again later.";
   }
   return error?.message?.replace(/^Firebase:\s*/i, "") || "Unable to confirm payment. Your payment status will update when the connection returns.";
 }

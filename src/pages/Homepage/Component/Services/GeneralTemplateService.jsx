@@ -43,6 +43,7 @@ const TYPE_GROUPS = [
   ],
   [
     "Achievements",
+    "Achievements_B",
     "Income",
     "Anniversary_Birthday",
     "ThankYou_Banner_B",
