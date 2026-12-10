@@ -69,7 +69,7 @@ function checkoutHarness(overrides = {}) {
   const order = {purchaseId:'p', orderId:'order', status:'created', plan:{planId:'plan'}};
   const ctx = {
     useCallback:fn=>fn, isAppWebView:()=>false, attempt, mounted, quote:{}, loading:false, plan:order.plan,
-    auth:{currentUser:{uid:'u'}}, setBusy:()=>{}, setMessage:()=>{}, ensurePaymentCheckout:async()=>{},
+    auth:{currentUser:{uid:'u'}}, expectedUid:'u', membershipAccountMatches:()=>true, setBusy:()=>{}, setMessage:()=>{}, ensurePaymentCheckout:async()=>{},
     payments:{startFresh:async()=>order, statusFor:async()=>({...order,status:'pending'})},
     refresh:()=>{}, isPaid:r=>r?.status==='paid',matchesCheckout:()=>true,setQuote:()=>{},
     setConfirming:()=>{}, setGatewayOpen:()=>{}, flushSync:fn=>fn(),

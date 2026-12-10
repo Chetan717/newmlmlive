@@ -1,3 +1,4 @@
+import { membershipAccountMatches } from "../../services/membershipAccount.mjs";
 import { isAppWebView } from "../../services/membershipMode.mjs";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LockKeyhole, ShieldCheck, CalendarDays, TicketPercent } from "lucide-react";
@@ -17,6 +18,7 @@ import { money } from "./planState.mjs";
 
 export function CheckoutModal({
   plan,
+  expectedUid,
   isOpen,
   setIsOpen,
   onBack,
@@ -87,13 +89,13 @@ export function CheckoutModal({
   const purchase = async () => {
     if (isAppWebView() || attempt.current || !quote || loading) return;
     const uid = auth.currentUser?.uid;
-    if (!uid) {
+    if (!uid || uid !== expectedUid || !membershipAccountMatches(uid)) {
       setMessage("Please sign in again to continue.");
       return;
     }
     const current = { purchaseId: "", leaveReason: "", gatewayVisible: false };
     attempt.current = current;
-    const sameAccount = () => auth.currentUser?.uid === uid;
+    const sameAccount = () => auth.currentUser?.uid === uid && membershipAccountMatches(uid);
     const inForeground = () => sameAccount() && mounted.current &&
       attempt.current === current && !current.leaveReason;
     const report = (result) => {
@@ -257,6 +259,7 @@ export function CheckoutModal({
         </label>
       )}
       <h3 className="mlm-price-title">Price details</h3>
+      <p className="mlm-notice">Purchasing for {getUser()?.name || "MLM LIVE account"} · Mobile ending {String(expectedUid || "").slice(-4)}</p>
       <div className="mlm-payment-summary" aria-live="polite">
         {loading ? (
           <p>Getting current price…</p>

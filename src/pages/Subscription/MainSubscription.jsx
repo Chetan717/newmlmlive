@@ -1,3 +1,4 @@
+import { membershipAccountMatches } from "../../services/membershipAccount.mjs";
 import { paymentNow } from "../../services/paymentClock.mjs";
 import { watchPayment } from "../../services/watchPayment.mjs";
 import { isAppWebView } from "../../services/membershipMode.mjs";
@@ -89,6 +90,16 @@ function ActiveCard({ grants, purchasedPlan, onInvoice, invoiceBusy }) {
   );
 }
 export default function MainSubscription() {
+  const { user } = useAuth();
+  if (!membershipAccountMatches(user?.uid)) return (
+    <section className="mlm-plans mlm-plans-content">
+      <p role="alert" className="mlm-notice mlm-error">Your browser account changed. Open Access Membership again from the MLM LIVE app.</p>
+      <a className="mlm-primary" href="expomlm:///">Back to MLM LIVE app</a>
+    </section>
+  );
+  return <AccountSubscription key={user?.uid || "signed-out"} />;
+}
+function AccountSubscription() {
   const location = useLocation();
   const navigate = useNavigate();
   const appOnly = useAppWebView();
@@ -816,6 +827,7 @@ export default function MainSubscription() {
       />
       {checkout && <CheckoutModal
         key={uid}
+        expectedUid={uid}
         plan={selected}
         isOpen={checkout}
         setIsOpen={setCheckout}

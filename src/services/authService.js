@@ -5,6 +5,7 @@ import {
   signInWithCustomToken,
 } from "firebase/auth";
 import { app, auth } from "@firebase-config";
+import { clearMembershipAccount } from "./membershipAccount.mjs";
 import { clearManualLogoutMarker } from "../utils/authStorage";
 
 const functions = getFunctions(app, "us-central1");
@@ -31,6 +32,7 @@ async function signInWithPersistentSession(customToken) {
   // credentials. Remove the logout barrier immediately before the new sign-in.
   clearManualLogoutMarker();
   await signInWithCustomToken(auth, customToken);
+  clearMembershipAccount();
 }
 
 /**

@@ -177,13 +177,13 @@ function renderHandoffIssue(error: unknown) {
   title.style.cssText = 'margin:0 0 12px;font-size:34px;line-height:1.15;font-weight:800;color:#12315a;';
 
   const summary = document.createElement('p');
-  summary.textContent = isConflict ? 'Please sign out of the current browser account, then continue again.' : isExpired ? 'Please open the membership flow again from the app.' : 'Please try the membership flow again.';
+  summary.textContent = isConflict ? 'Return to the MLM LIVE app and tap Access Membership again.' : isExpired ? 'Please open the membership flow again from the app.' : 'Return to the MLM LIVE app and open a fresh membership link.';
   summary.style.cssText = 'margin:0 auto 24px;max-width:320px;color:#52637a;font-size:17px;line-height:1.7;';
 
   const button = document.createElement('a');
-  button.href = isConflict ? '/' : '/subscription?showMembership=1';
+  button.href = 'expomlm:///';
   button.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:58px;border-radius:18px;background:#2f80ea;color:#fff;text-decoration:none;font-size:20px;font-weight:800;box-shadow:0 16px 30px rgba(47,128,234,.26);';
-  button.innerHTML = '<span style="font-size:20px;line-height:1">👑</span><span>Access Membership</span>';
+  button.textContent = 'Back to MLM LIVE app';
 
   card.append(logo, brand, badge, title, summary, button);
   shell.append(card);

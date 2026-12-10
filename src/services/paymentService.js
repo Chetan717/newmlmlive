@@ -1,3 +1,4 @@
+import { membershipAccountMatches } from "./membershipAccount.mjs";
 import { observePaymentTime } from "./paymentClock.mjs";
 import { assertBrowserPurchase } from "./membershipMode.mjs";
 import { getFunctions, httpsCallable } from "firebase/functions";
@@ -9,7 +10,7 @@ import { customerServiceRead } from "./customerServiceRead";
 const functions = getFunctions(app, "asia-south1");
 const callables = new Map();
 export const payments = createPaymentClient({
-  getUid: () => auth.currentUser?.uid,
+  getUid: () => membershipAccountMatches(auth.currentUser?.uid) ? auth.currentUser?.uid : null,
   readSavedStatus: import.meta.env.VITE_SAVED_PAYMENT_STATUS === "true"
     ? data => customerServiceRead("savedPaymentStatus", data) : undefined,
   storage: {
@@ -20,6 +21,7 @@ export const payments = createPaymentClient({
   },
   call: async (name, data) => {
     if (["paymentQuote", "paymentCreateOrder", "paymentVerify"].includes(name)) assertBrowserPurchase();
+    if (!membershipAccountMatches(auth.currentUser?.uid)) throw new Error("Your browser account changed. Open Access Membership again from the app.");
     if (!auth.currentUser) throw new Error("Please sign in again to manage your plan.");
     if (!callables.has(name)) callables.set(name, httpsCallable(functions, name, { timeout: 65000 }));
     const result = (await callables.get(name)(data)).data;
