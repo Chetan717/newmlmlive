@@ -5,18 +5,20 @@ import { clearManualLogoutMarker,isManualLogoutMarked,clearCachedPii,removeUser 
 import { bindMembershipAccount } from './membershipAccount.mjs';
 import { getSessionExpiresAt,isSessionExpired } from "../utils/sessionPolicy";
 import { isAppWebView,MEMBERSHIP_WEB_PATH } from './membershipMode.mjs';
-import { membershipBridgeError, requestMembershipBrowser } from './membershipBrowserBridge.mjs';
-const call=()=>httpsCallable(getFunctions(app,'asia-south1'),'membershipHandoff');
+import { membershipBridgeError, requestMembershipBrowser, hasMembershipNativeBridge, openMembershipUrl } from './membershipBrowserBridge.mjs';
+const call=()=>httpsCallable(getFunctions(app,'asia-south1'),'membershipHandoff',{timeout:15000});
 export function canOpenMembership(env=window) {
   return !membershipBridgeError(import.meta.env.VITE_MEMBERSHIP_HANDOFF_ENABLED==='true', env, isAppWebView(env));
 }
-export async function openMembershipBrowser() {
+export async function openMembershipBrowser(stillOpen = () => true) {
   const error = membershipBridgeError(import.meta.env.VITE_MEMBERSHIP_HANDOFF_ENABLED==='true', window, isAppWebView());
   if (error) throw new Error(error);
   const uid=auth.currentUser?.uid;
   if(!uid || isManualLogoutMarked()) throw new Error('Please sign in again.');
   const result = await auth.currentUser.getIdTokenResult();
   if(isSessionExpired(getSessionExpiresAt(result.claims)) || auth.currentUser?.uid!==uid || isManualLogoutMarked()) throw new Error('Please sign in again.');
+  if (!stillOpen()) return;
+  const issuedAt = Date.now();
   let data;
   try { ({data}=await call()({action:'issue'})); } catch (error) {
     if (error?.code === 'functions/failed-precondition') throw new Error('Secure membership access is disabled on the server.');
@@ -26,9 +28,23 @@ export async function openMembershipBrowser() {
     throw new Error('Unable to connect to the membership service. Please try again.');
   }
   if(auth.currentUser?.uid!==uid || isManualLogoutMarked()) throw new Error('Your account changed. Please try again.');
-  if(data?.uid !== uid) throw new Error('Your account changed. Please try again.');
+  if (!stillOpen()) return;
+  if (!data?.uid) throw new Error('Membership service needs the account-switch update. Please contact support.');
+  if(data.uid !== uid) throw new Error('Your account changed. Please try again.');
   if(!/^[A-Za-z0-9_-]{43}$/.test(data?.token||'')) throw new Error('Unable to open membership. Please try again.');
-  return await requestMembershipBrowser(window,data.token);
+  // The fallback must be invoked synchronously by a fresh user gesture.
+  const openFromTap = () => {
+    if (!stillOpen() || auth.currentUser?.uid !== uid || isManualLogoutMarked() || Date.now() - issuedAt >= 55000)
+      throw new Error('Open Access Membership again for a fresh secure link.');
+    return openMembershipUrl(window,data.token);
+  };
+  if (!hasMembershipNativeBridge(window)) return { openFromTap };
+  try {
+    const launch = await requestMembershipBrowser(window,data.token);
+    return launch.acknowledged ? launch : { openFromTap };
+  } catch {
+    return { openFromTap };
+  }
 }
 // Runs before React/auth routing and after index.html strips the fragment.
 export async function completeMembershipHandoff(token) {

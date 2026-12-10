@@ -14,29 +14,44 @@ export default function MembershipPrompt({ open, onClose, onRefresh, service = "
   const [busy, setBusy] = useState(false), [message, setMessage] = useState("");
   const [updateRequired, setUpdateRequired] = useState(false);
   const running = useRef(false), generation = useRef(0), lastResume = useRef(-Infinity), pendingResume = useRef(false);
+  const manualOpen = useRef(null);
   const latest = useRef({onRefresh, onClose, service});
   latest.current = {onRefresh, onClose, service};
-  const close = useCallback(() => latest.current.onClose?.(), []);
+  const close = useCallback(() => { generation.current++; manualOpen.current = null; latest.current.onClose?.(); }, []);
   const run = useCallback(async (openBrowser = false) => {
     if (running.current) return;
-    running.current = true; setBusy(true); setMessage("");
+    manualOpen.current = null; running.current = true; setBusy(true); setMessage("");
     const attempt = generation.current;
     try {
       // Always ask the server on a deliberate refresh, repeat tap or return.
-      const value = await (latest.current.onRefresh || refreshMembership)({ fresh: true });
+      // A slow entitlement read must not strand the app on this sheet. The
+      // browser and payment backend verify membership again before purchase.
+      let timer;
+      let value;
+      try {
+        value = await Promise.race([
+          (latest.current.onRefresh || refreshMembership)({ fresh: true }),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Membership check is taking longer. Tap Access Membership to continue.")), 4000); }),
+        ]);
+      } catch (error) {
+        if (!openBrowser) throw error;
+      } finally { clearTimeout(timer); }
       if (generation.current !== attempt) return;
-      const result = membershipCheckResult(value, latest.current.service);
+      const result = value == null && openBrowser ? { active: false } : membershipCheckResult(value, latest.current.service);
       if (result.active) { pendingResume.current = false; close(); return; }
       setMessage(result.message || "You need to activate Premium Service first.");
       if (openBrowser) {
         if (membershipUpdateRequired()) { setUpdateRequired(true); return; }
-        await openMembershipBrowser();
+        const launch = await openMembershipBrowser(() => generation.current === attempt);
+        if (generation.current !== attempt) return;
+        manualOpen.current = launch?.openFromTap || null;
+        setMessage(manualOpen.current ? "If your browser hasn't opened, tap Open in browser below." : "Browser requested. Return here after finishing in your browser.");
       }
     } catch (e) {
       if (generation.current === attempt) setMessage(e?.message || "Could not refresh membership. Please try again.");
     } finally {
-      running.current = false;
       if (generation.current === attempt) {
+        running.current = false;
         setBusy(false);
         // A native foreground event can arrive before the browser-open ACK.
         if (pendingResume.current) { pendingResume.current = false; queueMicrotask(() => { if (generation.current === attempt) void run(false); }); }
@@ -45,9 +60,9 @@ export default function MembershipPrompt({ open, onClose, onRefresh, service = "
   }, [close]);
   const refresh = useCallback(() => { void run(false); }, [run]);
   useEffect(() => {
-    generation.current++; pendingResume.current = false; lastResume.current = -Infinity; setMessage(""); setBusy(false); setUpdateRequired(false);
+    generation.current++; running.current = false; manualOpen.current = null; pendingResume.current = false; lastResume.current = -Infinity; setMessage(""); setBusy(false); setUpdateRequired(false);
     if (!open || browserWelcome || !isAppWebView()) return;
-    const back = () => { if (!running.current) close(); };
+    const back = close;
     // Coalesce native and DOM foreground notifications, not deliberate taps.
     // No old 30-second delay after a successful purchase.
     const resume = () => {
@@ -83,6 +98,13 @@ export default function MembershipPrompt({ open, onClose, onRefresh, service = "
     // Block unsupported Android builds before any token or refresh request.
     if (membershipUpdateRequired()) { setUpdateRequired(true); return; }
     // Already activated? Close the popup; do not issue another login token.
+    if (manualOpen.current) {
+      const launch = manualOpen.current;
+      manualOpen.current = null;
+      try { launch(); setMessage("If the browser did not open, update MLM LIVE and try again."); }
+      catch (error) { setMessage(error.message); }
+      return;
+    }
     await run(true);
   };
   // Reuse the existing modal rather than stacking two focus traps.
@@ -102,13 +124,13 @@ export default function MembershipPrompt({ open, onClose, onRefresh, service = "
     </div>
   </PaymentSheet>;
   const title = webWelcome ? "Activate Membership" : "Premium Membership";
-  return <PaymentSheet open={open} title={title} onClose={close} busy={busy}
+  return <PaymentSheet open={open} title={title} onClose={close}
     footer={<>
       {webWelcome ? <button type="button" className="mlm-primary mlm-membership-access" onClick={access}><Crown size={18}/> Access Membership</button> : <>
-        <button type="button" className="mlm-primary mlm-membership-access" disabled={busy} onClick={access}><Crown size={18}/>{busy ? "Please wait…" : "Access Membership"}</button>
+        <button type="button" className="mlm-primary mlm-membership-access" disabled={busy} onClick={access}><Crown size={18}/>{busy ? "Please wait…" : manualOpen.current ? "Open in browser" : "Access Membership"}</button>
         <button type="button" className="mlm-secondary" disabled={busy} onClick={refresh}><RefreshCw size={18}/>Refresh Membership</button>
       </>}
-      <button type="button" className="mlm-text-button" disabled={busy} onClick={close}>Close</button>
+      <button type="button" className="mlm-text-button" onClick={close}>Close</button>
     </>}>
     <div className="mlm-membership-prompt">
       <span className="mlm-membership-crown"><Crown size={34}/></span>
