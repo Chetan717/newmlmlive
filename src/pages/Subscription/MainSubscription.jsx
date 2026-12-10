@@ -224,7 +224,7 @@ export default function MainSubscription() {
             (previous?.purchaseId && !terminalPaymentStatus.has(previous.status) ? previous.purchaseId : null);
           if (!resolved && id) {
             try {
-              const status = await payments.statusFor(id, false);
+              const status = payments.savedStatusEnabled ? await payments.observeStatus(id) : await payments.statusFor(id, false);
               if (terminalPaymentStatus.has(status?.status)) resolved = status;
               else if (previous?.purchaseId === id) setOutcome(status);
             } catch (e) {
@@ -362,7 +362,7 @@ export default function MainSubscription() {
     if (!uid || !watchId || checkout || (appOnly && !pending?.purchaseId && !outcome?.purchaseId)) return;
     let current = true;
     const stop = watchPayment(async () => {
-      const result = payments.readPending() ? await payments.check(appOnly ? 10000 : 5000) : await payments.statusFor(watchId, false);
+      const result = payments.readPending() ? await payments.check(appOnly ? 10000 : 5000) : await payments.observeStatus(watchId);
       if (!current || owner.current !== uid || !result) return false;
       setPending(payments.readPending());
       if (isPaid(result)) { await onPaid(result); return true; }
@@ -581,8 +581,8 @@ export default function MainSubscription() {
                     {invoiceBusy ? "Preparing…" : "Invoice"}
                   </button>
                 </>
-              ) : !appOnly && (outcome.retryAllowed || outcome.retryDraft || ["failed", "expired"].includes(outcome.status)) ? (
-                <button className="mlm-primary" onClick={() => retryPlan(outcome)}>Try another payment method</button>
+              ) : !appOnly && (outcome.retryAllowed || outcome.retryDraft || outcome.canCheckRetry || ["failed", "expired"].includes(outcome.status)) ? (
+                <button className="mlm-primary" onClick={() => retryPlan(outcome)}>{outcome.canCheckRetry ? "Check payment options" : "Try another payment method"}</button>
               ) : null}
               <button
                 className="mlm-text-button"
@@ -603,8 +603,8 @@ export default function MainSubscription() {
                     {pending.plan?.PlanName || pending.checkout?.plan?.PlanName}{" "}
                     · Status updates automatically.
                   </p>
-                  {!appOnly && (pending.checkout?.retryAllowed || outcome?.retryDraft) &&
-                    <button onClick={() => retryPlan(pending.checkout || outcome)}>Try another payment method</button>}
+                  {!appOnly && (pending.checkout?.retryAllowed || pending.checkout?.canCheckRetry || outcome?.retryDraft) &&
+                    <button onClick={() => retryPlan(pending.checkout || outcome)}>{pending.checkout?.canCheckRetry ? "Check payment options" : "Try another payment method"}</button>}
 
                 </div>
               </section>

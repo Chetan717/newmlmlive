@@ -3,10 +3,14 @@ import { getFunctions, httpsCallable } from "firebase/functions";
 import { app, auth } from "@firebase-config";
 import { createPaymentClient } from "./paymentClientCore.mjs";
 
+import { customerServiceRead } from "./customerServiceRead";
+
 const functions = getFunctions(app, "asia-south1");
 const callables = new Map();
 export const payments = createPaymentClient({
   getUid: () => auth.currentUser?.uid,
+  readSavedStatus: import.meta.env.VITE_SAVED_PAYMENT_STATUS === "true"
+    ? data => customerServiceRead("savedPaymentStatus", data) : undefined,
   storage: {
     keys: () => Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.key(i)),
     getItem: (key) => window.localStorage.getItem(key),

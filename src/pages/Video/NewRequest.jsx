@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { newVideoRequestId } from "./videoRequestId.mjs";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { ArrowLeft, ArrowRight, CloudUpload, Film, Play, Trash2, ChevronUp, SlidersHorizontal, Check, CheckCircle2, FileVideo, Pause, AlertCircle } from "lucide-react";
@@ -63,7 +64,7 @@ export default function NewRequest({ info, onDone, onClose }) {
   const navigate = useNavigate();
   const profile = getMlmProfileFromStorage() || {};
   const [draft, set] = useState({
-    token: crypto.randomUUID(),
+    token: "",
     category: "",
     instructions: "",
     other: "",
@@ -181,6 +182,11 @@ export default function NewRequest({ info, onDone, onClose }) {
         throw Error(
           "Choose a category, add instructions and select your clips.",
         );
+      if (!d.token) {
+        d.token = newVideoRequestId();
+        latest.current = d;
+        set(d);
+      }
       const warning = await persist(d);
       if (warning) say(warning);
       if (d.id) {

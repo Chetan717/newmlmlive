@@ -8,6 +8,8 @@ import { createPortal } from "react-dom";
 import { ArrowLeft, Film, Play, MessageCircle, Plus, ChevronRight, RefreshCw, Check, Clock, Download, RotateCw, Clapperboard, Coins, SlidersHorizontal, CloudUpload, Sparkles, CircleHelp, Crown, Scissors, CheckCircle2, Layers } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { api } from "./uploads";
+import { customerServiceRead, videoHomeReadEnabled } from "../../services/customerServiceRead";
+import { newVideoRequestId } from "./videoRequestId.mjs";
 import NewRequest from "./NewRequest";
 import "./Video.css";
 function drivePreview(link) {
@@ -110,6 +112,14 @@ export default function VideoService() {
     return request;
   }
   async function refresh() {
+    if (videoHomeReadEnabled) {
+      const { info, firstPage } = await customerServiceRead("videoHome", status ? { status } : {});
+      setInfo(info);
+      setRows(firstPage.rows);
+      page(firstPage.cursor);
+      setPageError("");
+      return;
+    }
     await Promise.all([refreshBalance(), list()]);
   }
   function activateMembership() {
@@ -177,7 +187,7 @@ export default function VideoService() {
   }
   async function command(action, extras = {}) {
     const r = detail.row;
-    const send = (name, data = {}) => api(name, { id: r.id, version: r.version, op: crypto.randomUUID(), ...data });
+    const send = (name, data = {}) => api(name, { id: r.id, version: r.version, op: newVideoRequestId(), ...data });
     // Keep the server's review-version requirement; a deliberate final action
     // acknowledges review and then applies the decision to that same version.
     if (["approve", "correct"].includes(action) && r.reviewedVersion !== r.version)

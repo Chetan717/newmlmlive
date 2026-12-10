@@ -1,8 +1,9 @@
 import test from 'node:test';
+import { newVideoRequestId } from '../src/pages/Video/videoRequestId.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read = path => readFileSync(new URL('../'+path,import.meta.url),'utf8');
-const uploadSource=read('src/pages/Video/uploads.js');
+const uploadSource=read('src/pages/Video/uploads.js').replaceAll('\r\n', '\n');
 const form=read('src/pages/Video/NewRequest.jsx');
 const service=read('src/pages/Video/VideoService.jsx');
 const plans=read('src/pages/Subscription/MainSubscription.jsx');
@@ -43,7 +44,7 @@ test('resume skips already finalized clips',async()=>{const {calls,frames}=await
 test('pausing stops the next queued clip from starting',async()=>{const {calls,active}=await mockUpload([],true);assert.ok(!calls.includes('resume:1'));assert.deepEqual(active,[0,null]);});
 test('approval acknowledges current version before approving; failed acknowledgement blocks action',async()=>{
  const command=service.slice(service.indexOf('  async function command('),service.indexOf('  const r = detail?.row'));
- const run=(api,row)=>new Function('api','detail','open','refresh',command+'\nreturn command;')(api,{row},async()=>{},async()=>{});
+ const run=(api,row)=>new Function('api','detail','open','refresh','newVideoRequestId',command+'\nreturn command;')(api,{row},async()=>{},async()=>{},newVideoRequestId);
  const row={id:'req',version:2,reviewedVersion:1},calls=[];
  await run(async (a,d)=>calls.push([a,d]),row)('approve',{confirmed:true});
  assert.deepEqual(calls.map(([a,d])=>[a,d.version]),[['reviewed',2],['approve',2]]);assert.equal(calls[1][1].confirmed,true);

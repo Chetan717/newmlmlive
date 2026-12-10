@@ -48,15 +48,18 @@ async function record(action, value) {
   }
 }
 export async function signature(file) {
+  const subtle = globalThis.crypto?.subtle;
+  if (typeof subtle?.digest !== "function")
+    throw new Error("Open MLMLIVE using HTTPS or localhost in an updated browser to upload videos.");
   const digests = [];
   const hashChunkBytes = 8_388_608;
   for (let offset = 0; offset < file.size; offset += hashChunkBytes) {
     const chunk = await file
       .slice(offset, offset + hashChunkBytes)
       .arrayBuffer();
-    digests.push(await crypto.subtle.digest("SHA-256", chunk));
+    digests.push(await subtle.digest("SHA-256", chunk));
   }
-  const hash = await crypto.subtle.digest(
+  const hash = await subtle.digest(
     "SHA-256",
     await new Blob(digests).arrayBuffer(),
   );

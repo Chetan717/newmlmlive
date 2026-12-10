@@ -36,7 +36,7 @@ export function checkoutErrorPresentation(error, gatewayAttempted, recovery, fal
   return { message: fallback, result: recovery ? { ...recovery.checkout, plan: recovery.plan, purchaseId: recovery.purchaseId || recovery.checkout?.purchaseId, status: "pending" } : null };
 }
 
-export function createPaymentClient({ call, getUid, storage, now = Date.now, newId = newPaymentRequestId }) {
+export function createPaymentClient({ call, getUid, storage, readSavedStatus, now = Date.now, newId = newPaymentRequestId }) {
   const cache = new Map();
   const inflight = new Map();
   const checks = new Map();
@@ -166,13 +166,17 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
     inflight.set(key, promise);
     return promise;
   }
-  async function statusFor(purchaseId, closeUnpaid = false) {
+  function observeStatus(purchaseId) {
+    return statusFor(purchaseId, false, Boolean(readSavedStatus));
+  }
+  async function statusFor(purchaseId, closeUnpaid = false, passive = false) {
     if (!purchaseId) return null;
     const owner = scope(), draftKey = storageKey();
-    const key = `${draftKey}:status:${purchaseId}:${closeUnpaid}`;
+    const key = `${draftKey}:status:${purchaseId}:${closeUnpaid}:${passive}`;
     if (inflight.has(key)) return inflight.get(key);
     const promise = (async () => {
-      const result = await call("paymentStatus", { purchaseId, closeUnpaid });
+      const result = passive && !closeUnpaid && readSavedStatus
+        ? await readSavedStatus({ purchaseId }) : await call("paymentStatus", { purchaseId, closeUnpaid });
       assertOwner(owner);
       if (storageKey() !== draftKey) throw new Error("Payment mode changed. Refresh your plans.");
       if (result?.purchaseId !== purchaseId) throw new Error("Could not confirm this payment. Please try again.");
@@ -256,8 +260,9 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
     if (previous?.identity === identity && (!previous.done || now() - previous.at < minimumInterval)) return previous.promise;
     const entry = { identity, at: now(), done: false, promise: null };
     const owner = scope();
-    entry.promise = (pending.purchaseId ? statusFor(pending.purchaseId) :
-      call("paymentStatus", { requestId: pending.requestId }).then(result => {
+    const lookup = { requestId: pending.requestId };
+    entry.promise = (pending.purchaseId ? observeStatus(pending.purchaseId) :
+      (readSavedStatus ? readSavedStatus(lookup) : call("paymentStatus", lookup)).then(result => {
         assertOwner(owner);
         if (key !== storageKey() || pending.requestId !== readPending()?.requestId) return null;
         return accept(result);
@@ -285,7 +290,8 @@ export function createPaymentClient({ call, getUid, storage, now = Date.now, new
       assertOwner(owner);
       return rememberMode(value);
     },
-    create, recover, check, readPending, invalidate, statusFor, syncCatalog,
+    savedStatusEnabled: Boolean(readSavedStatus),
+    create, recover, check, readPending, invalidate, statusFor, observeStatus, syncCatalog,
     receipt: async (purchaseId) => {
       const owner = scope();
       const result = await call("paymentReceipt", { purchaseId });
