@@ -100,6 +100,7 @@ export function getTemplateSettings(selection) {
     isTrendingMotivation,
     isTrendingTarget,
     isWelcomeClosing: type === "Welcome_Closing",
+    isAchievementB: type === "Achievements_B",
     isAchievement: type === "Achievements",
     isWelcome: subtype === "WELCOME",
     isClosing: subtype === "CLOSING",

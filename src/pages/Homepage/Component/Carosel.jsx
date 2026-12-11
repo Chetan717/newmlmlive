@@ -200,7 +200,7 @@ export default function Carosel() {
                 className={`${slideClassName} active:scale-[0.995]`}
               >
                 {image}
-                <PremiumTemplateBadge template={item} />
+                {slides.length > 0 && <PremiumTemplateBadge template={item} />}
               </button>
             );
           })}

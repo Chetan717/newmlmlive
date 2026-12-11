@@ -64,7 +64,8 @@ export const HOME_SECTION_DEFINITIONS = Object.freeze([
   {
     id: "achievements",
     title: "Achievements",
-    entries: [{ type: "Achievements" }],
+    headerEntryType: "Achievements",
+    entries: [{ type: "Achievements" }, { type: "Achievements_B", label: "Achievements B" }],
   },
   {
     id: "income",

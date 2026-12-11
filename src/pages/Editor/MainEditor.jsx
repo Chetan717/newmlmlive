@@ -96,6 +96,8 @@ function MainEditor() {
     <>
       {/* {isGeneralType ? ( */}
         <GeneralEditPage
+          footerFrames={Footersframes}
+          onSelectFooter={setSelectedFooterFrame}
           graphicsMap={graphicsMap}
           frames={frames}
           selectedTopFrame={selectedTopFrame}
@@ -129,7 +131,7 @@ function MainEditor() {
         setIsOpen={setIsOpen}
         isOpen={isOpen}
       />
-      {selll?.type !== "Product" && (
+
         <FooterSelect
           isOpenFtr={isOpenFtr}
           setIsOpenFtr={setIsOpenFtr}
@@ -138,7 +140,6 @@ function MainEditor() {
           onFrameSelectFooter={(frame) => setSelectedFooterFrame(frame)}
           selectedFooterFrame={selectedFooterFrame}
         />
-      )}
     </>
   );
 }

@@ -6,7 +6,7 @@ import { buildEditorTemplateSeed } from "../src/utils/editorTemplateSelection.js
 import { groupTemplateGraphicsBySubtype } from "../src/pages/Homepage/Component/templateGraphicsView.js";
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
-test("only explicitly premium catalog records get the badge", () => {
+test("only explicitly premium catalog records qualify for Premium", () => {
   assert.equal(isPremiumTemplate({templateAccess: "premium"}), true);
   for (const value of [null, {}, {templateAccess:"free"}, {templateAccess:"Premium"}, {templateAccess: true}]) {
     assert.equal(isPremiumTemplate(value), false);
@@ -41,7 +41,7 @@ test("editor and shared form preview have no badge; catalog tile and export acce
   assert.doesNotMatch(form, /PremiumTemplateBadge/);
   assert.match(read("src/pages/Editor/components/ListOfTemplates.jsx"), /<PremiumTemplateBadge template=\{item\} variant="tile"/);
   assert.doesNotMatch(read("src/components/PremiumTemplateBadge.css"), /premium-template-badge--editor/);
-  assert.match(editor,/canExportPoster\(selected.templateAccess/);
-  assert.match(read("src/components/PremiumTemplateBadge.jsx"), /if \(!isPremiumTemplate\(template\)\) return null/);
+  assert.match(editor,/canExportPoster\(\s*selected.templateAccess/);
+  assert.match(read("src/components/PremiumTemplateBadge.jsx"), /premium \? "Premium" : "Free"/);
   assert.match(read("src/components/PremiumTemplateBadge.css"), /pointer-events: none/);
 });

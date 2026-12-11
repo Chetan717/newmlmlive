@@ -659,7 +659,7 @@ export default function ListOfTemplates({
           : "MLM";
 
       const cacheSelectionId =
-        filterType === "Festival" ? selType?.id || "" : "";
+        ["Festival", "Achievements_B"].includes(filterType) ? selType?.id || "" : "";
 
       const cacheKey = `${filterType}__${fetchSubType}__${cacheSource}__${filterCompanyId}__${meetingHostMode}__${closeFilter}__${cacheSelectionId}`;
 
@@ -935,6 +935,9 @@ export default function ListOfTemplates({
           }
         }
 
+        if (filterType === "Achievements_B" && selType?.id) {
+          items = items.filter(item => String(item._template?.id) === String(selType.id));
+        }
         items.sort((a, b) => {
           const aSerial = Number(a._template?.serial ?? a.serial ?? 0);
 

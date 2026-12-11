@@ -139,7 +139,8 @@ const normalizeRaw = (data) => ({
   serial: data?.serial,
   MainType: data?.MainType,
   templateAccess: data?.templateAccess === "premium" ? "premium" : "free",
-  GraphicsLink: Array.isArray(data?.GraphicsLink) ? data.GraphicsLink : [],
+  ...(Array.isArray(data?.achievementEntries) ? { achievementEntries: data.achievementEntries } : {}),
+    GraphicsLink: Array.isArray(data?.GraphicsLink) ? data.GraphicsLink : [],
 });
 const normalizeDoc = (doc) => normalizeRaw({ id: doc.id, ...doc.data() });
 

@@ -77,7 +77,7 @@ export function getMeetingLayout(isRight, meeting, fs) {
 }
 
 export function getFooterFrameLayout({ isMeeting, isSubGeneralType, showImageFooter, isRight }) {
-  if (!showImageFooter || (isMeeting && !isSubGeneralType)) return null;
+  if (!showImageFooter) return null;
 
   const frame = { y: 280, width: 350, height: 41, listening: true };
   const mirrored = isSubGeneralType ? !isRight : isRight;

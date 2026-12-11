@@ -1,0 +1,27 @@
+.footer-dots { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; }
+.footer-dots button { padding:0; width:28px; height:28px; display:grid; place-items:center; cursor:pointer; background:transparent; border:0; }
+.footer-dots span { width:6px; height:6px; border-radius:50%; background:#94a3b8; }
+.footer-dots [aria-pressed=true] span { background:#2877cf; width:9px; height:9px; }
+.footer-swipe-hand {
+  position:absolute; bottom:4%; left:50%; pointer-events:none; z-index:14;
+  animation:footer-swipe-hand 2.2s ease-in-out infinite;
+}
+.footer-swipe-hand::after {
+  content:""; position:absolute; bottom:-2px; left:50%; width:38px; height:3px;
+  border-radius:3px; background:linear-gradient(90deg,transparent,#fff);
+  transform-origin:left; animation:footer-swipe-trail 2.2s ease-in-out infinite;
+}
+@keyframes footer-swipe-hand {
+  0%,12% { transform:translateX(-34px); opacity:0; }
+  23% { transform:translateX(-34px); opacity:1; }
+  70%,80% { transform:translateX(20px); opacity:1; }
+  95%,100% { transform:translateX(20px); opacity:0; }
+}
+@keyframes footer-swipe-trail {
+  0%,23%,100% { transform:translateX(-100%) scaleX(0); opacity:0; }
+  60%,75% { transform:scaleX(1) translateX(-100%); opacity:.85; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .footer-swipe-hand,.footer-swipe-hand::after { animation:none; }
+  .footer-swipe-hand::after { display:none; }
+}

@@ -22,6 +22,7 @@ export const HOME_CATEGORY_ITEMS = Object.freeze([
   { type: "Income", label: "Income", Icon: Banknote },
   { type: "Welcome_Closing", label: "Welcome & Closing", Icon: Trophy },
   { type: "General_Meeting", label: "General Meeting", Icon: Monitor },
+  { type: "Achievements_B", label: "Achievements B", Icon: Medal },
   { type: "Achievements", label: "Achievements", Icon: Medal },
   { type: "Anniversary_Birthday", label: "Birthday & Anniversary", Icon: Cake },
   { type: "ThankYou_Banner_B", label: "Thank You", Icon: Heart },

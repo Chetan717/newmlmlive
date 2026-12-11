@@ -1,3 +1,4 @@
+import AchievementFilter from "./AchievementFilter";
 import { useState, useEffect, useRef, useMemo } from "react";
 import {
   Person,
@@ -72,6 +73,7 @@ import MultiImagePicker from "./MultiImagePicker";
 import ImageUploadWithBgRemove from "./ImageUploadWithBgRemove";
 import ImageEditorCanvas from "./ImageEditorCanvas";
 import RemoveBgLoadingOverlay from "./RemoveBgLoadingOverlay";
+import useAchievementEntries from "./useAchievementEntries";
 import AchievementForm from "./AchievementForm";
 import { useNavigate } from "react-router";
 import IncomeForm from "./IncomeForm";
@@ -430,7 +432,7 @@ export default function SalesExecutiveForm() {
       return {};
     }
   }
-  const selll = getSelType();
+  const [selll] = useState(getSelType);
   const isWelcome = selll?.Subtype === "WELCOME";
   const isTraining = selll?.type === "Training";
   const isClosing = selll?.Subtype === "CLOSING";
@@ -454,6 +456,10 @@ export default function SalesExecutiveForm() {
       localStorage.setItem("trainingDates", JSON.stringify(trainingDates));
     } catch {}
   }, [isTraining, trainingDates]);
+  const isAchievementB = selll?.type === "Achievements_B";
+  const awards = useAchievementEntries(isAchievementB ? selll.id : null, selll?.achievementEntries);
+  const selectedAward = isAchievementB && awards.rows.find(row =>
+    achiever.awardTemplateId === selll.id && String(row.id) === achiever.awardId);
   const isAchievment = selll?.type === "Achievements";
   const isAnyversary = selll?.type === "Anniversary_Birthday";
   const isIncome = selll?.type === "Income";
@@ -468,6 +474,7 @@ export default function SalesExecutiveForm() {
   const livePreviewFormData = useMemo(
     () => ({
       tab,
+      ...(selectedAward && { award: selectedAward, awardTemplateId: selll.id }),
       selectedDate: isTraining ? formatTrainingDateText(trainingDates) : "",
       achiever: {
         ...achiever,
@@ -490,7 +497,7 @@ export default function SalesExecutiveForm() {
       bonanzaDays,
     }),
     [
-      tab,
+      selectedAward, selll.id, tab,
       isTraining,
       trainingDates,
       achiever,
@@ -522,6 +529,7 @@ export default function SalesExecutiveForm() {
 
   const selectedShowcaseUrl = String(selll?.ShowCaseForm || "").trim();
   const initialPreviewImage =
+    (isAchievementB && selectedShowcaseUrl) ||
     selectedSuggestionImage ||
     String(selll?.suggestionImage || "").trim() ||
     selectedShowcaseUrl 
@@ -628,6 +636,7 @@ export default function SalesExecutiveForm() {
         )
           newErrors.achieverAmount = "Amount is required";
 
+        if (isAchievementB && !selectedAward) newErrors.award = "Select an achievement";
         if (!achiever.image) newErrors.achieverImage = "Photo is required";
 
         if (tab === "self") {
@@ -791,6 +800,7 @@ export default function SalesExecutiveForm() {
     const topuplineURLs = [...selectedLinks, ...customFileUrls];
 
     const formData = {
+      ...(selectedAward && { award: selectedAward, awardTemplateId: selll.id }),
       tab,
       selectedDate: isTraining ? formatTrainingDateText(trainingDates) : "",
       achiever: {
@@ -1157,7 +1167,7 @@ export default function SalesExecutiveForm() {
                   ) : null}
                 </div>
                 <div className="flex-1 w-full">
-                  {isAchievment ||
+                  {isAchievementB || isAchievment ||
                   isWelcome ||
                   isAnyversary ||
                   isIncome ||
@@ -1228,6 +1238,19 @@ export default function SalesExecutiveForm() {
                 </div>
               )}
             </div>
+
+            {isAchievementB && (
+              <div className="mt-3">
+                <AchievementFilter rows={awards.rows} selected={selectedAward} loading={awards.loading}
+                  onApply={awardId => {
+                    setAchiever(previous => ({ ...previous, awardId, awardTemplateId: selll.id }));
+                    setHasStartedEditing(true);
+                    clearError("award");
+                  }} />
+                {awards.error && <button type="button" onClick={awards.retry}>Retry loading achievements</button>}
+                <InlineError message={errors.award} />
+              </div>
+            )}
 
             {isClosing && (
               <div>

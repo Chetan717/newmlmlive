@@ -1,3 +1,10 @@
+import footerCatalog from "../../data/footerframes.json";
+import TrendingMotivationArtwork from "./TrendingMotivationArtwork";
+import AchievementBArtwork from "./AchievementBArtwork";
+import GestureHand from "./components/GestureHand";
+import { achievementLayout } from "../../utils/achievementB.mjs";
+import { FooterDots, FooterTrack } from "./FooterTrack";
+
 import { CANVAS, CANVAS_VIEW, FLIP_HINTS, IMAGE_CONTROLS } from "./editorConfig/editorSettings.js";
 import { DEFAULT_AMOUNT_STYLE } from "./editorConfig/amountStyles.js";
 import { FadeBottomFilter, FadeEdgesFilter } from "./editorConfig/imageFilters.js";
@@ -241,6 +248,8 @@ function GeneralEditPage({
   setIsOpenFtr = () => { },
   setIsOpen = () => { },
   selectedFooterFrame,
+  footerFrames = [],
+  onSelectFooter,
   middaleImage,
   setmiddaleImage = () => { },
   previewOnly = false,
@@ -253,6 +262,8 @@ function GeneralEditPage({
 }) {
   const navigate = useNavigate();
   const stageRef = useRef(null);
+  const suppressFooterTap = useRef(0);
+  const [swipeLearned, setSwipeLearned] = useState(false);
   const videoElRef = useRef(null);
   const profileImageRef = useRef(null);
   const rankImageRef = useRef(null);
@@ -793,8 +804,17 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     setVideoPlaying(!!selectedVideoUrl);
   }, [selectedVideoUrl]);
   const badgeSources = getTemplateBadgeSources(selected, mlmForm, isAchievement);
-  const [Sticker] = useEditorImage(badgeSources.sticker);
-  const [AchiveFrame] = useEditorImage(badgeSources.frame);
+  const awardTemplateId = selected?._template?.id || selll.id;
+  const savedAward = mlmForm?.award;
+  const sameAwardTemplate = awardTemplateId === mlmForm?.awardTemplateId;
+  const award = template.isAchievementB && sameAwardTemplate && savedAward;
+  const [awardTitle, titleStatus, retryTitle] = useTemplateCanvasImage(award?.nameDesignUrl || "");
+  const [awardPrize, prizeStatus, retryPrize] = useTemplateCanvasImage(award?.achievementDesignUrl || "");
+  const [awardSticker, stickerStatus, retrySticker] = useTemplateCanvasImage(template.isAchievementB ? selected?.nameImageUrl || "" : "");
+  const motivationBadgeUrl = template.isTrendingMotivation ? selected?.bannerId || "" : "";
+  const [motivationBadge, motivationBadgeStatus, retryMotivationBadge] = useTemplateCanvasImage(motivationBadgeUrl);
+  const [Sticker] = useEditorImage(template.isAchievementB || template.isTrendingMotivation ? "" : badgeSources.sticker);
+  const [AchiveFrame] = useEditorImage(template.isAchievementB ? "" : badgeSources.frame);
   const [imgBonanza] = useEditorImage(badgeSources.bonanza);
   const [imgBonanzafamily] = useEditorImage(badgeSources.family);
 
@@ -807,9 +827,10 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const [spdone] = useEditorImage(spdoneimg);
   const digitImageMap = useAmountImages(isClosing);
 
-  const [Imagefooter] = useTemplateCanvasImage(
-    selectedFooterFrame?.value || "",
-  );
+  const allowFooterFrame = !template.isTrendingTarget && !template.isTrendingMotivation;
+  const footerUrl = !allowFooterFrame ? "" : selectedFooterFrame?.value || (
+    footerCatalog.find(group => group.Active && group.GraphicsType === "Footers")?.GraphicsLinks?.[0]?.value) || "";
+  const [Imagefooter, footerStatus, retryFooter] = useTemplateCanvasImage(footerUrl);
   // Logos need the same fresh CORS fetch / same-origin fallback as other CDN canvas assets.
   const [Imagel2] = useTemplateCanvasImage(logoEntries?.[0]?.link || "");
 
@@ -831,7 +852,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
         [
           // Meeting host data always belongs to the logged-in MLM profile.
           // For other form types, prefer the selected promoter photo when valid.
-          !isMeeting && mlmForm?.promoter?.name
+          !isMeeting && !template.isTrendingMotivation && mlmForm?.promoter?.name
             ? mlmForm?.promoter?.image
             : null,
           middaleImage,
@@ -842,13 +863,14 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
       ),
     [
       isMeeting,
+      template.isTrendingMotivation,
       middaleImage,
       mlmForm?.promoter?.image,
       mlmForm?.promoter?.name,
       mlmProfile?.profileImageURLs,
     ],
   );
-  const [ImageProfile] = useResilientCanvasImage(profileImageSources);
+  const [ImageProfile, profileStatus] = useResilientCanvasImage(profileImageSources);
   const renderedProfileImage = useMemo(
     () => getBottomFeatheredProfilePhoto(ImageProfile, Template_Type),
     [ImageProfile, Template_Type],
@@ -865,7 +887,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
   const [amountPatternId, setAmountPatternId] = useState(DEFAULT_AMOUNT_STYLE);
   const [isAmountModalOpen, setIsAmountModalOpen] = useState(false);
-  const [ImageRank] = useEditorImage(mlmForm?.achiever?.image);
+  const [ImageRank, rankImageStatus] = useEditorImage(mlmForm?.achiever?.image);
   const [ImageRank2] = useEditorImage(mlmForm?.achiever?.image);
 
   // Re-cache rank image node whenever the source image changes (required for Konva filters)
@@ -945,7 +967,10 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const [meetl] = useEditorImage(meet);
   const [locl] = useEditorImage(Loc);
 
+  const awardReady = !template.isAchievementB || Boolean((!footerUrl || Imagefooter) && awardTitle && awardPrize && ImageRank && (!selected?.nameImageUrl || awardSticker));
+  const motivationReady = !template.isTrendingMotivation || Boolean(bgImage && motivationBadge && ImageProfile);
   const checkPosterAccess = async () => {
+    if (!awardReady || !motivationReady) return false;
     if (!selected) return false;
     try {
       const allowed = await canExportPoster(
@@ -1765,15 +1790,17 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
       .join(", ") || "DESIGNATION";
 
   const targetFooter = template.isTrendingTarget ? getTargetRaftaarFooter(fs) : null;
-  const footerLayout = targetFooter ? null : getFooterLayout({
+  const footerLayout = !allowFooterFrame ? null : getFooterLayout({
     ...template,
     isRight,
     showSocial,
     profileNameLength: ActualProfilename.length,
     fs,
   });
-  const openFooter = () => setIsOpenFtr(true);
-  const footerTextProps = { ...FOOTER_TEXT.base, onClick: openFooter, onTap: openFooter };
+  const openFooter = () => {
+    if (performance.now() >= suppressFooterTap.current) setIsOpenFtr(true);
+  };
+  const footerTextProps = { ...FOOTER_TEXT.base, onClick: allowFooterFrame ? openFooter : undefined, onTap: allowFooterFrame ? openFooter : undefined };
   const footerSocialImages = { youtube: yt, instagram: insta, facebook: fb, x: xlogo };
   const footerSocialTextX = availableSocials.length * FOOTER_SOCIAL.iconSpacing + FOOTER_SOCIAL.textGap;
   const footerSocialWidth = socialText
@@ -1783,16 +1810,37 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const canvasView = previewOnly ? CANVAS_VIEW.preview : CANVAS_VIEW.editor;
   const meetingLayout = isMeeting ? getMeetingLayout(isRight, meetingData, fs) : null;
   const meetingIcons = { location: locl, instagram: insta, youtube: yt, facebook: fb, zoom: zooml, meet: meetl };
-  const footerFrameLayout = getFooterFrameLayout({ ...template, isRight });
+  const [awardFlipped, setAwardFlipped] = useState(false);
+  useEffect(() => {
+    setAwardFlipped(false);
+    setSwipeLearned(false);
+    setDismissedFlipHints({ profile: false, rank: false });
+  }, [Template_Type, selected?.url, selected?.id]);
+  const awardPortrait = achievementLayout(isRight).portrait;
+  const rankHint = template.isAchievementB && ImageRank
+    ? { x: awardPortrait.x + awardPortrait.width / 2, y: awardPortrait.y + awardPortrait.height * 0.55 }
+    : flipHintPositions.rank;
+  function flipAward() {
+    if (previewOnly) return;
+    setAwardFlipped(previous => !previous);
+    setDismissedFlipHints(previous => ({ ...previous, rank: true }));
+  }
+  const footerFrameLayout = getFooterFrameLayout({
+    ...template, isRight, showImageFooter: allowFooterFrame,
+  });
+  const footerIndex = footerFrames.findIndex(frame => frame.id === selectedFooterFrame?.id);
+  const swipeEnabled = footerFrameLayout && onSelectFooter && footerIndex >= 0
+    && footerFrames.length > 1 && !previewOnly && !isVideoUnavailable && !!bgImage && !exportLoading && !musicExporting;
   const footerPortraitLayout = getFooterPortraitLayout({
     ...template, isRight, footerImgFlip, hostMode: meetingData?.hostMode,
   });
   const flipFooterPortrait = () => {
+    if (performance.now() < suppressFooterTap.current) return;
     setFooterImgFlip((flipped) => !flipped);
     setDismissedFlipHints((previous) => ({ ...previous, profile: true }));
   };
 
-  const canExport = !subLoading && !exportLoading && !isVideoUnavailable && Boolean(selected);
+  const canExport = awardReady && motivationReady && !subLoading && !exportLoading && !isVideoUnavailable && Boolean(selected);
 
   // Resolved export function based on current tab/music selection
   const activeExportFn =
@@ -1808,6 +1856,113 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     topuplineURLs,
     isGurupornima,
     STAGE_WIDTH,
+  );
+
+  const renderFooter = (frameImage, primary) => (
+    <>
+      {footerFrameLayout && (
+        <Image
+          {...footerFrameLayout}
+          image={frameImage}
+          onClick={openFooter}
+          onTap={openFooter}
+        />
+      )}
+
+      {footerPortraitLayout && Boolean(ImageProfile) && (
+        <Image
+          {...footerPortraitLayout}
+          ref={primary ? profileImageRef : undefined}
+          image={renderedProfileImage}
+          onClick={flipFooterPortrait}
+          onTap={flipFooterPortrait}
+        />
+      )}
+
+      {targetFooter && (
+        <Group name="target-raftaar-footer">
+          {showMobile === "yes" && (
+            <Text
+              {...footerTextProps}
+              text={profileMobile ? `+91${profileMobile}` : "+91XXXXXXXXXX"}
+              {...targetFooter.mobile}
+            />
+          )}
+          <Group {...targetFooter.profileGroup}>
+            <Text
+              {...footerTextProps}
+              text={ActualProfilename}
+              fontStyle="1000"
+              {...targetFooter.profileName}
+            />
+            <Text
+              {...footerTextProps}
+              text={ActualDesignation}
+              {...targetFooter.designation}
+            />
+          </Group>
+        </Group>
+      )}
+
+      {footerLayout && (
+        <>
+          {showMobile === "yes" && (
+            <>
+              {footerLayout.showAssociation && (
+                <Text
+                  {...footerTextProps}
+                  text="CALL FOR ASSOCIATION"
+                  {...FOOTER_TEXT.association}
+                  {...footerLayout.association}
+                />
+              )}
+              <Text
+                {...footerTextProps}
+                text={`+91${profileMobile}` || "+91XXXXXXXXXX"}
+                {...FOOTER_TEXT.mobile}
+                {...footerLayout.mobile}
+              />
+            </>
+          )}
+          <Group {...footerLayout.profileGroup}>
+            <Text
+              {...footerTextProps}
+              text={ActualProfilename}
+              {...FOOTER_TEXT.profileName}
+              {...footerLayout.profileName}
+            />
+            <Text
+              {...footerTextProps}
+              text={ActualDesignation}
+              {...FOOTER_TEXT.designation}
+              {...footerLayout.designation}
+            />
+            {!isRight && showSocial === "never" && socialText && (
+              <Group x={(FOOTER_SOCIAL.groupWidth - footerSocialWidth) / 2} y={FOOTER_SOCIAL.y}>
+                {availableSocials.map((network, index) => (
+                  <Image
+                    key={network}
+                    image={footerSocialImages[network]}
+                    x={index * FOOTER_SOCIAL.iconSpacing}
+                    y={0}
+                    width={FOOTER_SOCIAL.iconSize}
+                    height={FOOTER_SOCIAL.iconSize}
+                  />
+                ))}
+                <Text
+                  {...footerTextProps}
+                  text={socialText}
+                  x={footerSocialTextX}
+                  width={FOOTER_SOCIAL.textWidth - footerSocialTextX}
+                  {...FOOTER_SOCIAL.text}
+                  fontSize={fs(FOOTER_SOCIAL.text.fontSize)}
+                />
+              </Group>
+            )}
+          </Group>
+        </>
+      )}
+    </>
   );
 
   return (
@@ -1982,6 +2137,8 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                   );
                 })}
 
+                {template.isAchievementB && <AchievementBArtwork right={isRight} name={formname || ""} city={formcity}
+                  flipped={awardFlipped} onFlip={flipAward} portrait={ImageRank} sticker={awardSticker} title={awardTitle} prize={awardPrize} />}
                 {artwork.showRecipient && (
                   <>
                     <Text {...artwork.recipientName} text={`${formname.toUpperCase() || ActualProfilename}`} />
@@ -1990,7 +2147,14 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                 )}
                 {isWelcome && <Image image={Imagel2} {...artwork.welcomeLogo} />}
 
-                {artwork.showProfile && (
+                {template.isTrendingMotivation && (
+                  <TrendingMotivationArtwork right={isRight} photo={ImageProfile} photoRef={profileImageRef}
+                    flipped={footerImgFlip} onFlip={previewOnly ? undefined : flipFooterPortrait}
+                    badge={motivationBadge} name={(mlmProfile?.fullName || "").toUpperCase()}
+                    designation={[mlmProfile?.designation, companyNameFrt].filter(Boolean).join(", ").toUpperCase()}
+                    mobile={showMobile === "yes" ? mlmProfile?.mobile : ""} />
+                )}
+                {artwork.showProfile && !template.isTrendingMotivation && (
                   <Image
                     ref={profileImageRef}
                     image={renderedProfileImage}
@@ -2067,24 +2231,15 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                   </>
                 )}
 
-                {footerFrameLayout && (
-                  <Image
-                    {...footerFrameLayout}
-                    image={Imagefooter}
-                    onClick={openFooter}
-                    onTap={openFooter}
-                  />
-                )}
-
-                {footerPortraitLayout && Boolean(ImageProfile) && (
-                  <Image
-                    {...footerPortraitLayout}
-                    ref={profileImageRef}
-                    image={renderedProfileImage}
-                    onClick={flipFooterPortrait}
-                    onTap={flipFooterPortrait}
-                  />
-                )}
+                {swipeEnabled ? (
+                  <FooterTrack key={selectedFooterFrame.id} container={stageContainerRef}
+                    width={STAGE_WIDTH} height={STAGE_HEIGHT} startY={footerFrameLayout.y}
+                    frames={footerFrames} index={footerIndex} select={onSelectFooter}
+                    currentImage={Imagefooter} suppressTap={suppressFooterTap}
+                    onSwipe={() => setSwipeLearned(true)}>
+                    {renderFooter}
+                  </FooterTrack>
+                ) : renderFooter(Imagefooter, true)}
 
                 {meetingLayout && (
                   <>
@@ -2106,89 +2261,6 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                     )}
                   </>
                 )}
-                {targetFooter && (
-                  <Group name="target-raftaar-footer">
-                    {showMobile === "yes" && (
-                      <Text
-                        {...footerTextProps}
-                        text={profileMobile ? `+91${profileMobile}` : "+91XXXXXXXXXX"}
-                        {...targetFooter.mobile}
-                      />
-                    )}
-                    <Group {...targetFooter.profileGroup}>
-                      <Text
-                        {...footerTextProps}
-                        text={ActualProfilename}
-                        fontStyle="1000"
-                        {...targetFooter.profileName}
-                      />
-                      <Text
-                        {...footerTextProps}
-                        text={ActualDesignation}
-                        {...targetFooter.designation}
-                      />
-                    </Group>
-                  </Group>
-                )}
-
-                {footerLayout && (
-                  <>
-                    {showMobile === "yes" && (
-                      <>
-                        {footerLayout.showAssociation && (
-                          <Text
-                            {...footerTextProps}
-                            text="CALL FOR ASSOCIATION"
-                            {...FOOTER_TEXT.association}
-                            {...footerLayout.association}
-                          />
-                        )}
-                        <Text
-                          {...footerTextProps}
-                          text={`+91${profileMobile}` || "+91XXXXXXXXXX"}
-                          {...FOOTER_TEXT.mobile}
-                          {...footerLayout.mobile}
-                        />
-                      </>
-                    )}
-                    <Group {...footerLayout.profileGroup}>
-                      <Text
-                        {...footerTextProps}
-                        text={ActualProfilename}
-                        {...FOOTER_TEXT.profileName}
-                        {...footerLayout.profileName}
-                      />
-                      <Text
-                        {...footerTextProps}
-                        text={ActualDesignation}
-                        {...FOOTER_TEXT.designation}
-                        {...footerLayout.designation}
-                      />
-                      {!isRight && showSocial === "never" && socialText && (
-                        <Group x={(FOOTER_SOCIAL.groupWidth - footerSocialWidth) / 2} y={FOOTER_SOCIAL.y}>
-                          {availableSocials.map((network, index) => (
-                            <Image
-                              key={network}
-                              image={footerSocialImages[network]}
-                              x={index * FOOTER_SOCIAL.iconSpacing}
-                              y={0}
-                              width={FOOTER_SOCIAL.iconSize}
-                              height={FOOTER_SOCIAL.iconSize}
-                            />
-                          ))}
-                          <Text
-                            {...footerTextProps}
-                            text={socialText}
-                            x={footerSocialTextX}
-                            width={FOOTER_SOCIAL.textWidth - footerSocialTextX}
-                            {...FOOTER_SOCIAL.text}
-                            fontSize={fs(FOOTER_SOCIAL.text.fontSize)}
-                          />
-                        </Group>
-                      )}
-                    </Group>
-                  </>
-                )}
 
                 <Transformer
                   ref={transformerRef}
@@ -2203,16 +2275,17 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
             </Stage>
           </div>
 
+          {swipeEnabled && !swipeLearned && <GestureHand className="footer-swipe-hand" />}
           {/* Editor-only DOM hints: not children of Konva Stage, so never exported. */}
           {!previewOnly && !isVideoUnavailable && !!bgImage && (
             <div
-              className="absolute inset-0 z-[15] top-20 pointer-events-none"
+              className="absolute inset-0 z-[15] pointer-events-none"
               aria-hidden="true"
             >
-              {!dismissedFlipHints.rank && flipHintPositions.rank && (
+              {!dismissedFlipHints.rank && rankHint && (
                 <FlipTapHint
                   target="rank"
-                  position={flipHintPositions.rank}
+                  position={rankHint}
                   {...FLIP_HINTS.rank}
                 />
               )}
@@ -2260,6 +2333,24 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
             </div>
           )}
         </div>
+        {!previewOnly && template.isTrendingMotivation && !motivationReady && (
+          <div className="text-center text-sm" role="status">
+            {!motivationBadgeUrl ? "This design is missing its badge. Choose another design." :
+              motivationBadgeStatus === "failed" ? <button onClick={retryMotivationBadge}>Retry badge</button> :
+              !profileImageSources.length || profileStatus === "failed" ? "Choose a profile photo to finish this design." :
+              "Preparing poster…"}
+          </div>
+        )}
+        {!previewOnly && template.isAchievementB && !awardReady && (
+          <div className="text-center text-sm" role="status">
+            {[titleStatus, prizeStatus, stickerStatus, footerStatus].includes("failed") ?
+              <button onClick={() => { if (titleStatus === "failed") retryTitle(); if (prizeStatus === "failed") retryPrize(); if (stickerStatus === "failed") retrySticker(); if (footerStatus === "failed") retryFooter(); }}>Retry achievement artwork</button> :
+              rankImageStatus === "failed" ? <button onClick={() => navigate("/mlmform")}>Choose achiever photo again</button> :
+              !award ? <button onClick={() => navigate("/mlmform")}>Choose achievement</button> :
+              "Preparing achievement poster…"}
+          </div>
+        )}
+        {swipeEnabled && <FooterDots frames={footerFrames} index={footerIndex} select={onSelectFooter} />}
       </div>
 
       {!previewOnly && (

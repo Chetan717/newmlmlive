@@ -21,11 +21,6 @@
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 999px;
-  color: #2f80ea;
-  background: rgba(255, 255, 255, 0.94);
-  border: 0.5px solid rgba(47, 128, 234, 0.35);
-  box-shadow: 0 1px 6px rgba(30, 85, 171, 0.24);
   animation: mlmlive-hand-tap 1s ease-in-out infinite;
   animation-delay: var(--flip-hint-delay, 0ms);
 }
@@ -68,3 +63,12 @@
   .mlmlive-flip-tap-hint__ring,
   .mlmlive-flip-tap-hint__hand { animation: none !important; }
 }
+
+.gesture-hand {
+  display:inline-block;
+  font: 29px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  filter:grayscale(1) brightness(1.24) drop-shadow(0 1px 2px rgba(22,26,35,.55));
+  pointer-events:none;
+}
+
+.mlmlive-flip-tap-hint__hand .gesture-hand { font-size: 18px; }

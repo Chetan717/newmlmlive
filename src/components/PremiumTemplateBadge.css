@@ -20,6 +20,7 @@
   pointer-events: none;
   box-shadow: 0 1px 4px #0003;
 }
+.premium-template-badge--free { background: var(--accent); color: var(--accent-foreground); }
 .premium-template-badge svg { flex: 0 0 auto; }
 .premium-template-badge--overlay { position: absolute; top: 6px; left: 6px; z-index: 12; }
 .premium-template-badge--tile { position: absolute; top: 4px; left: 4px; z-index: 12; font-size: 8px; padding: 3px 4px; gap: 2px; }

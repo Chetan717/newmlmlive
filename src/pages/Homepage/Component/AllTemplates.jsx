@@ -180,12 +180,12 @@ function ShowcaseCard({
       />
       <PremiumTemplateBadge template={template} />
       {isNewTemplate(template?.serial) && (
-        <span className={`absolute left-1.5 ${isPremiumTemplate(template) ? "bottom-1.5" : "top-1.5"} rounded-full bg-emerald-500 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-white shadow`}>
+        <span className="absolute top-1.5 right-1.5 rounded-full bg-red-600 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-white shadow">
           New
         </span>
       )}
       {selected && (
-        <span className={`absolute right-1.5 ${isPremiumTemplate(template) ? "bottom-1.5" : "top-1.5"} flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-accent shadow-md dark:border-[#0b0f19]`}>
+        <span className={`absolute right-1.5 ${isNewTemplate(template?.serial) || isPremiumTemplate(template) ? "bottom-1.5" : "top-1.5"} flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-accent shadow-md dark:border-[#0b0f19]`}>
           <Check className="h-3.5 w-3.5 text-white" strokeWidth={3} />
         </span>
       )}
@@ -754,6 +754,7 @@ export default function AllTemplates() {
 
       const nextSelectedType = {
         MainType: template.MainType,
+        ...(Array.isArray(template.achievementEntries) ? { achievementEntries: template.achievementEntries } : {}),
         id: template.id,
         type: template.type,
         serial: template.serial,

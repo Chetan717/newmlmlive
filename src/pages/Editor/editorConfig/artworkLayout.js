@@ -78,11 +78,11 @@ export function getArtworkLayout(template, isRight, amountLength, logos, fontSiz
   const showProfile = template.isMotivational || template.isSubGeneralType;
 
   return {
-    showRecipient: !template.isMeeting && !isGeneral && !template.isMlmToday,
+    showRecipient: !template.isAchievementB && !template.isMeeting && !isGeneral && !template.isMlmToday,
     showProfile,
-    showRankImage: !showProfile && !template.isSubGeneralType2 && !template.isAchievement,
-    showSticker: !template.isMeeting && !isGeneral,
-    showAmount: !isGeneral && !template.isAnyversary && !template.isBonanza &&
+    showRankImage: !template.isAchievementB && !showProfile && !template.isSubGeneralType2 && !template.isAchievement,
+    showSticker: !template.isAchievementB && !template.isMeeting && !isGeneral,
+    showAmount: !template.isAchievementB && !isGeneral && !template.isAnyversary && !template.isBonanza &&
       !template.isWelcome && !template.isMeeting && !template.isTraining,
 
     recipientName: {
