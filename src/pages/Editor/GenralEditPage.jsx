@@ -827,7 +827,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const [spdone] = useEditorImage(spdoneimg);
   const digitImageMap = useAmountImages(isClosing);
 
-  const allowFooterFrame = !template.isTrendingTarget && !template.isTrendingMotivation;
+  const allowFooterFrame = template.showImageFooter;
   const footerUrl = !allowFooterFrame ? "" : selectedFooterFrame?.value || (
     footerCatalog.find(group => group.Active && group.GraphicsType === "Footers")?.GraphicsLinks?.[0]?.value) || "";
   const [Imagefooter, footerStatus, retryFooter] = useTemplateCanvasImage(footerUrl);
@@ -1790,7 +1790,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
       .join(", ") || "DESIGNATION";
 
   const targetFooter = template.isTrendingTarget ? getTargetRaftaarFooter(fs) : null;
-  const footerLayout = !allowFooterFrame ? null : getFooterLayout({
+  const footerLayout = targetFooter || template.isTrendingMotivation ? null : getFooterLayout({
     ...template,
     isRight,
     showSocial,

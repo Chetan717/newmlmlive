@@ -11,7 +11,9 @@ import "./plans.css";
 import "./membership.css";
 export default function MembershipPrompt({ open, onClose, onRefresh, service = "premium", browserWelcome = false, onAccess }) {
   const navigate = useNavigate();
-  const [busy, setBusy] = useState(false), [message, setMessage] = useState("");
+  const [phase, setPhase] = useState("");
+  const busy = Boolean(phase);
+  const [message, setMessage] = useState("");
   const [updateRequired, setUpdateRequired] = useState(false);
   const running = useRef(false), generation = useRef(0), lastResume = useRef(-Infinity), pendingResume = useRef(false);
   const manualOpen = useRef(null);
@@ -20,7 +22,7 @@ export default function MembershipPrompt({ open, onClose, onRefresh, service = "
   const close = useCallback(() => { generation.current++; manualOpen.current = null; latest.current.onClose?.(); }, []);
   const run = useCallback(async (openBrowser = false) => {
     if (running.current) return;
-    manualOpen.current = null; running.current = true; setBusy(true); setMessage("");
+    manualOpen.current = null; running.current = true; setPhase("Checking membership…"); setMessage("");
     const attempt = generation.current;
     try {
       // Always ask the server on a deliberate refresh, repeat tap or return.
@@ -42,6 +44,8 @@ export default function MembershipPrompt({ open, onClose, onRefresh, service = "
       setMessage(result.message || "You need to activate Premium Service first.");
       if (openBrowser) {
         if (membershipUpdateRequired()) { setUpdateRequired(true); return; }
+        setMessage("");
+        setPhase("Opening secure browser…");
         const launch = await openMembershipBrowser(() => generation.current === attempt);
         if (generation.current !== attempt) return;
         manualOpen.current = launch?.openFromTap || null;
@@ -52,7 +56,7 @@ export default function MembershipPrompt({ open, onClose, onRefresh, service = "
     } finally {
       if (generation.current === attempt) {
         running.current = false;
-        setBusy(false);
+        setPhase("");
         // A native foreground event can arrive before the browser-open ACK.
         if (pendingResume.current) { pendingResume.current = false; queueMicrotask(() => { if (generation.current === attempt) void run(false); }); }
       }
@@ -60,7 +64,7 @@ export default function MembershipPrompt({ open, onClose, onRefresh, service = "
   }, [close]);
   const refresh = useCallback(() => { void run(false); }, [run]);
   useEffect(() => {
-    generation.current++; running.current = false; manualOpen.current = null; pendingResume.current = false; lastResume.current = -Infinity; setMessage(""); setBusy(false); setUpdateRequired(false);
+    generation.current++; running.current = false; manualOpen.current = null; pendingResume.current = false; lastResume.current = -Infinity; setMessage(""); setPhase(""); setUpdateRequired(false);
     if (!open || browserWelcome || !isAppWebView()) return;
     const back = close;
     // Coalesce native and DOM foreground notifications, not deliberate taps.
@@ -91,7 +95,14 @@ export default function MembershipPrompt({ open, onClose, onRefresh, service = "
   const access = async () => {
     if (running.current) return;
     if (!isAppWebView()) {
-      if (browserWelcome && onAccess) onAccess();
+      if (browserWelcome && onAccess) {
+        const attempt = generation.current;
+        running.current = true;
+        setPhase("Opening plans…");
+        try { await onAccess(); }
+        catch { if (generation.current === attempt) setMessage("Could not open plans. Please try again."); }
+        finally { if (generation.current === attempt) { running.current = false; setPhase(""); } }
+      }
       else { close(); navigate("/subscription"); }
       return;
     }
@@ -126,10 +137,9 @@ export default function MembershipPrompt({ open, onClose, onRefresh, service = "
   const title = webWelcome ? "Activate Membership" : "Premium Membership";
   return <PaymentSheet open={open} title={title} onClose={close}
     footer={<>
-      {webWelcome ? <button type="button" className="mlm-primary mlm-membership-access" onClick={access}><Crown size={18}/> Access Membership</button> : <>
-        <button type="button" className="mlm-primary mlm-membership-access" disabled={busy} onClick={access}><Crown size={18}/>{busy ? "Please wait…" : manualOpen.current ? "Open in browser" : "Access Membership"}</button>
-        <button type="button" className="mlm-secondary" disabled={busy} onClick={refresh}><RefreshCw size={18}/>Refresh Membership</button>
-      </>}
+      
+        <button type="button" className="mlm-primary mlm-membership-access" disabled={busy} onClick={access}>{busy ? <span className="mlm-wait-ring" aria-hidden="true"/> : <Crown size={18}/>}<span role="status">{busy ? phase : manualOpen.current ? "Open in browser" : "Access Membership"}</span></button>
+        {!webWelcome && <button type="button" className="mlm-secondary" disabled={busy} onClick={refresh}><RefreshCw size={18}/>Refresh Membership</button>}
       <button type="button" className="mlm-text-button" onClick={close}>Close</button>
     </>}>
     <div className="mlm-membership-prompt">
@@ -137,7 +147,7 @@ export default function MembershipPrompt({ open, onClose, onRefresh, service = "
       <h3>{webWelcome ? "Unlock your premium services" : "Premium Members Only"}</h3>
       <p>{webWelcome ? "Explore our Poster Design and Video Editing memberships." : service === "video" ? "Video editing is available to members with eligible video credits." : service === "poster" ? "This premium design is available to members with an active Poster Design plan." : "Premium services are available to eligible MLM LIVE members."}</p>
       {!webWelcome && <small>Already a member? Refresh to see your latest access.</small>}
-      {message && <p className="mlm-membership-warning" role="status" aria-live="polite">{message}</p>}
+      {!busy && message && <p className="mlm-membership-warning" role="status" aria-live="polite">{message}</p>}
     </div>
   </PaymentSheet>;
 }

@@ -15,6 +15,7 @@ import { installModalKeyboardGuard } from "./utils/modalKeyboard.js";
 import { installGlobalReferralCapture } from "./utils/referralCode.js";
 // import ScrollToTop from "./Pages/ScrollToTop.js";
 
+import "./pages/Subscription/membershipLoading.css";
 import { completeMembershipHandoff,finishHandoffNavigation } from "./services/membershipHandoff";
 
 installGlobalReferralCapture();
@@ -196,7 +197,17 @@ async function startApplication() {
     const token = bridgeWindow.__MLMLIVE_HANDOFF__ || '';
     delete bridgeWindow.__MLMLIVE_HANDOFF__;
     const root = document.getElementById('root')!;
-    root.textContent = 'Connecting securely…';
+    const loading = document.createElement('main');
+    loading.className = 'mlm-handoff-loading';
+    const status = document.createElement('p');
+    status.className = 'mlm-wait-row';
+    status.setAttribute('role', 'status');
+    const ring = document.createElement('span');
+    ring.className = 'mlm-wait-ring';
+    ring.setAttribute('aria-hidden', 'true');
+    status.append(ring, 'Opening your membership securely…');
+    loading.append(status);
+    root.replaceChildren(loading);
     try {
       await completeMembershipHandoff(token);
       try { localStorage.setItem('onboardingDone','1'); } catch {}

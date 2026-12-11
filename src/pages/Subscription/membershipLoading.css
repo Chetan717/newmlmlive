@@ -1,0 +1,9 @@
+.mlm-wait-row { display:flex; align-items:center; justify-content:center; gap:.65rem; }
+.mlm-wait-ring { display:inline-block; width:1.1em; height:1.1em; flex:none; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:mlm-wait-turn .85s linear infinite; }
+@keyframes mlm-wait-turn { to { transform:rotate(360deg); } }
+.mlm-plan-placeholder { margin:.75rem 0; padding:1rem; border:1px solid #d7dfeb; border-radius:16px; }
+.mlm-plan-placeholder span { display:block; background:#d8e2ef; border-radius:6px; height:.75rem; margin:.55rem 0; width:58%; }
+.mlm-plan-placeholder span:first-child { width:100%; height:4rem; }
+.mlm-plan-placeholder span:last-child { width:34%; }
+.mlm-handoff-loading { min-height:100vh; display:grid; place-content:center; font:600 1rem system-ui,sans-serif; color:#234471; background:#f5f9ff; }
+@media (prefers-reduced-motion:reduce) { .mlm-wait-ring { animation:none; } }

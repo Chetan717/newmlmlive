@@ -215,8 +215,8 @@ export function CheckoutModal({
             disabled={busy || loading || !quote}
             className="mlm-primary"
           >
-            <LockKeyhole size={19} />
-            {busy ? "Please wait…" : `Continue to pay ${price ? money(price.totalPaise) : ""}`}
+            {busy || loading ? <span className="mlm-wait-ring" aria-hidden="true"/> : <LockKeyhole size={19} />}
+            {busy ? "Opening checkout…" : loading ? "Getting price…" : price ? `Continue to pay ${money(price.totalPaise)}` : "Continue to pay"}
           </button>
           <div className="mlm-secure-footer"><ShieldCheck size={20}/><span>Secured by <strong>Razorpay</strong></span></div>
           {!quote && !loading && (

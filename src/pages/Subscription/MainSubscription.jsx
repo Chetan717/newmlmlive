@@ -660,8 +660,8 @@ function AccountSubscription() {
             )}
             {view === "history" ? (
               <section className="mlm-history-list">
-                {historyBusy && <p role="status">Loading payment history…</p>}
-                {!historyBusy && !historyLoaded.current && <button className="mlm-secondary" onClick={() => historyMore(true)}>Retry history</button>}
+                {(historyBusy || loading) && <p role="status" className="mlm-wait-row"><span className="mlm-wait-ring" aria-hidden="true"/>Loading payment history…</p>}
+                {!loading && !historyBusy && !historyLoaded.current && <button className="mlm-secondary" onClick={() => historyMore(true)}>Retry history</button>}
                 {!data.items.length && !loading && !historyBusy && historyLoaded.current && (
                   <p className="mlm-empty">
                     Your payment history will appear here.
@@ -746,9 +746,10 @@ function AccountSubscription() {
                   </section>
                 )}
                 {loading ? (
-                  <div className="mlm-loading" role="status">
-                    Loading your plans…
-                  </div>
+                  <section aria-label="Plans">
+                    <p role="status" className="mlm-wait-row"><span className="mlm-wait-ring" aria-hidden="true"/>Loading your plans…</p>
+                    {[0, 1].map(i => <div key={i} aria-hidden="true" className="mlm-plan-placeholder"><span/><span/><span/></div>)}
+                  </section>
                 ) : appOnly ? (
                   <section className="mlm-action-list" aria-label="Membership information">
                     <button onClick={() => setShowMembership(true)}><Crown size={20}/> Membership information <ChevronRight size={19}/></button>
