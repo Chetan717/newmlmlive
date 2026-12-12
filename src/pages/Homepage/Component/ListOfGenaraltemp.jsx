@@ -727,7 +727,9 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
       (candidate) => candidate?.type === entry.type,
     );
     const item = group?.templates?.[0] || null;
-    return item ? { ...entry, group, item } : null;
+    const label =
+      !searchQuery && entry.type === "Greeting_Wishes" ? "Good Night" : entry.label;
+    return item ? { ...entry, label, group, item } : null;
   }).filter(Boolean);
 
   const regularGroups = visibleGroups.filter(
