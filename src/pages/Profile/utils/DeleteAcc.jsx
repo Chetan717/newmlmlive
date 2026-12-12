@@ -1,206 +1,109 @@
-import React, { useState } from "react";
-import { Modal, Button, Label, InputOTP } from "@heroui/react";
+import { useEffect, useRef, useState } from "react";
+import { Modal } from "@heroui/react";
+import { Trash2 } from "lucide-react";
 import { useNavigate } from "react-router";
-import { deleteAccount, getAuthErrorMessage } from "../../../services/authService";
-import { getUser, removeUser } from "../../../utils/authStorage";
-import { useSelectedCompany } from "../../../Context/SelectedCompanyContext";
+import { useAppLanguage } from "../../../i18n/AppLanguageContext";
+import { getAuthErrorMessage } from "../../../services/authService";
+import { confirmAccountDeletion } from "../../../services/accountDeletion";
+import { getUser } from "../../../utils/authStorage";
 
 function DeleteAcc({ show, setDeleteAcc }) {
   const navigate = useNavigate();
-  const { clearCompanySelection } = useSelectedCompany();
-
+  const { t } = useAppLanguage();
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError]     = useState("");
-  const [step, setStep]       = useState(1); // 1 = first confirm, 2 = second confirm, 3 = enter PIN
-  const [pin, setPin]         = useState("");
+  const busy = useRef(false);
+  const input = useRef(null);
+  const owner = useRef(null);
 
-  const resetState = () => {
-    setStep(1);
+  useEffect(() => {
+    if (!show) return;
+    owner.current = getUser()?.uid;
+    const onBack = event => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!busy.current) {
+        setPin("");
+        setError("");
+        setDeleteAcc(false);
+      }
+    };
+    window.addEventListener("webviewBackPressed", onBack, true);
+    return () => window.removeEventListener("webviewBackPressed", onBack, true);
+  }, [show, setDeleteAcc]);
+
+  function onClose() {
+    if (busy.current) return;
     setPin("");
     setError("");
-  };
-
-  const onClose = () => {
-    resetState();
     setDeleteAcc(false);
-  };
+  }
 
-  // ── STEP 3: Verify PIN + Delete (server-side) ─────────────────────────────
-  const onDeleteAccount = async () => {
-    setError("");
-
-    if (pin.length < 4) {
-      setError("Please enter your 4-digit PIN to confirm");
+  async function onDeleteAccount() {
+    if (busy.current || !/^\d{4}$/.test(pin)) return;
+    if (!owner.current || getUser()?.uid !== owner.current) {
+      setError(t("Session changed. Please sign in again."));
+      setPin("");
       return;
     }
-
+    busy.current = true;
+    setLoading(true);
+    input.current?.blur();
+    setError("");
+    const submittedPin = pin;
+    setPin("");
     try {
-      setLoading(true);
-
-      const localUser = getUser();
-      if (!localUser) { setError("Session expired. Please login again."); return; }
-
-      // PIN verification + deletion all happen server-side
-      await deleteAccount(localUser.mobileNo, pin);
-
-      // The callable removes the account/profile. The existing Firebase ID
-      // token remains available for this final UID-scoped Firestore cleanup.
-      // deleteDoc is idempotent, so this is also safe when the backend has
-      // already removed the selection.
-      await clearCompanySelection();
-
-      // Clear local session
-      removeUser();
-      localStorage.removeItem("mlmProfile");
-      sessionStorage.removeItem("mlmProfile");
-      localStorage.removeItem("selectedCompany");
-      sessionStorage.removeItem("selectedCompany");
-
-      resetState();
-      setDeleteAcc(false);
-      navigate("/logout");
+      const confirmed = await confirmAccountDeletion(owner.current, submittedPin);
+      if (confirmed) {
+        navigate("/signup", { replace: true });
+        return;
+      }
+      setError(t("Session changed. Please sign in again."));
     } catch (err) {
-      const msg = getAuthErrorMessage(err);
-      setError(msg);
-      setPin("");
-    } finally {
-      setLoading(false);
+      setError(t(getAuthErrorMessage(err)));
     }
-  };
+    busy.current = false;
+    setLoading(false);
+    requestAnimationFrame(() => input.current?.focus());
+  }
 
   return (
-    <Modal isOpen={show} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <Modal.Backdrop>
-        <Modal.Container>
-          <Modal.Dialog className="sm:max-w-[360px]">
-
-            {/* ── STEP 1: First Confirmation ── */}
-            {step === 1 && (
-              <>
-                <Modal.Header>
-                  <Modal.Heading className="font-bold text-red-500">
-                    Delete Account
-                  </Modal.Heading>
-                </Modal.Header>
-
-                <Modal.Body>
-                  <div className="flex flex-col gap-3 items-center py-2 text-center">
-                    <div className="w-16 h-16 rounded-full bg-red-100 flex items-center justify-center">
-                      <svg xmlns="http://www.w3.org/2000/svg" className="w-8 h-8 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
-                      </svg>
-                    </div>
-                    <p className="font-bold text-foreground text-[14px]">
-                      Are you sure you want to delete your account?
-                    </p>
-                    <p className="text-muted-foreground text-[13px]">
-                      This action is permanent and cannot be undone. All your data will be lost forever.
-                    </p>
-                  </div>
-                </Modal.Body>
-
-                <Modal.Footer className="flex flex-col gap-2">
-                  <Button className="w-full bg-red-500 text-white" onClick={() => setStep(2)}>
-                    Yes, Delete My Account
-                  </Button>
-                  <Button className="w-full" variant="secondary" onClick={onClose}>
-                    Cancel
-                  </Button>
-                </Modal.Footer>
-              </>
-            )}
-
-            {/* ── STEP 2: Second Confirmation ── */}
-            {step === 2 && (
-              <>
-                <Modal.Header>
-                  <Modal.Heading className="font-bold text-red-500">
-                    Final Warning
-                  </Modal.Heading>
-                </Modal.Header>
-
-                <Modal.Body>
-                  <div className="flex flex-col gap-3 items-center py-2 text-center">
-                    <div className="w-16 h-16 rounded-full bg-red-100 flex items-center justify-center">
-                      <svg xmlns="http://www.w3.org/2000/svg" className="w-8 h-8 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
-                      </svg>
-                    </div>
-                    <p className="font-bold text-foreground text-[14px]">
-                      This is your last chance!
-                    </p>
-                    <p className="text-muted-foreground text-[13px]">
-                      Your account, refer credits, and all associated data will be permanently deleted. There is no way to recover it.
-                    </p>
-                  </div>
-                </Modal.Body>
-
-                <Modal.Footer className="flex flex-col gap-2">
-                  <Button className="w-full bg-red-500 text-white" onClick={() => setStep(3)}>
-                    I Understand, Delete It
-                  </Button>
-                  <Button className="w-full" variant="secondary" onClick={onClose}>
-                    No, Keep My Account
-                  </Button>
-                </Modal.Footer>
-              </>
-            )}
-
-            {/* ── STEP 3: Enter PIN to confirm ── */}
-            {step === 3 && (
-              <>
-                <Modal.Header>
-                  <Modal.Heading className="font-bold text-red-500">
-                    Enter PIN to Delete
-                  </Modal.Heading>
-                </Modal.Header>
-
-                <Modal.Body>
-                  <div className="flex flex-col gap-5 items-center py-2">
-                    <p className="text-muted-foreground text-[13px] text-center">
-                      Enter your 4-digit PIN to permanently delete your account.
-                    </p>
-
-                    <div className="flex flex-col gap-2 items-center w-full">
-                      <Label className="font-bold text-red-500 text-sm">Your PIN</Label>
-                      <InputOTP
-                        maxLength={4}
-                        value={pin}
-                        onChange={(val) => { setPin(val); setError(""); }}
-                      >
-                        <InputOTP.Group className="gap-4">
-                          {[0, 1, 2, 3].map((i) => (
-                            <InputOTP.Slot
-                              key={i}
-                              index={i}
-                              className="size-12 border-2 border-red-200"
-                            />
-                          ))}
-                        </InputOTP.Group>
-                      </InputOTP>
-                    </div>
-
-                    {error && (
-                      <p className="text-red-500 text-sm text-center w-full">{error}</p>
-                    )}
-                  </div>
-                </Modal.Body>
-
-                <Modal.Footer className="flex flex-col gap-2">
-                  <Button
-                    className="w-full bg-red-500 text-white"
-                    onClick={onDeleteAccount}
-                    isLoading={loading}
-                  >
-                    {loading ? "Deleting..." : "Delete My Account"}
-                  </Button>
-                  <Button className="w-full" variant="secondary" onClick={onClose}>
-                    Cancel
-                  </Button>
-                </Modal.Footer>
-              </>
-            )}
-
+    <Modal isOpen={show} onOpenChange={open => { if (!open) onClose(); }}>
+      <Modal.Backdrop isDismissable={!loading} isKeyboardDismissDisabled={loading}>
+        <Modal.Container placement="center">
+          <Modal.Dialog className="max-w-[370px]">
+            <Modal.Header className="flex flex-col items-center gap-3 text-center">
+              <span className="grid size-12 place-items-center rounded-full bg-red-50 text-[#dc2834] dark:bg-red-500/15">
+                <Trash2 className="size-6" aria-hidden="true" />
+              </span>
+              <Modal.Heading className="text-lg font-bold">{t("Delete my account")}</Modal.Heading>
+            </Modal.Header>
+            <Modal.Body className="text-center">
+              <p id="delete-account-description" className="text-sm leading-5 text-muted-foreground">
+                {t("Enter your 4-digit PIN to permanently delete your MLMLIVE account.")}
+              </p>
+              <input ref={input} type="password" inputMode="numeric" autoComplete="off"
+                maxLength={4} value={pin} disabled={loading} aria-label="PIN"
+                aria-invalid={!!error} aria-describedby="delete-account-description"
+                onChange={e => { setPin(e.target.value.replace(/\D/g, "").slice(0, 4)); setError(""); }}
+                className="mx-auto mt-3 block h-14 w-[208px] max-w-full rounded-[14px] border border-gray-300 bg-transparent pl-[0.65em] text-center text-2xl tracking-[0.65em] text-foreground outline-none focus:border-[#2f80ea] focus:ring-2 focus:ring-blue-500/20 dark:border-white/25"
+              />
+              {error && <p role="alert" data-no-ui-translate="true" className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
+            </Modal.Body>
+            <Modal.Footer className="flex flex-col gap-2">
+              <button type="button" onMouseDown={event => event.preventDefault()}
+                onClick={onDeleteAccount} disabled={loading || pin.length !== 4}
+                aria-busy={loading} aria-label={loading ? t("Deleting...") : t("Delete my account")}
+                className="flex min-h-12 w-full touch-manipulation items-center justify-center gap-2 rounded-[14px] bg-[#d92531] px-3 py-3 text-[15px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 aria-busy:opacity-100">
+                {loading && <span aria-hidden="true" className="size-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
+                <span role="status" data-no-ui-translate="true">{loading ? t("Deleting...") : t("Delete my account")}</span>
+              </button>
+              <button type="button" onClick={onClose} disabled={loading}
+                className="min-h-12 w-full rounded-[14px] border border-gray-300 text-sm font-semibold text-foreground disabled:opacity-50 dark:border-white/25">
+                {t("Cancel")}
+              </button>
+            </Modal.Footer>
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>
