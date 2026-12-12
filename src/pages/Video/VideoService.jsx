@@ -59,7 +59,7 @@ function ActivateVideoButton({ onBrowserLaunch }) {
       if (active.current === attempt) { active.current = null; setPhase(p => p === "opening" ? "idle" : p); }
     }
   }
-  return <div>
+  return <>
     {phase === "update"
       ? <a className="primary ve-credit-cta" href={MEMBERSHIP_UPDATE_URL} onClick={openMembershipUpdate}>Update app to open plans</a>
       : <button type="button" className="primary ve-credit-cta" disabled={phase === "opening"}
@@ -67,8 +67,8 @@ function ActivateVideoButton({ onBrowserLaunch }) {
           {phase === "opening" ? <LoaderCircle className="animate-spin" size={19} aria-hidden="true"/> : <Crown size={19} aria-hidden="true"/>}
           <span role="status">{phase === "opening" ? "Opening plans…" : phase === "manual" ? "Open in browser" : "Activate Video Service"}</span>
         </button>}
-    {message && <small role="status">{message}</small>}
-  </div>;
+    {message && <small style={{ gridColumn: "1 / -1" }} role="status">{message}</small>}
+  </>;
 }
 
 function drivePreview(link) {
