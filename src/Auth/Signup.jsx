@@ -15,6 +15,7 @@ import {
   getAuthErrorMessage,
 } from "../services/authService";
 
+import { isDemoProfile } from "../utils/demoCompanyAccess";
 import { setAuthFlowPending, setUser } from "../utils/authStorage";
 
 import {
@@ -250,10 +251,12 @@ export function Signup() {
         );
       }
 
-      clearCompanyProfileStorage();
+      if (!isDemoProfile(result.mlmProfile)) {
+        clearCompanyProfileStorage();
+        if (result.mlmProfile) saveMlmProfileToStorage(result.mlmProfile);
+      }
 
       if (result.mlmProfile) {
-        saveMlmProfileToStorage(result.mlmProfile);
 
         toast.success("Account created! Welcome to MLM LIVE 🎉");
 

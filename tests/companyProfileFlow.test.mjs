@@ -195,7 +195,9 @@ test("MLM Profile company identity cannot save null and corrupt users can repair
 
   const login = read("src/Auth/Login.jsx");
   assert.match(login, /selectPreferredMlmProfile/);
-  assert.match(login, /\? "\/"[\s\S]*?: "\/selectcomp"/);
+  // Complete profiles also honor the existing membership return destination.
+  assert.match(login, /hasCompleteCompanyIdentity\(getProfileCompanyIdentity\(mlmProfile\)\)\s*\? membershipDestination\(\)\s*:\s*"\/selectcomp"/);
+  assert.match(login, /if \(!isDemoProfile\(mlmProfile\)\)\s*\{[\s\S]*?saveMlmProfileToStorage\(mlmProfile\)/);
 
   const companyList = read("src/pages/SelectCompany/SelectComp.jsx");
   assert.match(companyList, /getSelectedCompanyIdentity/);

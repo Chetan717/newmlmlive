@@ -8,6 +8,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { login, getAuthErrorMessage } from "../services/authService";
 import { setAuthFlowPending, setUser } from "../utils/authStorage";
 import { auth } from "@firebase-config";
+import { isDemoProfile } from "../utils/demoCompanyAccess";
 import { useSelectedCompany } from "../Context/SelectedCompanyContext";
 import {
   clearCompanyProfileStorage,
@@ -136,8 +137,11 @@ export function Login() {
       }
 
       if (mlmProfile) {
-        clearCompanyProfileStorage();
-        saveMlmProfileToStorage(mlmProfile);
+        // Only the verified company provider may restore an internal profile.
+        if (!isDemoProfile(mlmProfile)) {
+          clearCompanyProfileStorage();
+          saveMlmProfileToStorage(mlmProfile);
+        }
         toast.success("Login Successful!");
         navigate(
           hasCompleteCompanyIdentity(getProfileCompanyIdentity(mlmProfile))

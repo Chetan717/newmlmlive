@@ -12,6 +12,7 @@ export function isRankPromotionType(type) {
 
 export const BONANZA_FLOW_TYPES = Object.freeze([
   "Bonanza",
+  "Bonanza_Premium",
   "Domestic_Trip",
 ]);
 

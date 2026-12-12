@@ -263,7 +263,7 @@ function PersistentPages({
     setHomeHeaderHidden(nextHeaderHidden);
   }, [pathname, search]);
   
-  if (!homeReady && !allTempReady) return null;
+  if (!authenticated || !companyId || (!homeReady && !allTempReady)) return null;
 
   const isKeepAlive = isHome || isAllTemp;
 
@@ -572,6 +572,7 @@ function App({ skipInitialSplash = false } = {}) {
 
       {/* ── Keep-alive pages: Home + AllTemplates always stay in DOM ── */}
       <PersistentPages
+        key={firebaseUser?.uid || "signed-out"}
         pathname={pathname}
         search={location.search}
         authenticated={!!firebaseUser}

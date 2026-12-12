@@ -1,5 +1,8 @@
 import footerCatalog from "../../data/footerframes.json";
 import TrendingMotivationArtwork from "./TrendingMotivationArtwork";
+import BonanzaPremiumArtwork, { useBonanzaFont } from "./BonanzaPremiumArtwork";
+import { premiumLogoBox, premiumUplineSlots } from "./editorConfig/bonanzaPremium.mjs";
+import { useSelectedCompany } from "../../Context/SelectedCompanyContext";
 import AchievementBArtwork from "./AchievementBArtwork";
 import GestureHand from "./components/GestureHand";
 import { achievementLayout } from "../../utils/achievementB.mjs";
@@ -75,7 +78,7 @@ import Loc from "./sociallogo/loc.png";
 import zoom from "./sociallogo/zoom.png";
 import meet from "./sociallogo/meet.png";
 import MusicPicker from "./editorPanels/MusicPicker.jsx";
-import { getLocalLogo } from "@/utils/getCompanyLogo";
+import { getCompanyLogoUrl, getLocalLogo } from "@/utils/getCompanyLogo";
 import spdoneimg from "./closinglogo/Sp.webp";
 import {
   collection,
@@ -89,7 +92,7 @@ import {
 import { db } from "@firebase-config";
 import { validateUploadFile } from "../../lib/fileValidation";
 import GoldenAmountImages from "./editorPanels/GoldenAmountImages.jsx";
-import { useAmountImages, useTopUplineImages } from "./editorConfig/canvasAssets.js";
+import { useAmountImages, useTopUplineAssets } from "./editorConfig/canvasAssets.js";
 import { COLLECTIONS } from "../../collections";
 import { celebrateDownload } from "../../utils/downloadCelebration";
 import { recordImageDownload } from "../../services/userActivityService";
@@ -372,6 +375,7 @@ function GeneralEditPage({
   const [videoExporting, setVideoExporting] = useState(false);
   const [savedDesignation, setSavedDesignation] = useState(readDesignation);
   const [musicModalOpen, setMusicModalOpen] = useState(false);
+  const [scheduleWithMeta, setScheduleWithMeta] = useState(false);
   const [captionModalOpen, setCaptionModalOpen] = useState(false);
   const [checkingPoster, setCheckingPoster] = useState(false);
   const [membershipOpen, setMembershipOpen] = useState(false);
@@ -447,6 +451,9 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     isRank,
     isMlmToday,
   } = template;
+  const premium = Template_Type === "Bonanza_Premium";
+  const posterFont = useBonanzaFont(premium);
+  const { selectedCompany } = useSelectedCompany();
   const isAwpl = mlmProfile?.companyName === "AWPL";
   const rankBadgeSize = Template_Type === "Rank_Promotion" ? selected?.badgeSize : "small";
   const rankBadgeHeight = getRankBadgeHeight(template, rankBadgeSize);
@@ -778,6 +785,19 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
   const logoEntries =
     showLogo === "no" ? [] : getLocalLogo(`${mlmProfile?.companyId}`) || [];
+  const matchingCompany = mlmProfile?.companyId && selectedCompany?.id === mlmProfile.companyId
+    ? selectedCompany : null;
+  function logoSource(index) {
+    const local = logoEntries[index];
+    if (!premium || showLogo === "no") return local?.link || "";
+    const logoAt = entries => Array.isArray(entries) ? entries[index] : index === 0 ? entries : null;
+    // Use the user's selections first. Some older catalog entries contain
+    // the same logo twice even when the profile selected two different ones.
+    return getCompanyLogoUrl({ logos: logoAt(mlmProfile?.logoURLs) })
+      || getCompanyLogoUrl({ logos: logoAt(matchingCompany?.logos) })
+      || getCompanyLogoUrl({ logos: local })
+      || (index === 0 ? getCompanyLogoUrl(matchingCompany) : "");
+  }
 
   const { profileName, profileMobile } = getPromoterContact(mlmForm, mlmProfile);
   const designation = useMemo(
@@ -811,12 +831,16 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const [awardTitle, titleStatus, retryTitle] = useTemplateCanvasImage(award?.nameDesignUrl || "");
   const [awardPrize, prizeStatus, retryPrize] = useTemplateCanvasImage(award?.achievementDesignUrl || "");
   const [awardSticker, stickerStatus, retrySticker] = useTemplateCanvasImage(template.isAchievementB ? selected?.nameImageUrl || "" : "");
+  const premiumFooterUrl = premium ? (isRight ? selected?.footerPhoneRight : selected?.footerPhoneLeft) || "" : "";
+  const premiumPlateUrl = premium ? selected?.bannerId || "" : "";
+  const [premiumFooter, premiumFooterStatus, retryPremiumFooter] = useTemplateCanvasImage(premiumFooterUrl);
+  const [premiumPlate, premiumPlateStatus, retryPremiumPlate] = useTemplateCanvasImage(premiumPlateUrl);
   const motivationBadgeUrl = template.isTrendingMotivation ? selected?.bannerId || "" : "";
   const [motivationBadge, motivationBadgeStatus, retryMotivationBadge] = useTemplateCanvasImage(motivationBadgeUrl);
-  const [Sticker] = useEditorImage(template.isAchievementB || template.isTrendingMotivation ? "" : badgeSources.sticker);
+  const [Sticker] = useEditorImage(premium || template.isAchievementB || template.isTrendingMotivation ? "" : badgeSources.sticker);
   const [AchiveFrame] = useEditorImage(template.isAchievementB ? "" : badgeSources.frame);
-  const [imgBonanza] = useEditorImage(badgeSources.bonanza);
-  const [imgBonanzafamily] = useEditorImage(badgeSources.family);
+  const [imgBonanza, daysStatus] = useEditorImage(badgeSources.bonanza);
+  const [imgBonanzafamily, familyStatus] = useEditorImage(badgeSources.family);
 
   const [imgTraining] = useEditorImage(selll?.ShowCaseForm || "");
   const [imgMeeting] = useEditorImage(selected?.meeting_badge_image || "");
@@ -832,9 +856,8 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     footerCatalog.find(group => group.Active && group.GraphicsType === "Footers")?.GraphicsLinks?.[0]?.value) || "";
   const [Imagefooter, footerStatus, retryFooter] = useTemplateCanvasImage(footerUrl);
   // Logos need the same fresh CORS fetch / same-origin fallback as other CDN canvas assets.
-  const [Imagel2] = useTemplateCanvasImage(logoEntries?.[0]?.link || "");
-
-  const [Imagel3] = useTemplateCanvasImage(logoEntries?.[1]?.link || "");
+  const [Imagel2, primaryStatus] = useTemplateCanvasImage(logoSource(0));
+  const [Imagel3, secondaryStatus] = useTemplateCanvasImage(logoSource(1));
 
   const [Imagef1] = useEditorImage(achievementForm?.features?.[0] || "");
   const [Imagef2] = useEditorImage(achievementForm?.features?.[1] || "");
@@ -842,8 +865,8 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
   const [MainAchieveImage] = useEditorImage(achievementForm?.mainImage || "");
   const [MainIncomeProof] = useEditorImage(incomeFormData?.proofImage || "");
-  const [ImagetopFrame] = useTemplateCanvasImage(selectedTopFrame?.value || "");
-  const topUplineImages = useTopUplineImages(topuplineURLs);
+  const [ImagetopFrame, topFrameStatus] = useTemplateCanvasImage(selectedTopFrame?.value || "");
+  const { images: topUplineImages, loading: uplinesLoading } = useTopUplineAssets(topuplineURLs);
 
   const [ImageChief] = useEditorImage(meetingData?.chiefImage || "");
   const profileImageSources = useMemo(
@@ -892,6 +915,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
   // Re-cache rank image node whenever the source image changes (required for Konva filters)
   useEffect(() => {
+    if (premium) return;
     const node = rankImageRef.current;
     if (!node) return;
     const img = isMeeting ? ImageChief : ImageRank;
@@ -906,7 +930,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
       } catch (_) { }
     }, 50);
     return () => clearTimeout(t);
-  }, [ImageRank, ImageChief, isMeeting]);
+  }, [ImageRank, ImageChief, isMeeting, premium]);
 
   // Read the *rendered* Konva photo rectangles so the hints track both
   // image slots on every template type, orientation and responsive width.
@@ -935,6 +959,8 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     isVideoUnavailable,
     bgImage,
     selected?.url,
+    premiumPlate,
+    premiumFooter,
     isMeeting,
     isRight,
     isSubGeneralType,
@@ -967,10 +993,15 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const [meetl] = useEditorImage(meet);
   const [locl] = useEditorImage(Loc);
 
+  const headerLoading = uplinesLoading || [primaryStatus, secondaryStatus, topuplineURLs.length && topFrameStatus]
+    .some(status => status === "loading" || status === "retrying");
+  const premiumReady = !premium || Boolean(posterFont && !headerLoading && bgImage && premiumFooter && premiumPlate && ImageRank
+    && (!profileImageSources.length || ImageProfile)
+    && (!badgeSources.bonanza || imgBonanza) && (!badgeSources.family || imgBonanzafamily));
   const awardReady = !template.isAchievementB || Boolean((!footerUrl || Imagefooter) && awardTitle && awardPrize && ImageRank && (!selected?.nameImageUrl || awardSticker));
   const motivationReady = !template.isTrendingMotivation || Boolean(bgImage && motivationBadge && ImageProfile);
   const checkPosterAccess = async () => {
-    if (!awardReady || !motivationReady) return false;
+    if (!premiumReady || !awardReady || !motivationReady) return false;
     if (!selected) return false;
     try {
       const allowed = await canExportPoster(
@@ -993,10 +1024,13 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     }
   };
 
-  const openDownload = async () => {
+  const openDownload = async (schedule = false) => {
     setCheckingPoster(true);
     try {
-      if (await checkPosterAccess()) setCaptionModalOpen(true);
+      if (await checkPosterAccess()) {
+        setScheduleWithMeta(schedule);
+        setCaptionModalOpen(true);
+      }
     } finally {
       setCheckingPoster(false);
     }
@@ -1050,7 +1084,14 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     }
 
     exportInProgressRef.current = true;
-    const dailyReservation = await reserveDownloadSlot();
+    let dailyReservation;
+    try {
+      dailyReservation = await reserveDownloadSlot();
+    } catch {
+      exportInProgressRef.current = false;
+      showToast("Could not check download access. Please try again.", "error");
+      return false;
+    }
     if (!dailyReservation) {
       exportInProgressRef.current = false;
       return;
@@ -1123,6 +1164,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
       setExportLoading(false);
       exportInProgressRef.current = false;
     }
+    return downloadCompleted;
   };
 
   const handleExportVideo = async () => {
@@ -1813,9 +1855,10 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const [awardFlipped, setAwardFlipped] = useState(false);
   useEffect(() => {
     setAwardFlipped(false);
+    if (premium) setFooterImgFlip(false);
     setSwipeLearned(false);
     setDismissedFlipHints({ profile: false, rank: false });
-  }, [Template_Type, selected?.url, selected?.id]);
+  }, [Template_Type, selected?.url, selected?.id, premium, selected?.position]);
   const awardPortrait = achievementLayout(isRight).portrait;
   const rankHint = template.isAchievementB && ImageRank
     ? { x: awardPortrait.x + awardPortrait.width / 2, y: awardPortrait.y + awardPortrait.height * 0.55 }
@@ -1840,7 +1883,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     setDismissedFlipHints((previous) => ({ ...previous, profile: true }));
   };
 
-  const canExport = awardReady && motivationReady && !subLoading && !exportLoading && !isVideoUnavailable && Boolean(selected);
+  const canExport = premiumReady && awardReady && motivationReady && !subLoading && !exportLoading && !isVideoUnavailable && Boolean(selected);
 
   // Resolved export function based on current tab/music selection
   const activeExportFn =
@@ -1851,7 +1894,9 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
         : handleExport;
 
   const artwork = getArtworkLayout(template, isRight, charslen?.length, logoEntries, fs);
-  const uplineSlots = isProduct ? [] : getUplineSlots(
+  const primaryLogo = premium ? premiumLogoBox(Imagel2, false) : artwork.primaryLogo;
+  const secondaryLogo = premium ? premiumLogoBox(Imagel3, true) : artwork.secondaryLogo;
+  const uplineSlots = premium ? premiumUplineSlots(topUplineImages, ImagetopFrame) : isProduct ? [] : getUplineSlots(
     topUplineImages,
     topuplineURLs,
     isGurupornima,
@@ -2098,12 +2143,12 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
                 <CompanyLogoCanvas
                   image={Imagel2}
-                  {...artwork.primaryLogo}
+                  {...primaryLogo}
                 />
                 {!(isAwpl && isMlmToday) && (
                   <CompanyLogoCanvas
                     image={Imagel3}
-                    {...artwork.secondaryLogo}
+                    {...secondaryLogo}
                   />
                 )}
 
@@ -2137,6 +2182,16 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                   );
                 })}
 
+                {premium ? (
+                  <BonanzaPremiumArtwork right={isRight} portrait={ImageRank} promoter={ImageProfile}
+                    font={posterFont || "Arial"} portraitRef={rankImageRef} promoterRef={profileImageRef}
+                    portraitFlipped={awardFlipped} promoterFlipped={footerImgFlip}
+                    onFlipPortrait={previewOnly ? undefined : flipAward}
+                    onFlipPromoter={previewOnly ? undefined : flipFooterPortrait}
+                    plate={premiumPlate} footer={premiumFooter} name={formname} city={formcity}
+                    promoterName={profileName?.toUpperCase()} designation={[designation, companyNameFrt].filter(Boolean).join(", ").toUpperCase()}
+                    mobile={showMobile === "yes" ? profileMobile : ""} days={imgBonanza} family={imgBonanzafamily} />
+                ) : <>
                 {template.isAchievementB && <AchievementBArtwork right={isRight} name={formname || ""} city={formcity}
                   flipped={awardFlipped} onFlip={flipAward} portrait={ImageRank} sticker={awardSticker} title={awardTitle} prize={awardPrize} />}
                 {artwork.showRecipient && (
@@ -2240,6 +2295,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                     {renderFooter}
                   </FooterTrack>
                 ) : renderFooter(Imagefooter, true)}
+                </>}
 
                 {meetingLayout && (
                   <>
@@ -2283,18 +2339,17 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
               aria-hidden="true"
             >
               {!dismissedFlipHints.rank && rankHint && (
-                <FlipTapHint
-                  target="rank"
+                <FlipTapHint target="rank"
                   position={rankHint}
                   {...FLIP_HINTS.rank}
                 />
               )}
 
               {!dismissedFlipHints.profile && flipHintPositions.profile && (
-                <FlipTapHint
-                  target="profile"
+                <FlipTapHint target="profile"
                   position={flipHintPositions.profile}
                   {...FLIP_HINTS.profile}
+                  topf={premium ? 2 : FLIP_HINTS.profile.topf}
                 />
               )}
             </div>
@@ -2333,6 +2388,16 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
             </div>
           )}
         </div>
+        {!previewOnly && premium && !premiumReady && (
+          <div className="text-center text-sm" role="status">
+            {!premiumFooterUrl || !premiumPlateUrl ? "This design is missing its footer or name badge. Choose another design." :
+              premiumFooterStatus === "failed" || premiumPlateStatus === "failed" ?
+                <button onClick={() => { if (premiumFooterStatus === "failed") retryPremiumFooter(); if (premiumPlateStatus === "failed") retryPremiumPlate(); }}>Retry artwork</button> :
+              !mlmForm?.achiever?.image || rankImageStatus === "failed" ? <button onClick={() => navigate("/mlmform")}>Choose achiever photo</button> :
+              [daysStatus, familyStatus].includes("failed") ? "Trip artwork could not load. Reopen the design to retry." :
+              profileStatus === "failed" ? "Choose your profile photo again." : "Preparing poster…"}
+          </div>
+        )}
         {!previewOnly && template.isTrendingMotivation && !motivationReady && (
           <div className="text-center text-sm" role="status">
             {!motivationBadgeUrl ? "This design is missing its badge. Choose another design." :
@@ -2438,7 +2503,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                 type="button"
                 title="Download"
                 aria-label="Download"
-                onClick={openDownload}
+                onClick={() => openDownload()}
                 aria-busy={checkingPoster}
                 disabled={!canExport || musicExporting || checkingPoster}
                 className="flex h-11 w-11 items-center justify-center rounded-full bg-[#2F80EA] text-white shadow-[0_10px_22px_rgba(44,115,232,0.28)] transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
@@ -2460,6 +2525,13 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
               </button>
             </div>
           </div>
+
+          {activeTabFromList === "image" && !selectedMusic && (
+            <button type="button" className="mx-auto my-2 block rounded-xl border border-border px-4 py-2 text-sm font-semibold text-foreground disabled:opacity-45"
+              disabled={!canExport || checkingPoster || musicExporting} onClick={() => openDownload(true)}>
+              Schedule with Meta
+            </button>
+          )}
 
           <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
 
@@ -2533,6 +2605,8 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
           {/* ── Caption modal ───────────────────────────────────────────── */}
           <CaptionModal
+            key={String(captionModalOpen) + String(scheduleWithMeta)}
+            scheduleWithMeta={scheduleWithMeta}
             isOpen={captionModalOpen}
             onClose={() => setCaptionModalOpen(false)}
             onDownload={activeExportFn}

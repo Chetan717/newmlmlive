@@ -18,6 +18,7 @@ export const HOME_CATEGORY_ITEMS = Object.freeze([
   { type: "Product", label: "Product", Icon: PackageOpen },
   { type: "Motivational", label: "Motivational", Icon: Volume2 },
   { type: "Bonanza", label: "Bonanza", Icon: Gift },
+  { type: "Bonanza_Premium", label: "Bonanza Premium", Icon: Gift },
   { type: "Meeting", label: "Meeting", Icon: Monitor },
   { type: "Income", label: "Income", Icon: Banknote },
   { type: "Welcome_Closing", label: "Welcome & Closing", Icon: Trophy },

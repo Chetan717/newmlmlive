@@ -10,6 +10,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -19,6 +20,7 @@ import { COLLECTIONS } from "../collections";
 import {
   clearCompanyScopedStorage,
   clearMlmProfileStorage,
+  getMlmProfileFromStorage,
   saveMlmProfileToStorage,
 } from "../utils/companyStorage";
 import { COMPANY_SELECTION_LOCKED_CODE } from "../utils/companyChangePolicy";
@@ -38,7 +40,11 @@ import {
   hasCompleteCompanyIdentity,
 } from "../utils/mlmProfileCompanyIdentity";
 
+import { hasDemoAccess, isDemoCompany, isDemoProfile } from "../utils/demoCompanyAccess";
+
 const SelectedCompanyContext = createContext({
+  demoAllowed: false,
+  companyUnavailable: false,
   selectedCompany: null,
   loading: true,
   selectCompany: async () => {},
@@ -81,12 +87,15 @@ async function repairMlmProfileCompanyIdentity(profile, company) {
 
   const repairedProfile = { ...profile, ...patch, id: profileId };
   invalidateVerifiedMlmProfileCache();
-  saveMlmProfileToStorage(repairedProfile);
   return repairedProfile;
 }
 
 export function SelectedCompanyProvider({ children }) {
   const { user, identity, loading: authLoading } = useAuth();
+  const demoAllowed = useMemo(() => hasDemoAccess(user, identity), [user, identity]);
+  const account = JSON.stringify([user?.uid, identity?.mobileNo, demoAllowed]);
+  const activeAccount = useRef(account);
+  const [companyUnavailable, setCompanyUnavailable] = useState(false);
   const [selectedCompany, setSelectedCompany] = useState(null);
   const [loading, setLoading] = useState(true);
   const selectionRequestVersionRef = useRef(0);
@@ -95,6 +104,18 @@ export function SelectedCompanyProvider({ children }) {
   const commitSelectedCompany = useCallback((company, reason) => {
     const previousCompanyId = selectedCompanyIdRef.current;
     const nextCompanyId = company?.id || "";
+
+    // The sales form can open a preview before the full editor fetch runs.
+    // Do not re-use a preview from a different account's company.
+    if (nextCompanyId && previousCompanyId !== nextCompanyId) {
+      try {
+        const seed = JSON.parse(sessionStorage.getItem("editorTemplateSeed") || "null");
+        if (seed?.companyId && seed.companyId !== nextCompanyId) {
+          sessionStorage.removeItem("editorTemplateSeed");
+          localStorage.removeItem("selType");
+        }
+      } catch { /* Storage may be disabled in a WebView. */ }
+    }
 
     if (previousCompanyId !== nextCompanyId) {
       // Home and All Templates are keep-alive pages. Invalidate their React
@@ -119,7 +140,33 @@ export function SelectedCompanyProvider({ children }) {
     try { sessionStorage.removeItem("selectedCompany"); } catch {}
   }, []);
 
+  // Hide a previous account synchronously. Old async reads may still finish,
+  // but must not restore its profile, caches or company after an account switch.
+  useLayoutEffect(() => {
+    const switched = activeAccount.current !== account;
+    activeAccount.current = account;
+    if (switched) {
+      selectionRequestVersionRef.current += 1;
+      if (selectedCompanyIdRef.current) clearCompanyScopedStorage();
+      setLoading(true);
+      setCompanyUnavailable(false);
+      commitSelectedCompany(null, "account-changed");
+    }
+    if (!authLoading && !demoAllowed && isDemoProfile(getMlmProfileFromStorage())) {
+      clearCompanyScopedStorage();
+    }
+  }, [account, authLoading, commitSelectedCompany, demoAllowed]);
+
+  const denyCompany = useCallback((locked) => {
+    clearPendingCompanySelection(user?.uid);
+    clearCompanyScopedStorage();
+    setCompanyUnavailable(locked);
+    commitSelectedCompany(null, "company-unavailable");
+    return null;
+  }, [commitSelectedCompany, user?.uid]);
+
   const loadSelection = useCallback(async () => {
+    if (account !== activeAccount.current) return null;
     const requestVersion = ++selectionRequestVersionRef.current;
     if (!user) {
       if (requestVersion === selectionRequestVersionRef.current) {
@@ -145,11 +192,8 @@ export function SelectedCompanyProvider({ children }) {
           user.uid,
           identity.mobileNo,
         );
-        if (verifiedProfile) {
-          saveMlmProfileToStorage(verifiedProfile);
-        } else {
-          clearMlmProfileStorage();
-        }
+        if (requestVersion !== selectionRequestVersionRef.current) return null;
+        if (!demoAllowed && isDemoProfile(verifiedProfile)) return denyCompany(true);
       }
 
       // A completed MLM profile is the server-backed source of truth. Before
@@ -159,13 +203,26 @@ export function SelectedCompanyProvider({ children }) {
       let profileCompanyIdentity = getProfileCompanyIdentity(verifiedProfile);
       const profileCompanyId = profileCompanyIdentity.companyId || null;
       const pendingCompanyId = readPendingCompanySelection(user.uid);
-      const companyId =
-        profileCompanyId || pendingCompanyId;
+      const companyId = profileCompanyId || pendingCompanyId;
 
       const company = await readCompany(
         companyId,
         profileCompanyIdentity.companyName,
       );
+      if (requestVersion !== selectionRequestVersionRef.current) return null;
+      if (!demoAllowed && isDemoCompany(company)) {
+        // A pending choice is disposable. A completed company profile is locked.
+        return denyCompany(Boolean(profileCompanyId));
+      }
+      // A missing company document cannot authorize a cached/renamed company.
+      if (profileCompanyId && !company) {
+        clearMlmProfileStorage();
+        setCompanyUnavailable(true);
+        return commitSelectedCompany(null, "company-missing");
+      }
+      setCompanyUnavailable(false);
+      if (verifiedProfile) saveMlmProfileToStorage(verifiedProfile);
+      else clearMlmProfileStorage();
       if (
         verifiedProfile &&
         company &&
@@ -175,6 +232,8 @@ export function SelectedCompanyProvider({ children }) {
           verifiedProfile,
           company,
         );
+        if (requestVersion !== selectionRequestVersionRef.current) return null;
+        saveMlmProfileToStorage(verifiedProfile);
         profileCompanyIdentity = getProfileCompanyIdentity(verifiedProfile);
       }
       if (hasCompleteCompanyIdentity(profileCompanyIdentity)) {
@@ -189,6 +248,7 @@ export function SelectedCompanyProvider({ children }) {
       return company;
     } catch (error) {
       if (requestVersion === selectionRequestVersionRef.current) {
+        setCompanyUnavailable(true);
         commitSelectedCompany(null, "company-load-failed");
       }
       throw error;
@@ -197,7 +257,7 @@ export function SelectedCompanyProvider({ children }) {
         setLoading(false);
       }
     }
-  }, [commitSelectedCompany, identity?.mobileNo, user]);
+  }, [account, commitSelectedCompany, demoAllowed, denyCompany, identity?.mobileNo, user]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -206,6 +266,10 @@ export function SelectedCompanyProvider({ children }) {
 
   const selectCompany = useCallback(
     async (company) => {
+      if (account !== activeAccount.current || companyUnavailable || (!demoAllowed && isDemoCompany(company))) {
+        throw new Error("Company unavailable.");
+      }
+      const requestVersion = selectionRequestVersionRef.current;
       const companyIdentity = getSelectedCompanyIdentity(company);
       if (!user?.uid || !hasCompleteCompanyIdentity(companyIdentity)) {
         throw new Error("Authenticated user and company are required.");
@@ -215,22 +279,27 @@ export function SelectedCompanyProvider({ children }) {
         throw new Error("Verified mobile number is required.");
       }
 
-      const verifiedProfile = await getVerifiedMlmProfile(
-        user.uid,
-        identity.mobileNo,
-      );
+      // Verify the selected ID even when the cached card used an old name.
+      // Reuse the resulting company document for the rest of this session.
+      const verifiedProfile = await getVerifiedMlmProfile(user.uid, identity.mobileNo);
+      if (requestVersion !== selectionRequestVersionRef.current) throw new Error("Session changed.");
+      const currentCompany = await readCompany(companyIdentity.companyId);
+      if (requestVersion !== selectionRequestVersionRef.current || !currentCompany?.name ||
+          !currentCompany.active || !currentCompany.launched ||
+          (!demoAllowed && isDemoCompany(currentCompany))) {
+        throw new Error("Company unavailable.");
+      }
+      const normalizedCompany = { ...currentCompany, designation: currentCompany.profile || [] };
       if (verifiedProfile) {
+        if (!demoAllowed && isDemoProfile(verifiedProfile)) {
+          denyCompany(true);
+          throw new Error("Company unavailable.");
+        }
         const profileCompanyIdentity = getProfileCompanyIdentity(verifiedProfile);
         if (!hasCompleteCompanyIdentity(profileCompanyIdentity)) {
-          const normalizedCompany = {
-            ...company,
-            id: companyIdentity.companyId,
-            name: companyIdentity.companyName,
-          };
-          await repairMlmProfileCompanyIdentity(
-            verifiedProfile,
-            normalizedCompany,
-          );
+          const repaired = await repairMlmProfileCompanyIdentity(verifiedProfile, normalizedCompany);
+          if (requestVersion !== selectionRequestVersionRef.current) throw new Error("Session changed.");
+          saveMlmProfileToStorage(repaired);
           clearPendingCompanySelection(user.uid);
           selectionRequestVersionRef.current += 1;
           return commitSelectedCompany(
@@ -249,11 +318,6 @@ export function SelectedCompanyProvider({ children }) {
         throw error;
       }
 
-      const normalizedCompany = {
-        ...company,
-        id: companyIdentity.companyId,
-        name: companyIdentity.companyName,
-      };
       const previousCompanyId = selectedCompanyIdRef.current;
       if (previousCompanyId && previousCompanyId !== normalizedCompany.id) {
         // Discard company-specific drafts before switching an unfinished
@@ -261,13 +325,12 @@ export function SelectedCompanyProvider({ children }) {
         clearCompanyScopedStorage();
       }
 
-      // The company object came from the freshly loaded Firestore directory.
-      // Save only its public id; the full document is re-read on app startup.
+      // Persist only the verified ID. On restart the current document is read again.
       savePendingCompanySelection(user.uid, normalizedCompany.id);
       selectionRequestVersionRef.current += 1;
       return commitSelectedCompany(normalizedCompany, "company-selected");
     },
-    [commitSelectedCompany, identity?.mobileNo, user],
+    [account, commitSelectedCompany, companyUnavailable, demoAllowed, denyCompany, identity?.mobileNo, user],
   );
 
   const clearCompanySelection = useCallback(async () => {
@@ -299,10 +362,14 @@ export function SelectedCompanyProvider({ children }) {
     [commitSelectedCompany, user],
   );
 
+  const switching = activeAccount.current !== account;
   const value = useMemo(
     () => ({
-      selectedCompany,
-      loading: authLoading || loading,
+      demoAllowed,
+      companyUnavailable: !switching && companyUnavailable,
+      selectedCompany: switching || companyUnavailable || (!demoAllowed && isDemoCompany(selectedCompany))
+        ? null : selectedCompany,
+      loading: authLoading || loading || switching,
       selectCompany,
       clearCompanySelection,
       deleteProfileAndCompanySelection,
@@ -310,6 +377,9 @@ export function SelectedCompanyProvider({ children }) {
     }),
     [
       authLoading,
+      switching,
+      demoAllowed,
+      companyUnavailable,
       clearCompanySelection,
       deleteProfileAndCompanySelection,
       loadSelection,

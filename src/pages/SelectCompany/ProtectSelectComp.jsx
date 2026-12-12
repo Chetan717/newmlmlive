@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Navigate, useLocation } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import { useAuth } from "../../Auth/AuthContext";
 import {
   getMlmProfileFromStorage,
@@ -13,12 +13,13 @@ import {
   getProfileCompanyIdentity,
   hasCompleteCompanyIdentity,
 } from "../../utils/mlmProfileCompanyIdentity";
+import { isDemoProfile } from "../../utils/demoCompanyAccess";
 import { isProfileDeletedNavigation } from "../../utils/profileDeletionNavigation";
 
 export default function ProtectSelectComp({ children }) {
   const location = useLocation();
   const { user, identity, loading } = useAuth();
-  const { selectedCompany, loading: companyLoading } = useSelectedCompany();
+  const { selectedCompany, loading: companyLoading, demoAllowed, companyUnavailable, refreshCompany } = useSelectedCompany();
   const storedProfile = getMlmProfileFromStorage();
   const hasMlmProfile = hasMlmProfileInStorage();
   const needsCompanyRepair =
@@ -33,7 +34,7 @@ export default function ProtectSelectComp({ children }) {
       setChangeAccess("idle");
       return;
     }
-    if (loading || companyLoading || !user) return;
+    if (loading || companyLoading || companyUnavailable || !user) return;
 
     if (hasMlmProfile) {
       setChangeAccess("locked");
@@ -53,6 +54,10 @@ export default function ProtectSelectComp({ children }) {
       .then((profile) => {
         if (cancelled) return;
         if (profile) {
+          if (!demoAllowed && isDemoProfile(profile)) {
+            void refreshCompany().catch(() => {});
+            return;
+          }
           saveMlmProfileToStorage(profile);
           setChangeAccess("locked");
         } else {
@@ -69,6 +74,9 @@ export default function ProtectSelectComp({ children }) {
     };
   }, [
     companyLoading,
+    companyUnavailable,
+    demoAllowed,
+    refreshCompany,
     hasMlmProfile,
     identity?.mobileNo,
     isChangeRequest,
@@ -78,6 +86,21 @@ export default function ProtectSelectComp({ children }) {
 
   if (loading) return null;
   if (!user) return <Navigate to="/login" replace />;
+
+  // An existing locked profile must not be deleted or silently reassigned.
+  // Keep the company name, contacts and artwork out of this screen.
+  if (companyUnavailable || (!companyLoading && !demoAllowed && isDemoProfile(storedProfile))) {
+    return (
+      <main className="grid min-h-[100dvh] place-content-center gap-4 bg-background p-6 text-center text-foreground">
+        <h1 className="text-xl font-semibold">Company unavailable</h1>
+        <p className="max-w-sm text-sm">Please retry. If this continues, contact support to check your profile.</p>
+        <button type="button" disabled={companyLoading} className="rounded-xl bg-accent p-3 text-accent-foreground"
+          onClick={() => void refreshCompany().catch(() => {})}>{companyLoading ? "Checking…" : "Retry"}</button>
+        <a className="font-medium text-accent" href="https://wa.me/919341947815" target="_blank" rel="noopener noreferrer">Contact support</a>
+        <Link className="text-sm underline" to="/logout" replace>Log out</Link>
+      </main>
+    );
+  }
 
   // Profile deletion already cleared the company/profile state before this
   // navigation is issued. Do not let a stale company bootstrap/loading render
@@ -100,7 +123,7 @@ export default function ProtectSelectComp({ children }) {
   // which stays locked for every existing MLM Profile.
   if (needsCompanyRepair) return children;
 
-  if (hasMlmProfile || selectedCompany) {
+  if (selectedCompany) {
     return <Navigate to="/" replace />;
   }
 

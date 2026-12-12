@@ -36,6 +36,7 @@ export const GENERAL_SELECT_TYPES2 = [
 const NO_FOOTER_TYPES = new Set([
   ...RANK_PROMOTION_TYPES,
   "Bonanza",
+  "Bonanza_Premium",
   "Domestic_Trip",
   "Welcome_Closing",
   "Achievements",

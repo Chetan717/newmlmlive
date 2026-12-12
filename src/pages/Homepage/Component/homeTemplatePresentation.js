@@ -37,6 +37,11 @@ export const HOME_SECTION_DEFINITIONS = Object.freeze([
     entries: [{ type: "Bonanza" }],
   },
   {
+    id: "bonanza-premium",
+    title: "Bonanza Premium",
+    entries: [{ type: "Bonanza_Premium" }],
+  },
+  {
     id: "domestic-trip",
     title: "Domestic Trip",
     entries: [{ type: "Domestic_Trip" }],

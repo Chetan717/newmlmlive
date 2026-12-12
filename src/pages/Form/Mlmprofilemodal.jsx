@@ -27,6 +27,7 @@ import { toast, Button } from "@heroui/react";
 import { useNavigate, useLocation } from "react-router";
 import photoupload from "./photoupload.png";
 import { COLLECTIONS } from "../../collections";
+import { isDemoProfile } from "../../utils/demoCompanyAccess";
 import { saveMlmProfileToStorage } from "../../utils/companyStorage";
 import { useSelectedCompany } from "../../Context/SelectedCompanyContext";
 import { PAGE_REFRESH_EVENT } from "../../utils/pageRefresh";
@@ -545,6 +546,7 @@ export default function MLMProfilePage() {
   const navigate = useNavigate();
   const {
     selectedCompany: companyData,
+    demoAllowed,
     loading: loadingCompany,
     refreshCompany,
     deleteProfileAndCompanySelection,
@@ -727,6 +729,12 @@ export default function MLMProfilePage() {
           id: profileDoc.id,
         })),
       );
+      if (String(getUserMlm()?.mobileNo || "").trim() !== userMobile) return;
+      if (data && !demoAllowed && isDemoProfile(data)) {
+        invalidateVerifiedMlmProfileCache();
+        await refreshCompany();
+        return;
+      }
       if (data) {
         setExistingDocId(data.id);
         setProfileLookupState("existing");
@@ -790,7 +798,7 @@ export default function MLMProfilePage() {
     } finally {
       setLoadingProfile(false);
     }
-  }, [signupName, userMobile]);
+  }, [demoAllowed, refreshCompany, signupName, userMobile]);
 
   // ── Fetch on mount ─────────────────────────────────────────
   useEffect(() => {

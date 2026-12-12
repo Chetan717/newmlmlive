@@ -70,13 +70,12 @@ export function useAmountImages(isClosing) {
 }
 
 function useTopUplineImage(url) {
-  const [image] = useResilientCanvasImage(getProfileReadCandidates(url || ""));
-  return image;
+  return useResilientCanvasImage(getProfileReadCandidates(url || ""));
 }
 
 // All 15 slots load in a fixed hook order as photos are added or removed.
-export function useTopUplineImages(urls) {
-  return [
+export function useTopUplineAssets(urls) {
+  const slots = [
     useTopUplineImage(urls?.[0]),
     useTopUplineImage(urls?.[1]),
     useTopUplineImage(urls?.[2]),
@@ -93,4 +92,12 @@ export function useTopUplineImages(urls) {
     useTopUplineImage(urls?.[13]),
     useTopUplineImage(urls?.[14]),
   ];
+  return {
+    images: slots.map(([image]) => image),
+    loading: slots.some(([, status]) => status === "loading" || status === "retrying"),
+  };
+}
+
+export function useTopUplineImages(urls) {
+  return useTopUplineAssets(urls).images;
 }

@@ -76,9 +76,9 @@ export default function Sidebar({
   const navigate = useNavigate();
   const location = useLocation();
   const { theme } = useGeneralData();
-  const { selectedCompany } = useSelectedCompany();
+  const { selectedCompany, loading: companyLoading } = useSelectedCompany();
 
-  const [selectedProfile, setSelectedProfile] = useState(() =>
+  const [storedProfile, setSelectedProfile] = useState(() =>
     getMlmProfileFromStorage(),
   );
 
@@ -89,6 +89,8 @@ export default function Sidebar({
       window.removeEventListener(MLM_PROFILE_CHANGED_EVENT, syncProfile);
   }, []);
 
+  const selectedProfile = !companyLoading && selectedCompany?.id &&
+    (storedProfile?.companyId || storedProfile?.company_id) === selectedCompany.id ? storedProfile : null;
   const companyName =
     selectedCompany?.name || selectedProfile?.companyName || "MLM LIVE";
   const companyLogo = getCompanyLogoUrl(

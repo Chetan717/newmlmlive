@@ -35,6 +35,7 @@ const TYPE_GROUPS = [
     "Motivational",
     ...RANK_PROMOTION_TYPES,
     "Bonanza",
+    "Bonanza_Premium",
     "Domestic_Trip",
     "Welcome_Closing",
     "Training",

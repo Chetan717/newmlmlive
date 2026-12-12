@@ -28,6 +28,8 @@ import {
 } from "./companyListUtils";
 import { getSelectedCompanyIdentity } from "../../utils/mlmProfileCompanyIdentity";
 
+import { isDemoCompany, visibleCompanies as allowedCompanies } from "../../utils/demoCompanyAccess";
+
 const COMPANY_CACHE_TTL_MS = 5 * 60 * 1000;
 let companyDirectoryCache = null;
 let companyDirectoryRequest = null;
@@ -43,6 +45,7 @@ const normalizeCompany = (companyDoc) => {
   return {
     id: identity.companyId,
     name,
+    demoOnly: isDemoCompany(data),
     searchKey: normalizeCompanySearch(name),
     address: data?.address || "",
     owner: data?.owner || "",
@@ -94,13 +97,18 @@ export default function SelectComp() {
   const location = useLocation();
   const {
     selectedCompany: currentCompany,
+    demoAllowed,
     selectCompany,
   } = useSelectedCompany();
   const isChangeMode = isCompanyChangeRequest(location.search);
 
-  const [companies, setCompanies] = useState([]);
+  // The Firestore request/cache is shared. Filter for the current verified
+  // account before computing search results, section counts or pagination.
+  const [directory, setDirectory] = useState([]);
+  const companies = useMemo(() => allowedCompanies(directory, demoAllowed), [directory, demoAllowed]);
   const [search, setSearch] = useState("");
-  const [selectedCompany, setSelectedCompany] = useState(null);
+  const [selection, setSelectedCompany] = useState(null);
+  const selectedCompany = selection && (demoAllowed || !isDemoCompany(selection)) ? selection : null;
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [visibleCount, setVisibleCount] = useState(COMPANY_BATCH_SIZE);
@@ -119,7 +127,7 @@ export default function SelectComp() {
       if (!mountedRef.current || requestVersion !== requestVersionRef.current) {
         return;
       }
-      setCompanies(data);
+      setDirectory(data);
       setSelectedCompany((current) => {
         if (!current) return null;
         return data.find((company) => company.id === current.id) || null;

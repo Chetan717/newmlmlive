@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router";
 import { useAuth } from "../../Auth/AuthContext";
-import { getUser } from "../../utils/authStorage";
+import { isDemoProfile } from "../../utils/demoCompanyAccess";
 import {
   getMlmProfileFromStorage,
   hasMlmProfileInStorage,
@@ -15,11 +15,11 @@ import {
 } from "../../utils/mlmProfileCompanyIdentity";
 
 export default function ProtectMlmProfile({ children, requireProfile = false }) {
-  const { user, loading } = useAuth();
-  const { selectedCompany, loading: companyLoading } = useSelectedCompany();
-  const [serverProfileState, setServerProfileState] = useState(
-    requireProfile ? "checking" : "not-required",
-  );
+  const { user, identity, loading } = useAuth();
+  const { selectedCompany, loading: companyLoading, demoAllowed, companyUnavailable, refreshCompany } = useSelectedCompany();
+  const [verification, setVerification] = useState(null);
+  const scope = JSON.stringify([user?.uid, identity?.mobileNo, selectedCompany?.id]);
+  const serverProfileState = verification?.scope === scope ? verification.status : "checking";
   const storedProfile = getMlmProfileFromStorage();
   const hasMlmProfile = hasMlmProfileInStorage();
   const needsCompanyRepair =
@@ -27,11 +27,12 @@ export default function ProtectMlmProfile({ children, requireProfile = false }) 
     !hasCompleteCompanyIdentity(getProfileCompanyIdentity(storedProfile));
 
   useEffect(() => {
-    if (!requireProfile || loading || !user) return;
+    if (!requireProfile || loading || companyLoading || !user || !selectedCompany) return;
     let cancelled = false;
+    const setServerProfileState = status => setVerification({ scope, status });
 
     const verifyProfile = async () => {
-      const mobile = getUser()?.mobileNo;
+      const mobile = identity?.mobileNo;
       if (!mobile) {
         if (!cancelled) setServerProfileState("missing");
         return;
@@ -42,6 +43,12 @@ export default function ProtectMlmProfile({ children, requireProfile = false }) 
         if (cancelled) return;
         if (!profile) {
           setServerProfileState("missing");
+          return;
+        }
+        if ((!demoAllowed && isDemoProfile(profile)) ||
+            (hasCompleteCompanyIdentity(profile) && getProfileCompanyIdentity(profile).companyId !== selectedCompany.id)) {
+          // Re-resolve the company's current document before opening the editor.
+          await refreshCompany();
           return;
         }
         saveMlmProfileToStorage(profile);
@@ -58,10 +65,13 @@ export default function ProtectMlmProfile({ children, requireProfile = false }) 
 
     verifyProfile();
     return () => { cancelled = true; };
-  }, [loading, requireProfile, user]);
+  }, [loading, companyLoading, demoAllowed, identity?.mobileNo, refreshCompany, requireProfile, scope, selectedCompany, user]);
 
   if (loading || companyLoading) return null;
   if (!user) return <Navigate to="/login" replace />;
+  if (companyUnavailable || !selectedCompany || (!demoAllowed && isDemoProfile(storedProfile))) {
+    return <Navigate to="/selectcomp" replace />;
+  }
   if (requireProfile && serverProfileState === "checking") return null;
   if (
     (requireProfile && serverProfileState === "company-repair-required") ||
@@ -74,13 +84,7 @@ export default function ProtectMlmProfile({ children, requireProfile = false }) 
     return <Navigate to="/" replace />;
   }
   if (requireProfile && serverProfileState === "missing") {
-    return selectedCompany
-      ? <Navigate to="/mlmprofile" replace />
-      : <Navigate to="/selectcomp" replace />;
+    return <Navigate to="/mlmprofile" replace />;
   }
-  if (hasMlmProfile) return children;
-  if (selectedCompany && !requireProfile) return children;
-  if (selectedCompany) return <Navigate to="/mlmprofile" replace />;
-
-  return <Navigate to="/selectcomp" replace />;
+  return children;
 }

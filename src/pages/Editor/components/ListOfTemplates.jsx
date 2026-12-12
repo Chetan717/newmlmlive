@@ -908,9 +908,10 @@ export default function ListOfTemplates({
               );
             }
 
-            if (filterCompanyId && selType?.MainType === "MLM") {
-              constraints.push(where("Company", "==", filterCompanyId));
-            }
+            // Legacy drafts can omit MainType. This branch is for MLM
+            // templates, so a fallback must never query across companies.
+            if (!filterCompanyId) throw new Error("Select your company first.");
+            constraints.push(where("Company", "==", filterCompanyId));
 
             const q = query(
               collection(db, COLLECTIONS.MLMTEMPLATE),
@@ -935,6 +936,10 @@ export default function ListOfTemplates({
           }
         }
 
+        items = items.filter(({ _template }) => {
+          const owner = _template?.Company || _template?.company;
+          return !owner || _template.MainType === "General" || owner === filterCompanyId;
+        });
         if (filterType === "Achievements_B" && selType?.id) {
           items = items.filter(item => String(item._template?.id) === String(selType.id));
         }
