@@ -5,13 +5,72 @@ import { markVideoReturn, hasVideoReturn, clearVideoReturn, videoMembershipResul
 import MembershipPrompt from "../Subscription/MembershipPrompt";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Film, Play, MessageCircle, Plus, ChevronRight, RefreshCw, Check, Clock, Download, RotateCw, Clapperboard, Coins, SlidersHorizontal, CloudUpload, Sparkles, CircleHelp, Crown, Scissors, CheckCircle2, Layers } from "lucide-react";
+import { ArrowLeft, LoaderCircle, Film, Play, MessageCircle, Plus, ChevronRight, RefreshCw, Check, Clock, Download, RotateCw, Clapperboard, Coins, SlidersHorizontal, CloudUpload, Sparkles, Crown, Scissors, CheckCircle2, Layers } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { api } from "./uploads";
-import { customerServiceRead, videoHomeReadEnabled } from "../../services/customerServiceRead";
-import { newVideoRequestId } from "./videoRequestId.mjs";
+import { openMembershipBrowser } from "../../services/membershipHandoff";
+import { membershipUpdateRequired, MEMBERSHIP_UPDATE_URL, openMembershipUpdate } from "../../services/membershipVersionGate.mjs";
 import NewRequest from "./NewRequest";
+import { getUser, VERIFIED_USER_CHANGED_EVENT } from "../../utils/authStorage";
+import { getSupportWhatsAppUrl } from "../../utils/marketingSupport.js";
 import "./Video.css";
+function ActivateVideoButton({ onBrowserLaunch }) {
+  const navigate = useNavigate();
+  const active = useRef(null);
+  const generation = useRef(0);
+  const manual = useRef(null);
+  const [phase, setPhase] = useState("idle");
+  const [message, setMessage] = useState("");
+  useEffect(() => () => { generation.current++; active.current = null; manual.current = null; }, []);
+
+  async function openPlans() {
+    if (active.current) return;
+    setMessage("");
+    if (!isAppWebView()) { navigate("/subscription"); return; }
+    if (membershipUpdateRequired()) { setPhase("update"); return; }
+    const uid = auth.currentUser?.uid;
+    if (!uid) { setMessage("Sign in again to open plans."); return; }
+    const fallback = manual.current;
+    manual.current = null;
+    const version = fallback?.uid === uid ? generation.current : ++generation.current;
+    const attempt = {};
+    active.current = attempt;
+    const current = () => generation.current === version && auth.currentUser?.uid === uid;
+    setPhase("opening");
+    try {
+      markVideoReturn(window.localStorage, uid);
+      onBrowserLaunch();
+      const result = fallback?.uid === uid ? fallback.open() : await openMembershipBrowser(current);
+      if (!current()) return;
+      if (result?.openFromTap) {
+        manual.current = { uid, open: result.openFromTap };
+        // The handoff validates the original attempt when this callback is used.
+        setPhase("manual");
+      } else {
+        setPhase("idle");
+        if (!result?.acknowledged) setMessage("If plans did not open, tap again.");
+      }
+    } catch (error) {
+      if (active.current === attempt) {
+        setMessage(error?.message || "Could not open plans. Please try again.");
+        setPhase("idle");
+      }
+    } finally {
+      if (active.current === attempt) { active.current = null; setPhase(p => p === "opening" ? "idle" : p); }
+    }
+  }
+  return <div>
+    {phase === "update"
+      ? <a className="primary ve-credit-cta" href={MEMBERSHIP_UPDATE_URL} onClick={openMembershipUpdate}>Update app to open plans</a>
+      : <button type="button" className="primary ve-credit-cta" disabled={phase === "opening"}
+          aria-busy={phase === "opening"} onClick={openPlans}>
+          {phase === "opening" ? <LoaderCircle className="animate-spin" size={19} aria-hidden="true"/> : <Crown size={19} aria-hidden="true"/>}
+          <span role="status">{phase === "opening" ? "Opening plans…" : phase === "manual" ? "Open in browser" : "Activate Video Service"}</span>
+        </button>}
+    {message && <small role="status">{message}</small>}
+  </div>;
+}
+
 function drivePreview(link) {
   let u;
   try { u = new URL(link); } catch { return undefined; }
@@ -33,8 +92,24 @@ const duration = (n) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String
 const labels = {"Under Review":"For review", "Correction Requested":"Revision", Completed:"Completed", Editing:"In progress", Downloaded:"In progress"};
 function Status({value}) { return <b className="ve-status" data-status={value}>{value === "Completed" ? <Check size={13}/> : value === "Correction Requested" ? <RotateCw size={12}/> : <Clock size={12}/>} {labels[value] || value}</b>; }
 function Support({ info, id }) {
+  const readUrl = () => getSupportWhatsAppUrl(getUser());
+  const [supportUrl, setSupportUrl] = useState(readUrl);
+  useEffect(() => {
+    const sync = () => setSupportUrl(getSupportWhatsAppUrl(getUser()));
+    sync();
+    window.addEventListener(VERIFIED_USER_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(VERIFIED_USER_CHANGED_EVENT, sync);
+  }, []);
   const text = `Hello MLMLive Video Editing Team, I am ${info.name}. I need help with my video editing ${id ? "request " + id : "service"}.`;
-  return info.support ? <a className="ve-support" target="_blank" rel="noreferrer" href={"https://wa.me/" + info.support + "?text=" + encodeURIComponent(text)} onClick={e=>nativeVideoLinkClick(e,e.currentTarget.href)}><span className="ve-support-icon"><MessageCircle size={25}/></span><span><strong>Need Help?</strong><small>Contact our support on WhatsApp</small></span><ChevronRight size={20}/></a> : <div className="ve-support"><CircleHelp size={22}/><span><strong>Need Help?</strong><small>WhatsApp support number is pending setup.</small></span></div>;
+  const href = `${supportUrl}?text=${encodeURIComponent(text)}`;
+  return (
+    <a className="ve-support" target="_blank" rel="noopener noreferrer" href={href}
+      onClick={event => nativeVideoLinkClick(event, event.currentTarget.href)}>
+      <span className="ve-support-icon"><MessageCircle size={25}/></span>
+      <span><strong>Need Help?</strong><small>Contact our support on WhatsApp</small></span>
+      <ChevronRight size={20}/>
+    </a>
+  );
 }
 function Thumb({row, large=false, onPlay}) {
   const body = <>{row.thumbnail ? <img src={row.thumbnail} alt="Original clip thumbnail" loading="lazy"/> : <Film size={large?48:26}/>} {onPlay && <span className="ve-play"><Play fill="currentColor" size={large?28:14}/></span>}{row.duration>0 && <small className="ve-duration">{duration(row.duration)}</small>}</>;
@@ -112,14 +187,6 @@ export default function VideoService() {
     return request;
   }
   async function refresh() {
-    if (videoHomeReadEnabled) {
-      const { info, firstPage } = await customerServiceRead("videoHome", status ? { status } : {});
-      setInfo(info);
-      setRows(firstPage.rows);
-      page(firstPage.cursor);
-      setPageError("");
-      return;
-    }
     await Promise.all([refreshBalance(), list()]);
   }
   function activateMembership() {
@@ -187,7 +254,7 @@ export default function VideoService() {
   }
   async function command(action, extras = {}) {
     const r = detail.row;
-    const send = (name, data = {}) => api(name, { id: r.id, version: r.version, op: newVideoRequestId(), ...data });
+    const send = (name, data = {}) => api(name, { id: r.id, version: r.version, op: crypto.randomUUID(), ...data });
     // Keep the server's review-version requirement; a deliberate final action
     // acknowledges review and then applies the decision to that same version.
     if (["approve", "correct"].includes(action) && r.reviewedVersion !== r.version)
@@ -277,7 +344,7 @@ export default function VideoService() {
         <article className={`ve-panel ve-credit${!b.eligible||b.available<=0?" ve-credit-action":""}`}>
           <div className="ve-credit-icon"><Coins size={25}/></div>
           <div className="ve-credit-copy"><strong>Video Credits</strong><div><b>{b.available}</b> Credits Available</div></div>
-          {b.eligible && b.available>0 ? <Link className="ve-outline ve-buy" to="/subscription">Manage Plan</Link> : <button type="button" className="primary ve-credit-cta" onClick={activateMembership}><Crown size={19} aria-hidden="true"/> {b.eligible ? (isAppWebView() ? "Membership Info" : "Buy Credits") : "Activate Video Service"}</button>}
+          {b.eligible && b.available>0 ? <Link className="ve-outline ve-buy" to="/subscription">Manage Plan</Link> : !b.eligible ? <ActivateVideoButton onBrowserLaunch={() => { membershipInterest.current = true; }}/> : <button type="button" className="primary ve-credit-cta" onClick={activateMembership}><Crown size={19} aria-hidden="true"/> {isAppWebView() ? "Membership Info" : "Buy Credits"}</button>}
         </article>
         {b.eligible&&b.available>0&&<button className="primary ve-new-request" onClick={()=>newForm(true)}><Plus size={23}/> New Video Request</button>}
         <div className="ve-list-heading"><h2>My Requests</h2><select aria-label="Filter requests by status" disabled={busy} value={status} onChange={e=>{const v=e.target.value;filter(v);setRows([]);page(null);setPageError("");work(()=>list(v));}}><option value="">All statuses</option>{info.statuses.map(s=><option key={s}>{s}</option>)}</select></div>
