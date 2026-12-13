@@ -103,7 +103,6 @@ const STRINGS = {
     "Plans": "प्लान",
     "Ask AI": "AI से पूछें",
     "Profile": "प्रोफ़ाइल",
-    "My Profile": "मेरी प्रोफ़ाइल",
     "Search templates": "टेम्पलेट खोजें",
     "Categories": "श्रेणियां",
     "See all": "सभी देखें",
@@ -485,25 +484,22 @@ const STRINGS = {
 
 const AppLanguageContext = createContext(null);
 
-function canonicalEnglish(text) {
-  if (!text) return text;
-  if (Object.prototype.hasOwnProperty.call(STRINGS.hi, text) ||
-      Object.prototype.hasOwnProperty.call(STRINGS.mr, text) ||
-      Object.prototype.hasOwnProperty.call(STRINGS.gu, text)) {
-    return text;
+// Build the reverse lookup once. Preserve the dictionary's precedence when
+// two labels share a translation, and prefer explicit English keys.
+const englishByLabel = new Map();
+for (const dictionary of Object.values(STRINGS)) {
+  for (const label of Object.keys(dictionary)) englishByLabel.set(label, label);
+}
+for (const dictionary of Object.values(STRINGS)) {
+  for (const [label, translated] of Object.entries(dictionary)) {
+    if (!englishByLabel.has(translated)) englishByLabel.set(translated, label);
   }
-  for (const code of ["hi", "mr", "gu"]) {
-    const found = Object.entries(STRINGS[code]).find(([, translated]) => translated === text);
-    if (found) return found[0];
-  }
-  return text;
 }
 
 function exactTranslate(text, language) {
-  if (!text) return text;
-  const source = canonicalEnglish(text);
-  if (language === "en") return source;
-  return STRINGS[language]?.[source] || source;
+  if (!text || !englishByLabel.has(text)) return text;
+  const source = englishByLabel.get(text);
+  return language === "en" ? source : STRINGS[language]?.[source] || source;
 }
 
 export function AppLanguageProvider({ children }) {
@@ -537,8 +533,9 @@ export function AppLanguageProvider({ children }) {
   useEffect(() => {
     if (typeof document === "undefined") return undefined;
 
-    const originalText = new WeakMap();
-    const originalPlaceholder = new WeakMap();
+    // React reuses the same text node as loading and status messages change.
+    // Only ignore our own last rendered value, never restore the first value.
+    const rendered = new WeakMap();
     let applying = false;
 
     const translateElement = (root) => {
@@ -567,9 +564,8 @@ export function AppLanguageProvider({ children }) {
           const raw = node.nodeValue || "";
           const trimmed = raw.trim();
           if (trimmed) {
-            if (!originalText.has(node)) originalText.set(node, canonicalEnglish(trimmed));
-            const source = originalText.get(node);
-            const translated = exactTranslate(source, language);
+            const translated = rendered.get(node) === trimmed ? trimmed : exactTranslate(trimmed, language);
+            rendered.set(node, translated);
             if (trimmed !== translated) {
               const left = raw.match(/^\s*/)?.[0] || "";
               const right = raw.match(/\s*$/)?.[0] || "";
@@ -582,12 +578,11 @@ export function AppLanguageProvider({ children }) {
         const elements = root.querySelectorAll?.("input[placeholder], textarea[placeholder]") || [];
         elements.forEach((el) => {
           if (el.closest("[data-no-ui-translate='true']")) return;
-          if (!originalPlaceholder.has(el)) {
-            originalPlaceholder.set(el, canonicalEnglish(el.getAttribute("placeholder") || ""));
-          }
-          const source = originalPlaceholder.get(el);
-          const translated = exactTranslate(source, language);
-          if (el.getAttribute("placeholder") !== translated) {
+          const current = el.getAttribute("placeholder") || "";
+          if (rendered.get(el) === current) return;
+          const translated = exactTranslate(current, language);
+          rendered.set(el, translated);
+          if (current !== translated) {
             el.setAttribute("placeholder", translated);
           }
         });

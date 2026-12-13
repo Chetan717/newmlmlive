@@ -11,6 +11,7 @@ export default function CaptionModal({
   achieverInfo,
   companyName,
 }) {
+  const [copyIssue, setCopyIssue] = useState(false);
   const [activeCat, setActiveCat] = useState(categories[0]?.id || "");
   const [copiedId, setCopiedId] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
@@ -38,6 +39,7 @@ export default function CaptionModal({
 
   const handleCopy = useCallback(
     async (post) => {
+      setCopyIssue(false);
       const text = buildFullText(post);
       try {
         await navigator.clipboard.writeText(text);
@@ -49,8 +51,10 @@ export default function CaptionModal({
         document.body.appendChild(ta);
         ta.focus();
         ta.select();
-        document.execCommand("copy");
+        let copied = false;
+        try { copied = document.execCommand("copy"); } catch { /* Manual selection is available. */ }
         document.body.removeChild(ta);
+        if (!copied) { setCopiedId(null); setExpandedId(post.id + activeCat); setCopyIssue(true); return; }
       }
       setCopiedId(post.id + activeCat);
       setTimeout(() => setCopiedId(null), 2000);
@@ -274,7 +278,7 @@ export default function CaptionModal({
         {/* ── Footer ── */}
         <div className="px-5 pt-3 pb-5 flex-shrink-0 border-t border-border">
           <p className="text-xs text-muted-foreground text-center mb-3">
-            Copy your caption above, then download your design.
+            {copyIssue ? "Select the caption text and copy it manually." : "Copy your caption above, then download your design."}
           </p>
           <button
             onClick={handleDownload}

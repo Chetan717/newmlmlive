@@ -10,7 +10,8 @@ import React, {
   useMemo,
 } from "react";
 import {
-  fetchGeneralTemplates,
+  loadHomeGroup,
+  mergeHomeRows,
   clearTemplateCache,
   TEMPLATE_GROUP_COUNT,
 } from "./Homepage/Component/Services/GeneralTemplateService";
@@ -162,7 +163,7 @@ function SearchBar({ onClick, compact = false }) {
   return (
     <div
       className={`relative flex w-full items-center border border-white/60 bg-white text-left shadow-[0_5px_16px_rgba(15,58,126,0.10)] transition-all duration-200 dark:border-[#33415A] dark:bg-[#172033] ${
-        compact ? "h-[42px] rounded-[14px]" : "h-[42px] rounded-[16px]"
+        compact ? "h-[46px] rounded-[14px]" : "h-[46px] rounded-[16px]"
       }`}
     >
       <button type="button" onClick={onClick} aria-label="Search templates" className="relative flex h-full min-w-0 flex-1 items-center rounded-[inherit] text-left">
@@ -340,7 +341,7 @@ function HomeCategoriesSection({ items, onOpen, onSeeAll }) {
           <button
             type="button"
             onClick={onSeeAll}
-            className="text-[11px] font-semibold text-[#0875F5] dark:text-[#70AFFF]"
+            className="min-h-[44px] min-w-[48px] text-[11px] font-semibold text-[#0875F5] dark:text-[#70AFFF]"
           >
             See all
           </button>
@@ -380,7 +381,7 @@ function SectionHeader({ title, onSeeAll }) {
         <button
           type="button"
           onClick={onSeeAll}
-          className="shrink-0 text-[9px] font-semibold text-[#0875F5] dark:text-[#70AFFF]"
+          className="min-h-[44px] min-w-[48px] shrink-0 text-[9px] font-semibold text-[#0875F5] dark:text-[#70AFFF]"
         >
           See all
         </button>
@@ -454,6 +455,9 @@ function Home() {
   const companyId = selectedCompany?.id || "";
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [remaining, setRemaining] = useState(null);
+  const [failedGroups, setFailedGroups] = useState({});
+  const retryGroup = Object.keys(failedGroups)[0];
   const [homeDataVersion, setHomeDataVersion] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [pullDistance, setPullDistance] = useState(0);
@@ -481,36 +485,43 @@ function Home() {
     return () => window.removeEventListener(VERIFIED_USER_CHANGED_EVENT, syncSupport);
   }, []);
 
-  const loadTemplates = useCallback(async () => {
-    if (
-      !companyId ||
-      loadingRef.current ||
-      groupIndexRef.current >= TEMPLATE_GROUP_COUNT
-    )
-      return;
-
-    const groupIndex = groupIndexRef.current;
+  const loadTemplates = useCallback(async (retry = false) => {
+    if (!companyId || loadingRef.current) return;
+    if (retry ? retryGroup === undefined : groupIndexRef.current >= TEMPLATE_GROUP_COUNT) return;
+    const groupIndex = retry ? Number(retryGroup) : groupIndexRef.current;
+    const only = retry ? failedGroups[groupIndex] : remaining;
     const loadToken = Symbol("home-template-load");
     activeLoadTokenRef.current = loadToken;
     loadingRef.current = true;
     setLoading(true);
 
+    const active = () => {
+      if (activeCompanyIdRef.current !== companyId) return false;
+      return activeLoadTokenRef.current === loadToken;
+    };
+    const publish = rows => {
+      if (active()) setCachedTemplates(previous => mergeHomeRows(previous, rows));
+    };
     try {
-      const data = await fetchGeneralTemplates(groupIndex, companyId);
-      if (
-        activeLoadTokenRef.current !== loadToken ||
-        activeCompanyIdRef.current !== companyId
-      ) {
-        return;
-      }
-
-      setCachedTemplates((prev) => {
-        const existingTypes = new Set(prev.map((g) => g.type));
-        return [...prev, ...data.filter((g) => !existingTypes.has(g.type))];
+      const { rows, failed, deferred } = await loadHomeGroup(groupIndex, companyId, {
+        active, publish, only, allowDeferral: true,
       });
-
-      groupIndexRef.current = groupIndex + 1;
-      setCachedGroupIndex(groupIndexRef.current);
+      if (!active()) return;
+      publish(rows);
+      if (retry || failed.length) {
+        setFailedGroups(previous => {
+          const next = { ...previous };
+          if (retry) delete next[groupIndex];
+          if (failed.length) next[groupIndex] = [...new Set([...(next[groupIndex] || []), ...failed])];
+          return next;
+        });
+      }
+      if (retry) return;
+      setRemaining(deferred.length ? deferred : null);
+      if (!deferred.length) {
+        groupIndexRef.current = groupIndex + 1;
+        setCachedGroupIndex(groupIndexRef.current);
+      }
     } finally {
       if (activeLoadTokenRef.current === loadToken) {
         activeLoadTokenRef.current = null;
@@ -518,7 +529,9 @@ function Home() {
         setLoading(false);
       }
     }
-  }, [companyId, setCachedTemplates, setCachedGroupIndex]);
+  }, [companyId, remaining, failedGroups, retryGroup, setCachedTemplates, setCachedGroupIndex]);
+
+  useEffect(() => () => { activeLoadTokenRef.current = null; loadingRef.current = false; }, []);
 
   useEffect(() => {
     loadTemplatesRef.current = loadTemplates;
@@ -527,8 +540,8 @@ function Home() {
   useEffect(() => {
     groupIndexRef.current = cachedGroupIndex;
 
-    if (companyId && cachedTemplates.length === 0) loadTemplates();
-  }, [cachedGroupIndex, cachedTemplates.length, companyId, loadTemplates]);
+    if (companyId && cachedGroupIndex === 0 && !remaining && cachedTemplates.length === 0) loadTemplates();
+  }, [cachedGroupIndex, cachedTemplates.length, companyId, loadTemplates, remaining]);
 
   useEffect(() => {
     const cancelObsoleteCompanyLoad = () => {
@@ -538,6 +551,8 @@ function Home() {
       loadingRef.current = false;
       groupIndexRef.current = 0;
       setLoading(false);
+      setRemaining(null);
+      setFailedGroups({});
       setSearchQuery("");
     };
 
@@ -555,6 +570,8 @@ function Home() {
     clearTrendingCache();
     clearFestivalTemplateCache();
     clearAllTemplateGraphicsCache();
+    setFailedGroups({});
+    setRemaining(null);
     setCachedTemplates([]);
     setCachedGroupIndex(0);
     setCachedFestivalData({});
@@ -576,7 +593,7 @@ function Home() {
         return;
       }
 
-      const data = await fetchGeneralTemplates(0, refreshedCompanyId);
+      const { rows: data, failed, deferred } = await loadHomeGroup(0, refreshedCompanyId, { allowDeferral: true });
       if (
         activeLoadTokenRef.current !== loadToken ||
         activeCompanyIdRef.current !== refreshedCompanyId
@@ -584,6 +601,11 @@ function Home() {
         return;
       }
       setCachedTemplates(data);
+      if (failed.length) setFailedGroups({ 0: failed });
+      if (deferred.length) {
+        setRemaining(deferred);
+        return;
+      }
       groupIndexRef.current = 1;
       setCachedGroupIndex(1);
     } finally {
@@ -747,11 +769,11 @@ function Home() {
   }, []);
 
   useEffect(() => {
-    const scrollEl = document.querySelector(".mlm-main-scroll-container");
+    const scrollEl = homeRootRef.current?.closest(".mlm-main-scroll-container");
     if (!scrollEl) return;
 
     const handleScroll = () => {
-      if (groupIndexRef.current >= TEMPLATE_GROUP_COUNT || loadingRef.current)
+      if (!homeRootRef.current?.getClientRects().length || groupIndexRef.current >= TEMPLATE_GROUP_COUNT || loadingRef.current)
         return;
       const { scrollTop, scrollHeight, clientHeight } = scrollEl;
       if (scrollHeight - scrollTop <= clientHeight + 200) {
@@ -759,7 +781,7 @@ function Home() {
       }
     };
 
-    scrollEl.addEventListener("scroll", handleScroll);
+    scrollEl.addEventListener("scroll", handleScroll, { passive: true });
     return () => scrollEl.removeEventListener("scroll", handleScroll);
   }, []);
 
@@ -899,6 +921,14 @@ function Home() {
           />
         </section>
 
+        {retryGroup !== undefined && (
+          <div className="py-3 text-center">
+            <p role="alert" className="text-sm text-muted-foreground">Some templates couldn’t load.</p>
+            <button type="button" disabled={loading} className="min-h-[44px] px-4 font-semibold text-accent disabled:opacity-60"
+              onClick={() => loadTemplates(true)}>Retry templates</button>
+          </div>
+        )}
+
         <section className="w-full">
           <ListOfGenaraltemp
             templates={cachedTemplates}
@@ -908,7 +938,11 @@ function Home() {
           />
         </section>
 
-        <ComingSoonCard />
+        {!loading && cachedGroupIndex < TEMPLATE_GROUP_COUNT && (
+          <button type="button" className="mx-auto block min-h-[44px] px-4 font-semibold text-accent"
+            onClick={() => loadTemplates()}>Load more templates</button>
+        )}
+        {!loading && retryGroup === undefined && cachedGroupIndex >= TEMPLATE_GROUP_COUNT && <ComingSoonCard />}
       </main>
     </div>
   );

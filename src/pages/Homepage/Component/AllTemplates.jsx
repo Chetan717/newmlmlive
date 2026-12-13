@@ -1,3 +1,5 @@
+import TemplatePreview from "../../../components/TemplatePreview";
+import { loadInWindows } from "./Services/catalogWindow.mjs";
 import PremiumTemplateBadge from "../../../components/PremiumTemplateBadge";
 import { isPremiumTemplate } from "../../../utils/templatePremium.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -118,7 +120,7 @@ function ShowcaseImage({ src, alt, aggressiveLazy = false }) {
         <div className="absolute inset-0 shimmer-bar" />
       )}
       {shouldLoad && (
-        <img
+        <TemplatePreview
           src={src}
           alt={alt}
           className={`h-full w-full object-cover transition-opacity duration-150 ${
@@ -127,6 +129,7 @@ function ShowcaseImage({ src, alt, aggressiveLazy = false }) {
           loading="lazy"
           decoding="async"
           fetchPriority={aggressiveLazy ? "low" : "auto"}
+          onUnavailable={() => setLoaded(true)}
           onLoad={() => {
             markImageSeen(src);
             setLoaded(true);
@@ -180,12 +183,12 @@ function ShowcaseCard({
       />
       <PremiumTemplateBadge template={template} />
       {isNewTemplate(template?.serial) && (
-        <span className="absolute top-1.5 right-1.5 rounded-full bg-red-600 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-white shadow">
+        <span className={`absolute left-1.5 ${isPremiumTemplate(template) ? "bottom-1.5" : "top-1.5"} rounded-full bg-emerald-500 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-white shadow`}>
           New
         </span>
       )}
       {selected && (
-        <span className={`absolute right-1.5 ${isNewTemplate(template?.serial) || isPremiumTemplate(template) ? "bottom-1.5" : "top-1.5"} flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-accent shadow-md dark:border-[#0b0f19]`}>
+        <span className={`absolute right-1.5 ${isPremiumTemplate(template) ? "bottom-1.5" : "top-1.5"} flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-accent shadow-md dark:border-[#0b0f19]`}>
           <Check className="h-3.5 w-3.5 text-white" strokeWidth={3} />
         </span>
       )}
@@ -251,7 +254,7 @@ function SubtypeRow({
         <button
           type="button"
           onClick={() => onOpenGrid(section.subtype, parentType)}
-          className="flex shrink-0 items-center gap-1 rounded-full bg-accent/10 px-3 py-1.5 text-xs font-bold text-accent dark:text-white"
+          className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-full bg-accent/10 px-3 py-1.5 text-xs font-bold text-accent dark:text-white"
         >
           View All
           <ChevronRight className="h-3.5 w-3.5" />
@@ -638,35 +641,23 @@ export default function AllTemplates() {
 
     const loadTemplates = async () => {
       try {
-        const loadedEntries = await Promise.all(
-          missingTypes.map(async (type) => [
-            type,
-            await AllTemplateGraphicsService(type, companyId),
-          ]),
-        );
-        if (
-          cancelled ||
-          requestSequenceRef.current !== requestId ||
-          lastKeyRef.current !== cacheKey
-        ) {
-          return;
-        }
-
-        const loadedTemplatesByType = Object.fromEntries(loadedEntries);
-        setTemplatesByType({
-          ...cachedTemplatesByType,
-          ...loadedTemplatesByType,
-        });
-        const timestamp = Date.now();
-        setAllTemplatesCache((current) => ({
-          ...current,
-          ...Object.fromEntries(
-            loadedEntries.map(([type, templates]) => [
-              `graphics::${companyId}::${type}`,
-              { templates, timestamp },
-            ]),
-          ),
-        }));
+        const current = () => {
+          if (cancelled || lastKeyRef.current !== cacheKey) return false;
+          return requestSequenceRef.current === requestId;
+        };
+        const failed = await loadInWindows(missingTypes,
+          async type => [type, await AllTemplateGraphicsService(type, companyId)],
+          loadedEntries => {
+            setTemplatesByType(previous => ({ ...previous, ...Object.fromEntries(loadedEntries) }));
+            const timestamp = Date.now();
+            setAllTemplatesCache(previous => ({
+              ...previous,
+              ...Object.fromEntries(loadedEntries.map(([type, templates]) => [
+                `graphics::${companyId}::${type}`, { templates, timestamp },
+              ])),
+            }));
+          }, current);
+        if (current() && failed.length) setError("Some backgrounds couldn’t load.");
       } catch {
         if (!cancelled && requestSequenceRef.current === requestId) {
           setError("Backgrounds could not be loaded. Please try again.");
@@ -879,24 +870,25 @@ export default function AllTemplates() {
             : "layout-scroll-container z-10 flex-1 overflow-y-auto px-4 py-6 md:px-8"
         }
       >
-        {loading && (isSubtypeGrid ? <LoadingGrid /> : <LoadingRows />)}
+        {loading && !totalSubtypes && (isSubtypeGrid ? <LoadingGrid /> : <LoadingRows />)}
 
         {!loading && error && (
-          <div className="flex flex-col items-center justify-center gap-4 py-28 text-center">
+          <div className="flex flex-col items-center justify-center gap-2 py-4 text-center">
             <p className="text-sm font-medium text-danger">{error}</p>
             <button
               type="button"
               onClick={() => setRetryId((value) => value + 1)}
-              className="rounded-full bg-accent px-5 py-2 text-sm font-bold text-white shadow-sm"
+              className="min-h-[44px] rounded-full bg-accent px-5 py-2 text-sm font-bold text-white shadow-sm"
             >
               Try Again
             </button>
           </div>
         )}
 
-        {!loading && !error && isEverydayLanding && totalSubtypes > 0 && (
+        {loading && totalSubtypes > 0 && <p role="status" className="py-3 text-center text-sm">Loading more backgrounds…</p>}
+        {isEverydayLanding && totalSubtypes > 0 && (
           <div className="space-y-10 pb-8">
-            {typeSections.map((typeSection) => (
+            {typeSections.filter(section => templatesByType[section.type]).map((typeSection) => (
               <EverydayTypeSubtypeSection
                 key={typeSection.type}
                 typeSection={typeSection}

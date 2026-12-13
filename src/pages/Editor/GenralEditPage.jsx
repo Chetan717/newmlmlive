@@ -375,7 +375,6 @@ function GeneralEditPage({
   const [videoExporting, setVideoExporting] = useState(false);
   const [savedDesignation, setSavedDesignation] = useState(readDesignation);
   const [musicModalOpen, setMusicModalOpen] = useState(false);
-  const [scheduleWithMeta, setScheduleWithMeta] = useState(false);
   const [captionModalOpen, setCaptionModalOpen] = useState(false);
   const [checkingPoster, setCheckingPoster] = useState(false);
   const [membershipOpen, setMembershipOpen] = useState(false);
@@ -1024,11 +1023,10 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     }
   };
 
-  const openDownload = async (schedule = false) => {
+  const openDownload = async () => {
     setCheckingPoster(true);
     try {
       if (await checkPosterAccess()) {
-        setScheduleWithMeta(schedule);
         setCaptionModalOpen(true);
       }
     } finally {
@@ -2011,11 +2009,16 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   );
 
   return (
-    <div className={canvasView.page} data-target-raftaar={targetFooter ? "active" : undefined}>
+    <div
+      className={canvasView.page}
+      style={previewOnly ? undefined : { overflowY: "auto" }}
+      data-target-raftaar={targetFooter ? "active" : undefined}
+    >
       <MembershipPrompt open={membershipOpen} service="poster" onClose={() => setMembershipOpen(false)} />
       {toast && <Toast message={toast.message} type={toast.type} />}
 
-      <div className={canvasView.column}>
+      {/* The footer buttons already provide space on both sides of the dots. */}
+      <div className={swipeEnabled ? `${canvasView.column} pb-0` : canvasView.column}>
         <div
           ref={stageContainerRef}
           data-guide="editor-canvas"
@@ -2428,7 +2431,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
             />
           )}
 
-          <div className="flex w-full lg:w-1/3 items-center justify-between gap-3 px-4 pt-2 pb-1 flex-shrink-0">
+          <div className="flex w-full lg:w-1/3 items-center justify-between gap-3 px-4 pb-1 flex-shrink-0">
             <div
               className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto hide-scrollbar"
               data-guide="editor-photos"
@@ -2503,7 +2506,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                 type="button"
                 title="Download"
                 aria-label="Download"
-                onClick={() => openDownload()}
+                onClick={openDownload}
                 aria-busy={checkingPoster}
                 disabled={!canExport || musicExporting || checkingPoster}
                 className="flex h-11 w-11 items-center justify-center rounded-full bg-[#2F80EA] text-white shadow-[0_10px_22px_rgba(44,115,232,0.28)] transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
@@ -2525,13 +2528,6 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
               </button>
             </div>
           </div>
-
-          {activeTabFromList === "image" && !selectedMusic && (
-            <button type="button" className="mx-auto my-2 block rounded-xl border border-border px-4 py-2 text-sm font-semibold text-foreground disabled:opacity-45"
-              disabled={!canExport || checkingPoster || musicExporting} onClick={() => openDownload(true)}>
-              Schedule with Meta
-            </button>
-          )}
 
           <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
 
@@ -2593,7 +2589,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
             <ExportProgress mode="music" percent={displayProgress} label={progressLabel} logs={progressLogs} />
           )}
 
-          <div inert={exportLoading || musicExporting} className="w-full lg:w-1/3 flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div inert={exportLoading || musicExporting} className="w-full lg:w-1/3 flex-1 min-h-[148px] flex flex-col overflow-hidden">
             <ListOfTemplates
               selected={selected}
               setSelected={setSelected}
@@ -2605,8 +2601,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
           {/* ── Caption modal ───────────────────────────────────────────── */}
           <CaptionModal
-            key={String(captionModalOpen) + String(scheduleWithMeta)}
-            scheduleWithMeta={scheduleWithMeta}
+            key={String(captionModalOpen)}
             isOpen={captionModalOpen}
             onClose={() => setCaptionModalOpen(false)}
             onDownload={activeExportFn}

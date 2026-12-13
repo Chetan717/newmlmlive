@@ -1,4 +1,5 @@
 import { membershipLoginPath } from "./services/membershipMode.mjs";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import logo from "/mlmboo2.ico";
 
@@ -21,9 +22,11 @@ function StartGraphic() {
 
 export default function Onboarding() {
   const navigate = useNavigate();
+  const [storageError, setStorageError] = useState(false);
 
   const markDone = (path) => {
-    localStorage.setItem("onboardingDone", "1");
+    try { localStorage.setItem("onboardingDone", "1"); }
+    catch { setStorageError(true); return; }
     navigate(path === "/login" ? membershipLoginPath(window.location.pathname, window.location.search) : path, { replace: true });
   };
 
@@ -35,11 +38,11 @@ export default function Onboarding() {
       }}
     >
       <div
-        className="absolute -top-24 -left-24 w-64 h-64 rounded-full opacity-10"
+        className="pointer-events-none absolute -top-24 -left-24 w-64 h-64 rounded-full opacity-10"
         style={{ background: "radial-gradient(circle, #2F80EA, transparent)" }}
       />
       <div
-        className="absolute -bottom-32 -right-20 w-72 h-72 rounded-full opacity-10"
+        className="pointer-events-none absolute -bottom-32 -right-20 w-72 h-72 rounded-full opacity-10"
         style={{ background: "radial-gradient(circle, #2F80EA, transparent)" }}
       />
 
@@ -77,10 +80,10 @@ export default function Onboarding() {
         </div>
       </div>
 
-      <div className="px-6 pb-14 flex flex-col items-center gap-3">
+      <div className="relative z-10 px-6 pb-14 flex flex-col items-center gap-3">
+        {storageError && <p role="alert" className="rounded-xl bg-white p-3 text-sm text-slate-900">Allow site storage or free some space, then try again.</p>}
         <button
           onClick={() => markDone("/signup")}
-          onTap={() => markDone("/login")}
           className="w-full max-w-sm h-14 rounded-2xl text-white font-bold text-base shadow-xl"
           style={{
             background: "linear-gradient(135deg, #0055a5 0%, #2F80EA 100%)",
@@ -92,7 +95,6 @@ export default function Onboarding() {
         </button>
         <button
           onClick={() => markDone("/login")}
-          onTap={() => markDone("/login")}
           className="w-full max-w-sm h-14 rounded-2xl font-bold text-base border border-white/20"
           style={{
             background: "rgba(255,255,255,0.08)",

@@ -1,7 +1,7 @@
 import PremiumTemplateBadge from "../../../components/PremiumTemplateBadge";
 import React, { useEffect, useRef, useState } from "react";
 import { TTrend_templateService } from "./Services/TTrend_templateService";
-import { useNavigate } from "react-router";
+import { useNavigate, useLocation } from "react-router";
 import { useGeneralData } from "../../../Context/GeneralContext";
 import defaultImage from "../../../../public/carasol.webp";
 import { hasMlmProfileInStorage } from "../../../utils/companyStorage";
@@ -18,6 +18,13 @@ function displayTitle(item, index) {
 }
 
 export default function Carosel() {
+  const { pathname } = useLocation();
+  const [visible, setVisible] = useState(() => !document.hidden);
+  useEffect(() => {
+    const sync = () => setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, []);
   const { setSelType } = useGeneralData();
   const { selectedCompany } = useSelectedCompany();
   const [slides, setSlides] = useState([]);
@@ -127,7 +134,7 @@ export default function Carosel() {
   }, [renderSlides.length]);
 
   useEffect(() => {
-    if (loading || renderSlides.length <= 1) return undefined;
+    if (!visible || pathname !== "/" || loading || renderSlides.length <= 1) return undefined;
 
     const timer = window.setInterval(() => {
       if (interactionRef.current) return;
@@ -147,7 +154,7 @@ export default function Carosel() {
     }, 6000);
 
     return () => window.clearInterval(timer);
-  }, [loading, renderSlides.length]);
+  }, [loading, renderSlides.length, visible, pathname]);
 
   return (
     <div className="w-full">
@@ -200,7 +207,7 @@ export default function Carosel() {
                 className={`${slideClassName} active:scale-[0.995]`}
               >
                 {image}
-                {slides.length > 0 && <PremiumTemplateBadge template={item} />}
+                <PremiumTemplateBadge template={item} />
               </button>
             );
           })}

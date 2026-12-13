@@ -1,3 +1,4 @@
+import PageLoading from "../../components/PageLoading";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router";
 import { useAuth } from "../../Auth/AuthContext";
@@ -84,7 +85,7 @@ export default function ProtectSelectComp({ children }) {
     user,
   ]);
 
-  if (loading) return null;
+  if (loading) return <PageLoading />;
   if (!user) return <Navigate to="/login" replace />;
 
   // An existing locked profile must not be deleted or silently reassigned.
@@ -108,13 +109,13 @@ export default function ProtectSelectComp({ children }) {
   // completely blank until another navigation happens.
   if (isPostDeleteSelection) return children;
 
-  if (companyLoading) return null;
+  if (companyLoading) return <PageLoading label="Loading company…" />;
 
   if (isChangeRequest) {
     if (hasMlmProfile || changeAccess === "locked") {
       return <Navigate to="/mlmprofile" replace />;
     }
-    if (changeAccess !== "allowed") return null;
+    if (changeAccess !== "allowed") return <PageLoading label="Checking profile…" />;
     return children;
   }
 

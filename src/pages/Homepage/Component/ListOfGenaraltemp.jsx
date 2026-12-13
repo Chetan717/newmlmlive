@@ -1,3 +1,4 @@
+import TemplatePreview from "../../../components/TemplatePreview";
 import PremiumTemplateBadge from "../../../components/PremiumTemplateBadge";
 import { isPremiumTemplate } from "../../../utils/templatePremium.js";
 import React, { useState, useEffect, useCallback, useMemo, memo } from "react";
@@ -46,18 +47,19 @@ const ImageWithSkeleton = React.memo(({ src, alt, className }) => {
     // bg-muted/50 persists so there is never a white blank — not even when
     // the browser is pulling an already-seen image out of disk cache.
     <div className="relative w-full h-full bg-muted/50">
-      {!loaded && (
+      {src && !loaded && (
         <div className="absolute inset-0 bg-muted/50 rounded-xl overflow-hidden">
           <div className="absolute inset-0 shimmer-bar" />
         </div>
       )}
-      <img
+      <TemplatePreview
         src={src}
         alt={alt}
         className={`${className} ${loaded ? "opacity-100" : "opacity-0"}`}
         style={loaded ? undefined : { transition: "opacity 0.15s" }}
         loading="lazy"
         decoding="async"
+        onUnavailable={() => setLoaded(true)}
         onLoad={() => {
           markImageSeen(src);
           setLoaded(true);
@@ -559,8 +561,12 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
     [navigate],
   );
 
+  const lastCard = React.useRef(null);
   const handleImagePress = useCallback(
     (item, { includeAllSubtypes = false } = {}) => {
+      const now = performance.now();
+      if (lastCard.current?.item === item && now - lastCard.current.time < 350) return;
+      lastCard.current = { item, time: now };
       setSelectedTemp(item);
       handleReset();
       const selttype = {
@@ -629,11 +635,16 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
 
   if (loading && (!templates || templates.length === 0)) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 gap-4">
-        <div className="w-10 h-10 border-4 border-muted border-t-accent rounded-full animate-spin" />
-        <p className="text-sm text-muted-foreground font-medium tracking-wide animate-pulse">
-          Loading beautiful templates...
-        </p>
+      <div role="status" className="pb-4">
+        <span className="sr-only">Loading templates…</span>
+        {[0, 1].map(row => (
+          <div key={row} aria-hidden="true" className="mb-5 motion-safe:animate-pulse">
+            <div className="mb-3 h-5 w-32 rounded bg-muted" />
+            <div className="grid grid-cols-3 gap-3">
+              {[0, 1, 2].map(slot => <div key={slot} className="aspect-square rounded-xl bg-muted" />)}
+            </div>
+          </div>
+        ))}
       </div>
     );
   }
@@ -641,7 +652,7 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
   const renderViewAllButton = (group) => (
     <button
       onClick={() => handleViewAll(group)}
-      className="flex h-8 min-w-[78px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-accent/10 px-3 text-xs font-bold text-accent dark:bg-white/10 dark:text-white"
+      className="flex h-8 min-w-[78px] shrink-0 min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-accent/10 px-3 text-xs font-bold text-accent dark:bg-white/10 dark:text-white"
     >
       View All
       <ArrowUpRight className="h-3 w-3 shrink-0" />
@@ -812,7 +823,7 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
                   onClick={() =>
                     navigate(buildEverydayMomentsAllTemplatesPath())
                   }
-                  className="flex h-8 min-w-[78px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-[#E8F5FD] px-3 text-[11px] font-semibold text-[#2F80EA] dark:bg-[#17314A] dark:text-[#74C8FF]"
+                  className="flex h-8 min-w-[78px] shrink-0 min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-[#E8F5FD] px-3 text-[11px] font-semibold text-[#2F80EA] dark:bg-[#17314A] dark:text-[#74C8FF]"
                 >
                   View All
                   <ArrowUpRight className="h-3 w-3 shrink-0" />

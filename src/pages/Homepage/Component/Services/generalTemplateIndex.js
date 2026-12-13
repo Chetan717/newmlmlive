@@ -4,7 +4,9 @@ import { annotateSubtypeAddedAt } from "../../../../utils/subtypeAddedAt.js";
 let templatesByType = new Map();
 let loadedSource = "unavailable";
 let loadPromise = null;
-let loadedVersionMarker = "";
+let loadedPayload = null;
+let lastChecked = 0;
+let loadedCount = 0;
 
 function buildIndex(payload) {
   const next = new Map();
@@ -49,33 +51,33 @@ function buildIndex(payload) {
 }
 
 export async function loadGeneralTemplateIndex({ force = false } = {}) {
-  if (loadPromise && !force) return loadPromise;
+  if (loadPromise) return loadPromise;
+  if (!force && loadedSource === "cdn" && Date.now() - lastChecked < 1000) {
+    return { source: loadedSource, count: loadedCount };
+  }
 
   loadPromise = (async () => {
     const cdnPayload = await fetchGeneralMasterCatalog();
     if (cdnPayload?.data && typeof cdnPayload.data === "object") {
-      const marker = String(
-        cdnPayload?.meta?.generatedAt ||
-          cdnPayload?.meta?.count ||
-          Object.keys(cdnPayload.data).length,
-      );
-      if (force || loadedSource !== "cdn" || marker !== loadedVersionMarker) {
+      // Revalidate on explicit searches. A memory hit keeps the same object
+      // identity, so it does not require rebuilding a multi-MB index.
+      if (loadedSource !== "cdn" || cdnPayload !== loadedPayload) {
         buildIndex(cdnPayload);
-        loadedVersionMarker = marker;
+        loadedPayload = cdnPayload;
+        loadedCount = Number(cdnPayload.meta?.count ?? Object.keys(cdnPayload.data).length);
       }
       loadedSource = "cdn";
+      lastChecked = Date.now();
       return {
         source: loadedSource,
-        count: Number(
-          cdnPayload?.meta?.count || Object.keys(cdnPayload.data).length,
-        ),
+        count: loadedCount,
       };
     }
 
     // Keep any last successfully-loaded CDN index in memory. Callers that have
     // never loaded it can use their Firestore emergency fallback.
     if (!templatesByType.size) loadedSource = "unavailable";
-    return { source: loadedSource, count: 0 };
+    return { source: loadedSource, count: 0, unavailable: true };
   })();
 
   try {

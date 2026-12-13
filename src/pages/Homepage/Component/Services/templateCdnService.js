@@ -7,6 +7,14 @@ const VERSION_STORAGE_KEY = "mlmlive.template-cdn.version.v1";
 const LAST_URL_PREFIX = "mlmlive.template-cdn.last-url.v1:";
 const VERSION_TTL_MS = 20 * 1000;
 const memory = new Map();
+let generation = 0;
+let retryVersionAfter = 0;
+
+function rememberPayload(key, value, owner) {
+  if (generation !== owner) return;
+  if (memory.size >= 64 && !memory.has(key)) memory.delete(memory.keys().next().value);
+  memory.set(key, value);
+}
 const pending = new Map();
 let versionState = { value: "", ts: 0 };
 let versionPending = null;
@@ -56,6 +64,7 @@ function readLastUrl(path) {
 export async function getTemplateCatalogVersion({ force = false } = {}) {
   if (!TEMPLATE_CDN_ENABLED) return "";
   const now = Date.now();
+  if (!force && now < retryVersionAfter) return versionState.value;
   if (!force && versionState.value && now - versionState.ts < VERSION_TTL_MS) {
     return versionState.value;
   }
@@ -63,6 +72,7 @@ export async function getTemplateCatalogVersion({ force = false } = {}) {
   // Share in-flight checks among Home, Festival and Editor calls. A busy
   // screen must not fetch version.json independently for every component.
   if (versionPending) return versionPending;
+  const owner = generation;
   const request = (async () => {
     const timeout = withTimeout(3500);
     try {
@@ -75,10 +85,14 @@ export async function getTemplateCatalogVersion({ force = false } = {}) {
       const payload = await response.json();
       const value = String(payload?.version || "").trim();
       if (!value) throw new Error("catalog version missing");
+      if (owner !== generation) return "";
+      retryVersionAfter = 0;
       versionState = { value, ts: Date.now() };
       writeStoredVersion(value);
       return value;
     } catch {
+      if (owner !== generation) return "";
+      retryVersionAfter = Date.now() + 5000;
       const stored = readStoredVersion();
       if (stored) versionState = { value: stored, ts: Date.now() };
       return stored;
@@ -96,8 +110,9 @@ export async function getTemplateCatalogVersion({ force = false } = {}) {
 
 async function fetchCatalogPayload(path) {
   if (!TEMPLATE_CDN_ENABLED) return null;
+  const owner = generation;
   const version = await getTemplateCatalogVersion();
-  if (!version) return null;
+  if (!version || owner !== generation) return null;
 
   const url = `${TEMPLATE_CDN_BASE_URL}/catalog/v1/${path}?v=${encodeURIComponent(version)}`;
   if (memory.has(url)) return memory.get(url);
@@ -106,11 +121,11 @@ async function fetchCatalogPayload(path) {
   const request = (async () => {
     const cache = await openCatalogCache();
     if (cache) {
-      const hit = await cache.match(url);
+      const hit = await cache.match(url).catch(() => null);
       if (hit) {
         try {
           const payload = await hit.json();
-          memory.set(url, payload);
+          rememberPayload(url, payload, owner);
           return payload;
         } catch {}
       }
@@ -125,14 +140,14 @@ async function fetchCatalogPayload(path) {
       });
       if (response.status === 404) {
         const payload = { __mlmCdnMissing: true };
-        memory.set(url, payload);
-        rememberLastUrl(path, url);
+        rememberPayload(url, payload, owner);
+        // A missing catalog is not a valid offline snapshot.
         return payload;
       }
       if (!response.ok) throw new Error(`catalog ${response.status}`);
       const payload = await response.clone().json();
-      memory.set(url, payload);
-      rememberLastUrl(path, url);
+      rememberPayload(url, payload, owner);
+      if (owner === generation) rememberLastUrl(path, url);
       // CacheStorage persistence can take seconds on mobile WebViews. The
       // payload is already in memory; it must not block editor navigation.
       if (cache) void cache.put(url, response).catch(() => null);
@@ -142,11 +157,11 @@ async function fetchCatalogPayload(path) {
       // before falling back to Firestore in the calling service.
       const lastUrl = readLastUrl(path);
       if (cache && lastUrl) {
-        const stale = await cache.match(lastUrl);
+        const stale = await cache.match(lastUrl).catch(() => null);
         if (stale) {
           try {
             const payload = await stale.json();
-            memory.set(lastUrl, payload);
+            rememberPayload(lastUrl, payload, owner);
             return payload;
           } catch {}
         }
@@ -173,7 +188,7 @@ function itemsOf(payload) {
   return payload && Array.isArray(payload.items) ? payload.items : null;
 }
 function homePayloadOf(payload) {
-  if (payload?.__mlmCdnMissing) return null;
+  if (!payload?.types || typeof payload.types !== "object" || Array.isArray(payload.types)) return null;
   return payload;
 }
 
@@ -214,6 +229,8 @@ export async function fetchTemplateCatalogById(id) {
 }
 
 export function clearTemplateCdnRuntimeCache() {
+  generation += 1;
+  retryVersionAfter = 0;
   memory.clear();
   pending.clear();
   versionState = { value: "", ts: 0 };

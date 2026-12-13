@@ -1,3 +1,4 @@
+import { readWithDeadline } from "./catalogWindow.mjs";
 import { db } from "@firebase-config";
 import { COLLECTIONS } from "../../../../collections";
 import {
@@ -21,6 +22,7 @@ import {
 
 export const ALL_TEMPLATE_GRAPHICS_CACHE_TTL_MS = 5 * 60 * 1000;
 
+const readCatalogDocs = q => readWithDeadline(() => getDocs(q));
 const _graphicsCache = new Map();
 const _graphicsRequests = new Map();
 let _graphicsCacheGeneration = 0;
@@ -45,7 +47,7 @@ async function fetchGeneralTemplatesForType(selectedType) {
 
   // Emergency only when both the per-type CDN object and all-General master
   // are unavailable. Normal runtime performs zero Firestore reads here.
-  const snapshot = await getDocs(
+  const snapshot = await readCatalogDocs(
     query(
       collection(db, COLLECTIONS.MLMTEMPLATE),
       where("SelectType", "==", selectedType),
@@ -125,8 +127,8 @@ export function primeAllTemplateGraphicsCache(
 
   const cacheKey = getGraphicsCacheKey(selectedType, companyName);
   const entry = { timestamp: Date.now(), templates, catalogVersion };
+  // Home already persisted these records. Keep the second index in memory only.
   _graphicsCache.set(cacheKey, entry);
-  writeGraphicsSessionCache(cacheKey, entry);
 }
 
 const normalizeRaw = (data) => ({
@@ -148,8 +150,10 @@ export const AllTemplateGraphicsService = async (
   selectedType,
   companyName,
 ) => {
+  const requestGeneration = _graphicsCacheGeneration;
   const cacheKey = getGraphicsCacheKey(selectedType, companyName);
   const catalogVersion = await getTemplateCatalogVersion();
+  if (requestGeneration !== _graphicsCacheGeneration) return [];
   const cached = _graphicsCache.get(cacheKey);
   if (
     cached &&
@@ -171,7 +175,6 @@ export const AllTemplateGraphicsService = async (
   const pending = _graphicsRequests.get(cacheKey);
   if (pending) return pending;
 
-  const requestGeneration = _graphicsCacheGeneration;
   const request = (async () => {
     const generalTemplates = await fetchGeneralTemplatesForType(selectedType);
     let mlmTemplates = [];
@@ -181,7 +184,7 @@ export const AllTemplateGraphicsService = async (
       if (cdnItems !== null) {
         mlmTemplates = cdnItems.map(normalizeRaw);
       } else {
-        const mlmSnapshot = await getDocs(
+        const mlmSnapshot = await readCatalogDocs(
           query(
             collection(db, COLLECTIONS.MLMTEMPLATE),
             where("SelectType", "==", `${selectedType}`),

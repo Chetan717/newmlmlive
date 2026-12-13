@@ -1,3 +1,4 @@
+import { loadInWindows, mergeRows, readWithDeadline } from "./catalogWindow.mjs";
 import { db } from "@firebase-config";
 import {
   collection,
@@ -150,7 +151,18 @@ const HOME_LIMIT = 30;
 // Legacy cache completeness rule remains conceptually identical:
 // mlmTemplates.length < HOME_LIMIT means the Home slice is complete.
 
-export const fetchGeneralTemplates = async (groupIndex, company) => {
+const homeOrder = [...new Set(TYPE_GROUPS.flat())];
+export const mergeHomeRows = (previous, rows) => mergeRows(previous, rows, homeOrder);
+
+// The legacy caller still expects an array. Home also tracks incomplete keys.
+export const fetchGeneralTemplates = async (groupIndex, company) =>
+  (await loadHomeGroup(groupIndex, company)).rows;
+
+export async function loadHomeGroup(groupIndex, company, options = {}) {
+  const types = TYPE_GROUPS[groupIndex] || [];
+  const wanted = options.only?.length ? types.filter(type => options.only.includes(type)) : types;
+  const empty = { rows: [], failed: [], deferred: [] };
+  if (!wanted.length) return empty;
   const cacheKey = `${groupIndex}__${company || ""}`;
   const requestGeneration = _cacheGeneration;
 
@@ -159,32 +171,29 @@ export const fetchGeneralTemplates = async (groupIndex, company) => {
   // A new catalog version invalidates both memory and session caches without
   // causing Firestore reads.
   const catalogVersion = await getTemplateCatalogVersion();
+  if (requestGeneration !== _cacheGeneration) return empty;
 
-  if (_cache.has(cacheKey)) {
+  if (!options.only && _cache.has(cacheKey)) {
     const entry = _cache.get(cacheKey);
     if (
       Date.now() - Number(entry?.ts || 0) < CACHE_TTL_MS &&
       String(entry?.catalogVersion || "") === String(catalogVersion || "")
     ) {
-      return entry.data;
+      return { ...empty, rows: entry.data };
     }
     _cache.delete(cacheKey);
   }
 
-  const persisted = readSessionCache(cacheKey);
+  const persisted = !options.only && readSessionCache(cacheKey);
   if (
     persisted &&
     String(persisted?.catalogVersion || "") === String(catalogVersion || "")
   ) {
     _cache.set(cacheKey, persisted);
-    return persisted.data;
+    return { ...empty, rows: persisted.data };
   }
 
-  // Fetch fresh from Firestore
   try {
-    const selectedTypes = TYPE_GROUPS[groupIndex];
-    if (!selectedTypes) return [];
-
     // CDN-first: Home fetches the compact catalogs before considering the
     // heavy General master. Defer the full catalog to emergency fallback.
     const [homeGeneralCatalog, homeCompanyCatalog] = await Promise.all([
@@ -196,8 +205,23 @@ export const fetchGeneralTemplates = async (groupIndex, company) => {
         ? await loadGeneralTemplateIndex()
         : { source: "cdn" };
 
-    const results = await Promise.all(
-      selectedTypes.map(async (type) => {
+    // With both sources down, only request the first visible set. Scrolling
+    // or the explicit button requests the rest, including on short screens.
+    const coldFallback = !homeGeneralCatalog && generalIndexState.source !== "cdn" && !homeCompanyCatalog;
+    const deferred = coldFallback && !options.only && options.allowDeferral ? wanted.slice(4) : [];
+    const selectedTypes = deferred.length ? wanted.slice(0, 4) : wanted;
+    const results = [];
+    const incomplete = [];
+    const active = () => requestGeneration === _cacheGeneration && (options.active?.() ?? true);
+    const failed = await loadInWindows(selectedTypes, async type => {
+        let partial = false;
+        const readFallback = async q => {
+          try { return await readWithDeadline(() => getDocs(q)); }
+          catch {
+            partial = true;
+            return { docs: [] };
+          }
+        };
         const bundledGeneralTemplates = getGeneralTemplatesForHome(
           type,
           HOME_LIMIT,
@@ -229,7 +253,7 @@ export const fetchGeneralTemplates = async (groupIndex, company) => {
         } else if (generalIndexState?.source !== "cdn") {
           // Emergency only: if both R2 home catalog and all-General master are
           // unavailable, query Firestore so the app does not go blank.
-          const liveGeneralSnapshot = await getDocs(
+          const liveGeneralSnapshot = await readFallback(
             query(
               collection(db, COLLECTIONS.MLMTEMPLATE),
               where("SelectType", "==", type),
@@ -273,7 +297,7 @@ export const fetchGeneralTemplates = async (groupIndex, company) => {
           ).slice(0, HOME_LIMIT);
           mlmCount = Number(homeCompanyCatalog?.counts?.[type] ?? raw.length);
         } else if (company) {
-          const mlmSnapshot = await getDocs(
+          const mlmSnapshot = await readFallback(
             query(
               collection(db, COLLECTIONS.MLMTEMPLATE),
               where("MainType", "==", "MLM"),
@@ -293,7 +317,8 @@ export const fetchGeneralTemplates = async (groupIndex, company) => {
           mlmCount = mlmTemplates.length;
         }
 
-        const completeMlm = !company || mlmCount < HOME_LIMIT;
+        if (partial) incomplete.push(type);
+        const completeMlm = !partial && (!company || mlmCount < HOME_LIMIT);
         return {
           type,
           templates: [...mlmTemplates, ...generalTemplates],
@@ -302,14 +327,21 @@ export const fetchGeneralTemplates = async (groupIndex, company) => {
               ? [...mlmTemplates, ...completeGeneralTemplates]
               : null,
         };
-      }),
-    );
+      }, ready => {
+        results.push(...ready);
+        if (!options.only && (!homeGeneralCatalog || !homeCompanyCatalog) && ready.some(row => row.templates.length)) {
+          options.publish?.(ready.map(({ type, templates }) => ({ type, templates })));
+        }
+      }, active, !homeGeneralCatalog || !homeCompanyCatalog ? 4 : selectedTypes.length);
 
+    if (!active()) return empty;
+    results.sort((a, b) => types.indexOf(a.type) - types.indexOf(b.type));
+    failed.push(...incomplete);
     const data = results.map(({ type, templates }) => ({ type, templates }));
 
     // A company switch may have cleared the cache while Firestore was still
     // responding. Never let that obsolete request repopulate the cache.
-    if (requestGeneration === _cacheGeneration) {
+    if (active()) {
       for (const result of results) {
         if (result.completeTemplates) {
           primeAllTemplateGraphicsCache(
@@ -320,12 +352,14 @@ export const fetchGeneralTemplates = async (groupIndex, company) => {
           );
         }
       }
-      const entry = { ts: Date.now(), data, catalogVersion };
-      _cache.set(cacheKey, entry);
-      writeSessionCache(cacheKey, entry);
+      if (!failed.length && !deferred.length && !options.only) {
+        const entry = { ts: Date.now(), data, catalogVersion };
+        _cache.set(cacheKey, entry);
+        writeSessionCache(cacheKey, entry);
+      }
     }
-    return data;
-  } catch (error) {
-    return [];
+    return { rows: data, failed, deferred };
+  } catch {
+    return { ...empty, failed: wanted };
   }
-};
+}

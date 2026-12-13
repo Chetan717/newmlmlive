@@ -14,6 +14,8 @@ import PublicRoute from "./Auth/PublicRoute";
 import ProtectMlmProfile from "./pages/SelectCompany/ProtectMlmProfile";
 import ProtectSelectComp from "./pages/SelectCompany/ProtectSelectComp";
 import Onboarding from "./Onboarding";
+import PageSpinner from "./components/PageLoading";
+import "./mobileControls.css";
 import SplashScreen from "./SplashScreen";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import { useAuth } from "./Auth/AuthContext";
@@ -64,70 +66,9 @@ const Myprofile = lazy(() => import("./pages/Profile/Myprofile"));
 const Reporting = lazy(() => import("./pages/Reporting/Reporting"));
 const AskAi = lazy(() => import("./pages/AskAi/AskAi"));
 
-const progressStyle = `
-  @keyframes routeBarFill {
-    0%   { transform: scaleX(0);   opacity: 1; }
-    70%  { transform: scaleX(0.8); opacity: 1; }
-    100% { transform: scaleX(0.95); opacity: 1; }
-  }
-  @keyframes routeBarDone {
-    0%   { transform: scaleX(1); opacity: 1; }
-    100% { transform: scaleX(1); opacity: 0; }
-  }
-  .route-bar-fill {
-    position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 9999;
-    background: linear-gradient(135deg,#2F80EA 0%,#236FDE 48%,#1454C5 100%);
-    background-size: 200% 100%;
-    transform-origin: left center;
-    transform: scaleX(0);
-    box-shadow: 0 0 8px rgba(26,58,138,0.4);
-  }
-  .route-bar-fill.active {
-    animation: routeBarFill 6s cubic-bezier(0.1, 0.05, 0.3, 1) forwards;
-  }
-  .route-bar-fill.done {
-    transform: scaleX(1);
-    animation: routeBarDone 0.3s ease forwards;
-  }
-`;
-
-function RouteProgressBar() {
-  const location = useLocation();
-  const [phase, setPhase] = useState(null);
-  const timerRef = useRef(null);
-  const firstRender = useRef(true);
-
-  useEffect(() => {
-    if (firstRender.current) { firstRender.current = false; return; }
-    clearTimeout(timerRef.current);
-    setPhase("active");
-    timerRef.current = setTimeout(() => {
-      setPhase("done");
-      timerRef.current = setTimeout(() => setPhase(null), 320);
-    }, 400);
-    return () => clearTimeout(timerRef.current);
-  }, [location.pathname]);
-
-  if (!phase) return null;
-  return (
-    <>
-      <style>{progressStyle}</style>
-      <div className={`route-bar-fill ${phase}`} />
-    </>
-  );
-}
-
-function PageSpinner() {
-  return (
-    <div className="flex h-screen items-center justify-center bg-background">
-      <div className="flex flex-col items-center gap-4">
-        <div className="w-10 h-10 border-4 border-border border-t-accent rounded-full animate-spin" />
-        <p className="text-sm text-muted-foreground font-medium animate-pulse">
-          Loading...
-        </p>
-      </div>
-    </div>
-  );
+function readOnboarding() {
+  try { return localStorage.getItem("onboardingDone"); }
+  catch { return null; }
 }
 
 function PersistentPages({
@@ -151,27 +92,25 @@ function PersistentPages({
   // Route code preload only; no component mount, Firestore fetch or state change.
   // Prefetch sequentially *while idle*, after Home becomes usable. This makes
   // first tap navigation quicker without making initial Home slower or adding
-  // Firebase reads. Heavy editor remains an independent late idle preload.
+  // Firebase reads. The heavy editor stays demand-loaded.
   useEffect(() => {
     if (!isHome || !authenticated || !ready) return undefined;
     const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
     if (connection?.saveData || /(^|-)2g$/i.test(connection?.effectiveType || "")) return undefined;
 
     const loaders = [
-      () => import("./pages/Homepage/Component/AllTemplates"),
       () => import("./pages/Homepage/Component/HomeSearchPage"),
+      () => import("./pages/Homepage/Component/AllTemplates"),
       () => import("./pages/Homepage/Component/AllCategoriesPage"),
-      () => import("./pages/SelectCompany/SelectComp"),
-      () => import("./pages/Mymlmprofile/MlmProfile"),
       () => import("./pages/Profile/Myprofile"),
-      () => import("./pages/Editor/MainEditor"),
     ];
+    if (connection?.effectiveType === "3g" || navigator.deviceMemory <= 2) loaders.length = 1;
     let cancelled = false;
     let timer = null;
     let idleId = null;
     let index = 0;
     const warmNext = () => {
-      if (cancelled || index >= loaders.length) return;
+      if (cancelled || document.hidden || index >= loaders.length) return;
       const load = loaders[index++];
       void load().catch(() => {});
       // Spread parse/evaluation across idle windows so a tap can take priority.
@@ -263,9 +202,12 @@ function PersistentPages({
     setHomeHeaderHidden(nextHeaderHidden);
   }, [pathname, search]);
   
-  if (!authenticated || !companyId || (!homeReady && !allTempReady)) return null;
+  if (!authenticated || !companyId) return null;
+  if (!homeReady && !allTempReady) {
+    return ready && (isHome || isAllTemp) ? <PageSpinner /> : null;
+  }
 
-  const isKeepAlive = isHome || isAllTemp;
+  const isKeepAlive = ready && (isHome || isAllTemp);
 
   return (
     // Outer wrapper covers full screen.
@@ -316,10 +258,13 @@ function App({ skipInitialSplash = false } = {}) {
   const location = useLocation();
   const { pathname } = location;
   const [splashDone, setSplashDone] = useState(skipInitialSplash);
+  useEffect(() => {
+    if (!authLoading) setSplashDone(true);
+  }, [authLoading]);
   const nativeBackBusyRef = useRef(false);
 
   const showOnboarding =
-    !localStorage.getItem("onboardingDone") &&
+    !readOnboarding() &&
     !authLoading && !firebaseUser;
 
   useEffect(() => {
@@ -373,13 +318,12 @@ function App({ skipInitialSplash = false } = {}) {
     return () => { disposed = true; window.removeEventListener("mlmlive-membership-resume", check); };
   }, [splashDone, authLoading, firebaseUser?.uid, pathname, navigate]);
 
-  if (!splashDone) return <SplashScreen onDone={() => setSplashDone(true)} />;
+  if (!splashDone && authLoading) return <SplashScreen />;
 
   if (showOnboarding) return <Onboarding />;
 
   return (
     <>
-      <RouteProgressBar />
 
       {/* ── Standard routes — mount/unmount normally ── */}
       <Suspense fallback={<PageSpinner />}>

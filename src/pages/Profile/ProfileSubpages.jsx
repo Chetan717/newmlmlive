@@ -47,7 +47,7 @@ export function ProfileHeader({ title, onBack }) {
         <button
           type="button"
           onClick={onBack}
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 active:scale-95"
+          className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full bg-white/15 active:scale-95"
           aria-label="Back"
         >
           <ArrowLeft className="h-5 w-5" />
@@ -435,7 +435,7 @@ export function DeleteCompanyProfilePage() {
               <input id="company-profile-delete-mobile" type="tel" inputMode="numeric" autoComplete="off" maxLength={10}
                 value={confirmation} disabled={deleting}
                 onChange={(event) => { setConfirmation(event.target.value.replace(/\D/g, "").slice(0, 10)); setError(""); }}
-                className="h-12 w-full rounded-xl border border-[#d7ddea] bg-transparent px-3 text-[16px] text-[#202634] outline-none focus:border-[#ef2f36] dark:border-white/20 dark:text-[#f5f7fb]"
+                className="min-h-[44px] w-full rounded-xl border border-[#d7ddea] bg-transparent px-3 text-[16px] text-[#202634] outline-none focus:border-[#ef2f36] dark:border-white/20 dark:text-[#f5f7fb]"
               />
             </div>
           ) : (
@@ -447,7 +447,7 @@ export function DeleteCompanyProfilePage() {
           <button type="submit" disabled={!canConfirm || deleting} className="min-h-14 w-full rounded-[14px] bg-[#ef2f36] px-3 py-3 text-[15px] font-semibold text-white disabled:opacity-40">
             {deleting ? t("Deleting...") : t("Delete My Company Profile")}
           </button>
-          <button type="button" disabled={deleting} onClick={() => navigate("/profile")} className="h-12 w-full rounded-[14px] border border-[#cbd3e2] text-[14px] font-semibold text-[#202634] disabled:opacity-50 dark:text-[#f5f7fb]">{t("Cancel")}</button>
+          <button type="button" disabled={deleting} onClick={() => navigate("/profile")} className="min-h-[44px] w-full rounded-[14px] border border-[#cbd3e2] text-[14px] font-semibold text-[#202634] disabled:opacity-50 dark:text-[#f5f7fb]">{t("Cancel")}</button>
         </div>
       </form>
     </div>
@@ -474,7 +474,7 @@ export function DeleteAccountPage() {
       <div className="flex-1 px-4 pt-4">
         <div className="mb-4 rounded-[18px] bg-[#e8f2ff] px-4 py-4 text-[13px] leading-6 text-[#36577c] dark:bg-blue-500/10 dark:text-blue-200">
           <p>{t("To keep your MLMLIVE account and delete only the company profile, choose Delete My Company Profile.")}</p>
-          <button type="button" onClick={() => navigate(DELETE_COMPANY_PROFILE_PATH)} className="mt-2 font-semibold underline underline-offset-4">{t("Delete My Company Profile")}</button>
+          <button type="button" onClick={() => navigate(DELETE_COMPANY_PROFILE_PATH)} className="mt-2 min-h-[44px] font-semibold underline underline-offset-4">{t("Delete My Company Profile")}</button>
         </div>
         <div className="rounded-[22px] bg-[#fae9ec] px-4 py-4 text-[#667085] dark:text-[#b6c0d1]">
           <div className="mb-2 flex items-center gap-2 text-[14px] font-semibold text-[#ef2f36]">
@@ -522,7 +522,7 @@ export function DeleteAccountPage() {
         <button type="button" onClick={() => setConfirmOpen(true)} className="h-14 w-full rounded-[14px] bg-[#ef2f36] text-[15px] font-semibold text-white">
           {t("Delete my account")}
         </button>
-        <button type="button" onClick={() => navigate("/profile")} className="h-12 w-full rounded-[14px] border border-[#cbd3e2] bg-white dark:bg-[#171e2d] text-[14px] font-semibold text-[#202634] dark:text-[#f5f7fb]">
+        <button type="button" onClick={() => navigate("/profile")} className="min-h-[44px] w-full rounded-[14px] border border-[#cbd3e2] bg-white dark:bg-[#171e2d] text-[14px] font-semibold text-[#202634] dark:text-[#f5f7fb]">
           {t("Keep my account")}
         </button>
       </div>
@@ -562,9 +562,9 @@ export function FeedbackPage() {
         <h2 className="text-[22px] font-bold text-[#151a26] dark:text-[#f5f7fb]">{t("How is MLM LIVE working for you?")}</h2>
         <p className="mt-1 text-[14px] leading-5 text-[#667085] dark:text-[#b6c0d1]">{t("Your answer goes straight to the team, not to the Play Store.")}</p>
 
-        <div className="my-8 flex justify-center gap-4">
+        <div className="my-8 flex justify-center gap-1">
           {[1, 2, 3, 4, 5].map((value) => (
-            <button key={value} type="button" onClick={() => setRating(value)} aria-label={`${value} stars`}>
+            <button key={value} className="grid size-[44px] shrink-0 place-items-center" type="button" onClick={() => setRating(value)} aria-label={`${value} stars`}>
               <Star className={`h-8 w-8 ${value <= rating ? "fill-[#f8c141] text-[#f8c141]" : "text-[#dce3ef]"}`} strokeWidth={1.5} />
             </button>
           ))}
@@ -576,7 +576,7 @@ export function FeedbackPage() {
             {options.map(([key, label]) => {
               const active = tags.includes(key);
               return (
-                <button key={key} type="button" onClick={() => toggleTag(key)} className={`rounded-full border px-4 py-2 text-[12px] font-medium ${active ? "border-[#2F80EA] bg-[#2F80EA] text-white" : "border-[#d7ddeb] bg-white dark:bg-[#171e2d] text-[#667085] dark:text-[#b6c0d1]"}`}>
+                <button key={key} type="button" onClick={() => toggleTag(key)} className={`min-h-[44px] rounded-full border px-4 py-2 text-[12px] font-medium ${active ? "border-[#2F80EA] bg-[#2F80EA] text-white" : "border-[#d7ddeb] bg-white dark:bg-[#171e2d] text-[#667085] dark:text-[#b6c0d1]"}`}>
                   {label}
                 </button>
               );

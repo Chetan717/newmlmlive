@@ -1,3 +1,4 @@
+import { readWithDeadline } from "./catalogWindow.mjs";
 import { db } from "@firebase-config";
 import { collection, query, where, getDocs, limit } from "firebase/firestore";
 import { COLLECTIONS } from "../../../../collections";
@@ -82,7 +83,7 @@ export const Festival_template = async (Selected_date, options = {}) => {
       limit(20),
     );
 
-    const snapshot = await getDocs(q);
+    const snapshot = await readWithDeadline(() => getDocs(q));
 
     const templates = snapshot.docs.map((doc) => {
       const data = doc.data();
@@ -103,7 +104,7 @@ export const Festival_template = async (Selected_date, options = {}) => {
     writeCache(Selected_date, templates);
     return templates;
   } catch (error) {
-    
+    if (options.reportFailure) throw error;
     return [];
   }
 };

@@ -15,14 +15,14 @@ const DataContextGen = createContext();
 
 function GeneralContext({ children }) {
   const [theme, setTheme] = useState(
-    () => localStorage.getItem("theme") || "light",
+    () => { try { return localStorage.getItem("theme") || "light"; } catch { return "light"; } },
   );
   const [selType, setSelType] = useState({});
   useEffect(() => {
     const html = document.documentElement;
     html.className = theme;
     html.setAttribute("data-theme", theme);
-    localStorage.setItem("theme", theme);
+    try { localStorage.setItem("theme", theme); } catch { /* In-memory theme still works. */ }
   }, [theme]);
 
   const toggleTheme = () =>

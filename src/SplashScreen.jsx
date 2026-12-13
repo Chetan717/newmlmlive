@@ -1,27 +1,12 @@
-import { useEffect, useState } from "react";
-import logogif from "../public/logogif.gif";
+import { SlowLoadHelp } from "./components/PageLoading";
 
-export default function SplashScreen({ onDone }) {
-  const [visible, setVisible] = useState(true);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setVisible(false);
-      setTimeout(onDone, 400);
-    }, 3500);
-
-    return () => clearTimeout(timer);
-  }, [onDone]);
-
+export default function SplashScreen() {
   return (
     <div
       className="fixed inset-0 z-[99999] overflow-hidden text-white"
       style={{
         background:
           "linear-gradient(150deg, var(--app-blue-start) 0%, #2778e8 45%, var(--app-blue-end) 100%)",
-        transition: "opacity 0.4s ease",
-        // opacity: visible ? 1 : 0,
-        // pointerEvents: visible ? "all" : "none",
       }}
     >
       <div className="pointer-events-none absolute -right-20 -top-16 h-72 w-72 rounded-full bg-white/[0.055]" />
@@ -35,14 +20,16 @@ export default function SplashScreen({ onDone }) {
         <div className="relative  flex flex-col items-center pb-5">
           <div className="flex h-[100px] w-[100px] items-center justify-center rounded-[24px] border-[3px] border-white/55 bg-white p-3 shadow-[0_16px_45px_rgba(7,47,123,0.35)]">
             <img
-              src={logogif}
+              src="/mlmboo2.ico"
               alt="MLM LIVE"
               className="h-full w-full object-contain"
             />
           </div>
-          {/* <p className="mt-2 text-[15px] font-medium text-white/80">
-            Banners for your business, every day
-          </p> */}
+          <div className="mt-4 text-center text-white" role="status">
+            <span aria-hidden="true" className="inline-block size-6 rounded-full border-2 border-white/40 border-t-white motion-safe:animate-spin" />
+            <span className="sr-only">Opening MLM LIVE…</span>
+            <SlowLoadHelp />
+          </div>
         </div>
       </div>
 

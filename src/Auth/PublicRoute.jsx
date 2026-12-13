@@ -1,3 +1,4 @@
+import PageLoading from "../components/PageLoading";
 import { useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router";
 import { membershipDestination } from "../services/membershipMode.mjs";
@@ -51,7 +52,7 @@ export default function PublicRoute({ children }) {
     if (exit && phase === "done" && user?.uid !== exit.uid) setExit(null);
   }, [exit, phase, user]);
 
-  if (loading) return null;
+  if (loading) return <PageLoading />;
   if (exit) {
     return <DeletedAccountProgress retry={phase === "retry" ? () => setPhase("finishing") : null} />;
   }

@@ -1,3 +1,4 @@
+import TemplatePreview from "../../../components/TemplatePreview";
 import PremiumTemplateBadge from "../../../components/PremiumTemplateBadge";
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { Festival_template } from "./Services/Festival_template";
@@ -18,7 +19,7 @@ export default function Festival() {
   const dateSliderRef = useRef(null);
   const cardGroupRefs = useRef({});
   const loadedDateRef = useRef(new Set());
-  const loadingDateRef = useRef(new Set());
+  const requestedDate = useRef(null);
 
   const dates = useMemo(() => generateDates(), []);
   const homeDates = useMemo(() => dates.slice(0, HOME_FESTIVAL_DAYS), [dates]);
@@ -33,104 +34,53 @@ export default function Festival() {
   const navigate = useNavigate();
   const { selectedCompany } = useSelectedCompany();
 
-  // Home requirement: immediately load ALL festival templates for
-  // today + next 5 calendar days. We wait for all six date requests and then
-  // commit the result together so no date is accidentally omitted by racing
-  // state updates. Today's request is forced to network to avoid stale/empty
-  // cache hiding a newly added current-day festival, while still reusing a
-  // non-empty 5-minute cache to reduce repeat reads.
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadHomeWindow = async () => {
-      const todayIso = dates[0].iso;
-      const isoDates = homeDates.map((d) => d.iso);
-
-      setInitialLoading(true);
-      setLoadingDates((prev) => {
-        const next = { ...prev };
-        isoDates.forEach((iso) => {
-          next[iso] = true;
-          loadingDateRef.current.add(iso);
-        });
-        return next;
-      });
-
-      const results = await Promise.allSettled(
-        isoDates.map((iso) =>
-          Festival_template(iso, {
-            // Re-check only a stale/empty current-day cache. A non-empty result
-            // can reuse the 5-minute cache so Home navigation does not keep
-            // charging the same Firestore reads.
-            bypassEmptyCache: iso === todayIso,
-          }),
-        ),
-      );
-
-      if (cancelled) return;
-
-      const nextData = {};
-      results.forEach((result, index) => {
-        const iso = isoDates[index];
-        const data = result.status === "fulfilled" && Array.isArray(result.value)
-          ? result.value
-          : [];
-        nextData[iso] = data;
+  const mounted = useRef(false);
+  const requests = useRef(new Map());
+  const [failedDates, setFailedDates] = useState({});
+  const ensureDateLoaded = useCallback((iso, initial = false) => {
+    if (!iso || loadedDateRef.current.has(iso)) return Promise.resolve();
+    const pending = requests.current.get(iso);
+    if (pending) return pending;
+    setLoadingDates(prev => ({ ...prev, [iso]: true }));
+    setFailedDates(prev => ({ ...prev, [iso]: false }));
+    const todayIso = dates[0].iso;
+    const request = (async () => {
+      try {
+        const cached = cachedFestivalData[iso];
+        const data = !initial && Array.isArray(cached)
+          ? cached
+          : await Festival_template(iso, { bypassEmptyCache: iso === todayIso, reportFailure: true });
+        if (!mounted.current) return;
         loadedDateRef.current.add(iso);
-        loadingDateRef.current.delete(iso);
-      });
+        const nextData = { [iso]: data };
+        setCachedFestivalData((prev) => ({ ...prev, ...nextData }));
+        setAllFestivalData((prev) => ({ ...prev, ...nextData }));
+      } catch {
+        if (mounted.current) setFailedDates(prev => ({ ...prev, [iso]: true }));
+      } finally {
+        if (mounted.current) {
+          setLoadingDates(prev => ({ ...prev, [iso]: false }));
+          if (iso === dates[0].iso) setInitialLoading(false);
+        }
+      }
+    })();
+    requests.current.set(iso, request);
+    request.finally(() => requests.current.delete(iso));
+    return request;
+  }, [cachedFestivalData, dates, setCachedFestivalData]);
 
-      // One state commit contains all festivals from today through +5 days.
-      setAllFestivalData((prev) => ({ ...prev, ...nextData }));
-      setCachedFestivalData((prev) => ({ ...prev, ...nextData }));
-      setLoadingDates((prev) => {
-        const next = { ...prev };
-        isoDates.forEach((iso) => {
-          next[iso] = false;
-        });
-        return next;
-      });
-      setSelectedDate(todayIso);
-      setInitialLoading(false);
-    };
-
-    void loadHomeWindow();
-
-    return () => {
-      cancelled = true;
-    };
-    // The six-day window is intentionally loaded once per Festival mount.
+  // Start today first. Publish dates independently so a slow later response
+  // cannot keep today's cards hidden or reset a newer date selection.
+  useEffect(() => {
+    mounted.current = true;
+    let cancelled = false;
+    void Promise.allSettled(homeDates.map(day => ensureDateLoaded(day.iso, true))).then(() => {
+      if (!cancelled) setInitialLoading(false);
+    });
+    return () => { cancelled = true; mounted.current = false; };
+    // One home window per mount. Subsequent cache writes must not refetch it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const ensureDateLoaded = useCallback(
-    async (iso) => {
-      if (!iso || loadedDateRef.current.has(iso) || loadingDateRef.current.has(iso)) {
-        return;
-      }
-
-      const cached = cachedFestivalData[iso];
-      if (Array.isArray(cached)) {
-        loadedDateRef.current.add(iso);
-        setAllFestivalData((prev) => ({ ...prev, [iso]: cached }));
-        return;
-      }
-
-      loadingDateRef.current.add(iso);
-      setLoadingDates((prev) => ({ ...prev, [iso]: true }));
-      try {
-        const data = await Festival_template(iso);
-        const safeData = Array.isArray(data) ? data : [];
-        loadedDateRef.current.add(iso);
-        setCachedFestivalData((prev) => ({ ...prev, [iso]: safeData }));
-        setAllFestivalData((prev) => ({ ...prev, [iso]: safeData }));
-      } finally {
-        loadingDateRef.current.delete(iso);
-        setLoadingDates((prev) => ({ ...prev, [iso]: false }));
-      }
-    },
-    [cachedFestivalData, setCachedFestivalData],
-  );
 
   const scrollCardsToDate = useCallback((iso) => {
     const el = cardGroupRefs.current[iso];
@@ -145,13 +95,17 @@ export default function Festival() {
   // First six dates are already fetched automatically. Any later date is
   // fetched only when the user taps its date chip.
   const handleDateSelect = (iso) => {
+    requestedDate.current = iso;
+    setInitialLoading(false);
     setSelectedDate(iso);
 
     if (loadedDateRef.current.has(iso)) {
       scrollCardsToDate(iso);
     } else {
       void ensureDateLoaded(iso).then(() => {
-        requestAnimationFrame(() => requestAnimationFrame(() => scrollCardsToDate(iso)));
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (mounted.current && requestedDate.current === iso) scrollCardsToDate(iso);
+        }));
       });
     }
 
@@ -294,6 +248,11 @@ export default function Festival() {
         })}
       </div>
 
+      {failedDates[selectedDate] && (
+        <button type="button" className="min-h-[44px] px-3 text-sm text-accent" onClick={() => handleDateSelect(selectedDate)}>
+          Couldn’t load this date. Retry
+        </button>
+      )}
       {initialLoading ? (
         <div className="flex gap-3 overflow-x-hidden px-1 pb-2">
           {[1, 2, 3, 4, 5].map((i) => (
@@ -349,7 +308,7 @@ export default function Festival() {
                         className="w-[118px] shrink-0 snap-start overflow-hidden rounded-[15px] border border-[#E4EAF3] bg-white text-center shadow-[0_4px_14px_rgba(28,54,92,0.08)] transition-transform duration-150 active:scale-[0.985] dark:border-[#263146] dark:bg-[#111827]"
                       >
                         <div className="relative aspect-square w-full overflow-hidden bg-muted/40">
-                          <img
+                          <TemplatePreview
                             src={card.image}
                             alt={card.Subtype || "festival template"}
                             className="h-full w-full object-cover"

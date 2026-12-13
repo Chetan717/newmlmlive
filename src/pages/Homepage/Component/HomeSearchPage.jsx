@@ -41,15 +41,21 @@ export default function HomeSearchPage() {
   const [recentSearches, setRecentSearches] = useState(() => readRecentSearches());
   const [generalIndexRevision, setGeneralIndexRevision] = useState(0);
 
+  const [indexStatus, setIndexStatus] = useState("loading");
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     let active = true;
-    loadGeneralTemplateIndex({ force: true }).finally(() => {
-      if (active) setGeneralIndexRevision((value) => value + 1);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+    setIndexStatus("loading");
+    loadGeneralTemplateIndex({ force: true }).then(
+      state => {
+        if (!active) return;
+        setGeneralIndexRevision(value => value + 1);
+        setIndexStatus(state.unavailable || state.source !== "cdn" ? "error" : "ready");
+      },
+      () => { if (active) setIndexStatus("error"); },
+    );
+    return () => { active = false; };
+  }, [retry]);
 
   const commitSearch = useCallback((rawValue) => {
     const value = String(rawValue || "").trim();
@@ -115,20 +121,20 @@ export default function HomeSearchPage() {
               placeholder="Search templates"
               maxLength={50}
               aria-label="Search templates"
-              className="h-12 w-full rounded-2xl border-0 bg-white pl-11 pr-[84px] text-[14px] font-medium text-[#1A2232] outline-none placeholder:text-[#8D98AD] dark:bg-[#172033] dark:text-white"
+              className="h-[46px] w-full rounded-2xl border-0 bg-white pl-11 pr-[90px] text-[14px] font-medium text-[#1A2232] outline-none placeholder:text-[#8D98AD] dark:bg-[#172033] dark:text-white"
             />
             {query ? (
               <button
                 type="button"
                 onClick={() => setQuery("")}
                 aria-label="Clear search"
-                className="absolute right-12 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#8290A8]"
+                className="absolute right-[46px] top-1/2 flex h-[44px] w-[44px] -translate-y-1/2 items-center justify-center rounded-full text-[#8290A8]"
               >
                 <X className="h-4 w-4" />
               </button>
             ) : null}
             <VoiceSearchButton
-              className="absolute right-2 top-1/2 h-9 w-9 -translate-y-1/2"
+              className="absolute right-[2px] top-1/2 h-[44px] w-[44px] -translate-y-1/2"
               cancelSignal={query}
               onStart={() => inputRef.current?.blur()}
               onTranscript={commitSearch}
@@ -147,7 +153,7 @@ export default function HomeSearchPage() {
                 <button
                   type="button"
                   onClick={clearRecent}
-                  className="text-[12px] font-semibold text-[#0875F5]"
+                  className="min-h-[44px] px-2 text-[12px] font-semibold text-[#0875F5]"
                 >
                   Clear
                 </button>
@@ -179,12 +185,22 @@ export default function HomeSearchPage() {
           </section>
         ) : (
           <section>
-            <ListOfGenaraltemp
+            {indexStatus === "loading" && (
+              <p className="py-4 text-center text-sm text-muted-foreground" role="status">Searching templates…</p>
+            )}
+            {indexStatus === "error" && (
+              <div className="flex items-center justify-center gap-3 text-sm" role="alert">
+                Couldn’t load all results.
+                <button type="button" className="min-h-[44px] px-2 font-bold text-accent"
+                  onClick={() => setRetry(value => value + 1)}>Retry</button>
+              </div>
+            )}
+            {(indexStatus === "ready" || filteredTemplates.some(row => row.templates?.length)) && <ListOfGenaraltemp
               templates={filteredTemplates}
               loading={false}
               searchQuery={query}
               companyName=""
-            />
+            />}
           </section>
         )}
       </main>

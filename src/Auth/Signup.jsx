@@ -112,6 +112,7 @@ export function Signup() {
   // STEP 1: Send signup OTP
   const onSignupSubmit = async (event) => {
     event.preventDefault();
+    if (loading) return;
 
     const formData = new FormData(event.currentTarget);
     const data = {};
@@ -563,7 +564,7 @@ export function Signup() {
 
             <p className="text-center text-[12px] font-medium text-muted-foreground">
               Already have an account?{` `}
-              <button type="button" onClick={() => navigate("/login")} className="font-semibold text-accent">
+              <button type="button" onClick={() => navigate("/login")} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-1 font-semibold text-accent">
                 Log in
               </button>
             </p>

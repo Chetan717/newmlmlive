@@ -63,6 +63,9 @@ function EmptyResult({ analyzing }) {
   );
 }
 
+// Until this screen exposes its feature UI, no profile/credit work is needed.
+const SHOW_COMING_SOON = true;
+
 export default function AskAi() {
   const inputRef = useRef(null);
   const [prepared, setPrepared] = useState(null);
@@ -75,6 +78,7 @@ export default function AskAi() {
   const mobileNo = getUser()?.mobileNo || "";
 
   useEffect(() => {
+    if (SHOW_COMING_SOON) return;
     let active = true;
     let unsubscribe = null;
     const start = async () => {

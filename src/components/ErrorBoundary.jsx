@@ -169,6 +169,9 @@ function CrashScreen({ error, onReset, compact }) {
   const goHome  = () => { window.location.href = "/"; };
   const reload  = () => window.location.reload();
 
+  const missingPage = !compact && /ChunkLoadError|failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module|loading (css )?chunk [^ ]+ failed/i.test(
+    [error?.name, error?.message].join(" ")
+  );
   const msg = "Please reload the page or try again.";
 
   if (compact) {
@@ -209,20 +212,20 @@ function CrashScreen({ error, onReset, compact }) {
           <IconAlertTriangle style={{ width: 36, height: 36, color: "#fca5a5" }} />
         </div>
         <h2 style={{ margin: "0 0 8px", fontSize: "22px", fontWeight: 700, letterSpacing: "-0.3px" }}>
-          Something went wrong
+          {missingPage ? "Page couldn’t load" : "Something went wrong"}
         </h2>
         <p style={{ margin: "0 0 6px", fontSize: "14px", color: "rgba(255,255,255,0.65)", lineHeight: 1.6 }}>
-          An unexpected error occurred. Your data is safe.
+          {missingPage ? "Check your connection, then reload this page." : "An unexpected error occurred."}
         </p>
-        <p style={{ margin: "0 0 28px", fontSize: "11px", fontFamily: "'Figtree', sans-serif",
+        {!missingPage && <p style={{ margin: "0 0 28px", fontSize: "11px", fontFamily: "'Figtree', sans-serif",
           color: "rgba(255,255,255,0.35)", wordBreak: "break-word" }}>
           {msg}
-        </p>
-        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-          {onReset && (
+        </p>}
+        <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: missingPage ? 24 : 0 }}>
+          {onReset && !missingPage && (
             <button style={btnPrimary} onClick={onReset}>Try Again</button>
           )}
-          <button style={btnGhost} onClick={reload}>Reload Page</button>
+          <button style={missingPage ? btnPrimary : btnGhost} onClick={reload}>Reload Page</button>
           <button style={{ ...btnGhost, fontSize: 13 }} onClick={goHome}>← Go Home</button>
         </div>
       </div>

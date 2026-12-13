@@ -293,7 +293,11 @@ function AccountSubscription() {
         }
         success = c.entitlement || false;
       } catch (e) {
-        if (owner.current === uid && epoch.current === n) setError(paymentMessage(e));
+        if (owner.current === uid && epoch.current === n) setError(
+          ["unavailable", "deadline-exceeded", "internal"].includes(String(e?.code || "").replace(/^functions\//, ""))
+            ? "Couldn’t load plans. Please try again."
+            : paymentMessage(e)
+        );
       }
       if (owner.current !== uid || epoch.current !== n) return;
       setLoading(false);
@@ -551,7 +555,7 @@ function AccountSubscription() {
         {error && (
           <div role="alert" className="mlm-notice mlm-error">
             {error}
-            <button className="mlm-text-button" onClick={() => reload(true)}>
+            <button className="mlm-text-button" disabled={loading} onClick={() => reload(true)}>
               Retry loading
             </button>
           </div>
@@ -660,8 +664,8 @@ function AccountSubscription() {
             )}
             {view === "history" ? (
               <section className="mlm-history-list">
-                {(historyBusy || loading) && <p role="status" className="mlm-wait-row"><span className="mlm-wait-ring" aria-hidden="true"/>Loading payment history…</p>}
-                {!loading && !historyBusy && !historyLoaded.current && <button className="mlm-secondary" onClick={() => historyMore(true)}>Retry history</button>}
+                {historyBusy && <p role="status">Loading payment history…</p>}
+                {!historyBusy && !historyLoaded.current && <button className="mlm-secondary" onClick={() => historyMore(true)}>Retry history</button>}
                 {!data.items.length && !loading && !historyBusy && historyLoaded.current && (
                   <p className="mlm-empty">
                     Your payment history will appear here.
@@ -746,10 +750,10 @@ function AccountSubscription() {
                   </section>
                 )}
                 {loading ? (
-                  <section aria-label="Plans">
-                    <p role="status" className="mlm-wait-row"><span className="mlm-wait-ring" aria-hidden="true"/>Loading your plans…</p>
-                    {[0, 1].map(i => <div key={i} aria-hidden="true" className="mlm-plan-placeholder"><span/><span/><span/></div>)}
-                  </section>
+                  <div className="mlm-loading" role="status">
+                    Loading your plans…
+                    <div className="plans-placeholder" aria-hidden="true"><span /><span /></div>
+                  </div>
                 ) : appOnly ? (
                   <section className="mlm-action-list" aria-label="Membership information">
                     <button onClick={() => setShowMembership(true)}><Crown size={20}/> Membership information <ChevronRight size={19}/></button>

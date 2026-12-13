@@ -1,0 +1,28 @@
+/* Only web UI controls. Keep canvas, photo gestures and checkout events independent. */
+button:is([aria-label="Go back"],[aria-label="Toggle theme"],[aria-label="Refresh page data"],
+  [aria-label="Search by voice"],[aria-label="Stop voice search"],[aria-label="Open profile"],
+  [data-guide="editor-music"],[aria-label="Download"]) {
+  min-height:44px; min-width:44px; touch-action:manipulation;
+}
+button:is([aria-label="Search templates"],[aria-label="Go back"],[aria-label="Open profile"],
+  [aria-label="Search by voice"],[aria-label="Toggle theme"]):active { opacity:.74; }
+.footer-dots button { min-width:44px; min-height:44px; touch-action:manipulation; }
+.mlm-plans .mlm-banner-card button.mlm-compact-buy,
+.mlm-plans button.mlm-compact-buy, .mlm-plans button.mlm-text-button { min-height:44px; }
+.mlm-plans .mlm-error .mlm-text-button { display:block; margin:4px auto 0; }
+.plans-placeholder { display:grid; gap:12px; margin:18px auto 0; max-width:540px; }
+.plans-placeholder span { height:94px; border-radius:16px; background:rgb(125 150 185 / .14); }
+@media (prefers-reduced-motion:no-preference) {
+  .plans-placeholder { animation:mlm-plan-loading 1.35s ease-in-out infinite alternate; }
+}
+@keyframes mlm-plan-loading { from { opacity:.48; } to { opacity:1; } }
+
+/* A tap above or below the digits should still focus the mobile field. */
+.app-field > input[name="mobile"] { align-self:stretch; min-height:44px; }
+button:is([aria-label="Show password"], [aria-label="Hide password"],
+  [aria-label="Edit company profile"], [title="Banner Settings"]) {
+  min-width:44px; min-height:44px; touch-action:manipulation;
+}
+input[placeholder="Search templates"], select[aria-label="Filter requests by status"] {
+  min-height:44px;
+}

@@ -5,9 +5,11 @@ import { db } from "@firebase-config";
 import { collection, query, where, getDocs } from "firebase/firestore";
 import { X, AlertTriangle } from "lucide-react";
 import { COLLECTIONS } from "../collections";
+import { useAuth } from "../Auth/AuthContext";
 import { getUser } from "../utils/authStorage";
 
 const ALERT_KEY = "expiryAlertLastShown";
+let lastNegative = null;
 
 function todayISO() {
   return new Date().toISOString().split("T")[0];
@@ -25,14 +27,20 @@ function daysUntil(expirydate) {
 }
 
 export default function ExpiryAlertBanner() {
+  const { user: account } = useAuth();
+  const uid = account?.uid;
   const [daysLeft, setDaysLeft] = useState(null);
   const [visible, setVisible]   = useState(false);
   const [animOut, setAnimOut]   = useState(false);
   const navigate                = useNavigate();
 
   useEffect(() => {
+    setVisible(false);
+    if (!uid) return;
+    let disposed = false;
     const today = todayISO();
-    if (localStorage.getItem(ALERT_KEY) === today) return;
+    const key = ALERT_KEY + "." + uid;
+    try { if (localStorage.getItem(key) === today) return; } catch {}
 
     let mobileNo;
     try {
@@ -43,6 +51,7 @@ export default function ExpiryAlertBanner() {
     if (!mobileNo) return;
 
     const check = async () => {
+      if (lastNegative?.key === key && lastNegative.day === today && Date.now() < lastNegative.until) return;
       let activeSubs;
       try {
         const snap = await getDocs(
@@ -56,7 +65,7 @@ export default function ExpiryAlertBanner() {
         activeSubs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       } catch { return; }
 
-      if (!activeSubs || activeSubs.length === 0) return;
+      if (disposed) return;
 
       let minDays = null;
       for (const sub of activeSubs) {
@@ -69,13 +78,21 @@ export default function ExpiryAlertBanner() {
       if (minDays !== null) {
         setDaysLeft(minDays);
         setVisible(true);
-        localStorage.setItem(ALERT_KEY, today);
+        try { localStorage.setItem(key, today); } catch {}
+      } else {
+        lastNegative = { key, day: today, until: Date.now() + 120000 };
       }
     };
 
     const t = setTimeout(check, 1400);
-    return () => clearTimeout(t);
-  }, []);
+    const invalidate = () => { lastNegative = null; };
+    window.addEventListener("mlmlive-membership-resume", invalidate);
+    return () => {
+      disposed = true;
+      clearTimeout(t);
+      window.removeEventListener("mlmlive-membership-resume", invalidate);
+    };
+  }, [uid]);
 
   const dismiss = () => {
     setAnimOut(true);

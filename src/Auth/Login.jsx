@@ -65,6 +65,7 @@ export function Login() {
 
   const onSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
 
     if (lockout > Date.now()) {
       const secs = Math.ceil((lockout - Date.now()) / 1000);
@@ -282,7 +283,7 @@ export function Login() {
               <button
                 type="button"
                 onClick={() => navigate("/forgetpin")}
-                className="self-end py-1 text-[12px] font-semibold text-accent"
+                className="min-h-[44px] self-end py-1 text-[12px] font-semibold text-accent"
               >
                 Forgot password?
               </button>
@@ -313,7 +314,7 @@ export function Login() {
                 <button
                   type="button"
                   onClick={() => navigate("/signup")}
-                  className="font-semibold text-accent"
+                  className="inline-flex min-h-[44px] items-center px-1 font-semibold text-accent"
                 >
                   Create account
                 </button>

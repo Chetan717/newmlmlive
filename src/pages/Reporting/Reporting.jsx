@@ -8,6 +8,9 @@ import { BarChart3 } from "lucide-react";
 import { COLLECTIONS } from "../../collections";
 import { getUser } from "../../utils/authStorage";
 
+// Until this screen exposes its feature UI, no profile/credit work is needed.
+const SHOW_COMING_SOON = true;
+
 export default function Reporting() {
   const [status, setStatus] = useState("loading");
   const [profile, setProfile] = useState(null);
@@ -18,6 +21,7 @@ export default function Reporting() {
   const activeTab = searchParams.get("tab") || "dashboard";
 
   useEffect(() => {
+    if (SHOW_COMING_SOON) return;
     const user = getUser();
     if (!user) { setStatus("no-user"); return; }
     const mobile = user.mobileNo || user.mobile || "";
