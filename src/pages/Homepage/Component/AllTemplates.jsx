@@ -289,7 +289,7 @@ function SubtypeRow({
   );
 }
 
-function SubtypeChoiceCard({ section, parentType, onOpenGrid }) {
+function SubtypeChoiceCard({ section, onSelect }) {
   const previewGraphic = getSubtypeRowItems(section)[0] || null;
   const preview =
     previewGraphic?.suggestionImage ||
@@ -303,8 +303,9 @@ function SubtypeChoiceCard({ section, parentType, onOpenGrid }) {
       type="button"
       onPointerEnter={() => previewGraphic?.url && preloadImage(previewGraphic.url)}
       onPointerDown={() => previewGraphic?.url && preloadImage(previewGraphic.url)}
-      onClick={() => onOpenGrid(section.subtype, parentType)}
-      aria-label={`View all ${subtypeLabel} designs`}
+      onClick={() => onSelect(previewGraphic)}
+      disabled={!previewGraphic}
+      aria-label={`Open ${subtypeLabel} in editor`}
       className="relative aspect-square w-[118px] shrink-0 snap-start overflow-hidden rounded-[16px] border border-[#E5EAF2] bg-muted/40 text-left shadow-[0_2px_10px_rgba(28,54,92,0.04)] card-press dark:border-border"
     >
       <ShowcaseImage
@@ -325,7 +326,7 @@ function SubtypeChoiceCard({ section, parentType, onOpenGrid }) {
   );
 }
 
-function EverydayTypeSubtypeSection({ typeSection, onOpenGrid }) {
+function EverydayTypeSubtypeSection({ typeSection, onSelect }) {
   const sectionRef = useRef(null);
   const [renderChoices, setRenderChoices] = useState(false);
 
@@ -370,8 +371,7 @@ function EverydayTypeSubtypeSection({ typeSection, onOpenGrid }) {
               <SubtypeChoiceCard
                 key={`${typeSection.type}-${section.subtype}`}
                 section={section}
-                parentType={typeSection.type}
-                onOpenGrid={onOpenGrid}
+                onSelect={onSelect}
               />
             ))}
           </div>
@@ -881,7 +881,7 @@ export default function AllTemplates() {
               <EverydayTypeSubtypeSection
                 key={typeSection.type}
                 typeSection={typeSection}
-                onOpenGrid={openSubtypeGrid}
+                onSelect={selectGraphic}
               />
             ))}
           </div>

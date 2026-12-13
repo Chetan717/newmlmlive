@@ -4,9 +4,8 @@ import { TTrend_templateService } from "./Services/TTrend_templateService";
 import { useNavigate, useLocation } from "react-router";
 import { useGeneralData } from "../../../Context/GeneralContext";
 import defaultImage from "../../../../public/carasol.webp";
-import { hasMlmProfileInStorage } from "../../../utils/companyStorage";
 import { useSelectedCompany } from "../../../Context/SelectedCompanyContext";
-import { rememberTile } from "../../../utils/designFlow";
+import { openTemplateTile } from "../../../utils/templateTileNavigation";
 
 function displayTitle(item, index) {
   const subtype = String(item?.Subtype || "").trim();
@@ -56,35 +55,27 @@ export default function Carosel() {
     };
   }, [selectedCompany?.id]);
 
-  const selectType = (item) => {
-    const selection = {
-      id: item?.id || "",
-      MainType: item?.MainType || "General",
-      type: item?.type || "Today_Trending",
-      serial: item?.serial || 0,
-      ShowCaseForm: item?.ShowCaseForm,
-      Subtype: item?.Subtype || "",
-    };
+  const selectionFor = (item) => ({
+    id: item?.id || "",
+    MainType: item?.MainType || "General",
+    type: item?.type || "Today_Trending",
+    serial: item?.serial || 0,
+    ShowCaseForm: item?.ShowCaseForm,
+    Subtype: item?.Subtype || "",
+  });
+
+  const handleImagePress = (item) => {
+    openTemplateTile({
+      item, selection: selectionFor(item), companyId: selectedCompany?.id, setSelType, navigate,
+    });
+  };
+
+  const handleViewAll = () => {
+    const selection = selectionFor(slides[0]);
     setSelType(selection);
     try {
       localStorage.setItem("selType", JSON.stringify(selection));
     } catch {}
-    return selection;
-  };
-
-  const handleImagePress = (item) => {
-    const selection = selectType(item);
-    if (hasMlmProfileInStorage()) {
-      rememberTile(item, selection, selectedCompany?.id);
-      navigate("/mlmform");
-    } else {
-      navigate("/mlmprofile");
-    }
-  };
-
-  const handleViewAll = () => {
-    const first = slides[0] || { type: "Today_Trending" };
-    selectType(first);
     navigate("/alltemp");
   };
 

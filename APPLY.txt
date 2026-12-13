@@ -1,17 +1,16 @@
-MLMLIVE | Restore square and rectangular logo sizes
+MLMLIVE | Direct editor and company logo order
 
-This patch is for the current editor with the thin gold top-upline border. It works with or without the separate form-open fix. It does not replace PosterDetails.jsx.
+Apply to the web app with the current design gallery, editor and thin gold top-upline update. The previous square and rectangle sizing code is included. This patch leaves PosterDetails.jsx and any installed form-open fix intact.
 
-Copy the two files under src into the same locations in your web app.
-- src/pages/Editor/GenralEditPage.jsx
-- src/pages/Editor/editorConfig/artworkLayout.js
-Keep the rest of src intact. Back up any local changes first. From the project root run npm run build. Publish the complete new dist folder using your current frontend deployment. No server or database change is needed.
+1. Back up any local edits. Merge this ZIP's src folder into your web app's src folder, replacing matching files and adding src/utils/templateTileNavigation.js. Keep the rest of the project intact.
+2. Merge tests to run the optional check from the web app root.
+   node --test tests/templateTileNavigation.test.mjs
+3. Run npm run build. Preview the built app, then release the complete new dist folder together through your existing frontend hosting workflow. No Cloud Functions or database change is required.
 
-On the existing 320-unit canvas, a square logo uses 25 x 25 at (1, 2) or (292, 2). A rectangular logo uses 50 x 23 at (1, 2) or (268, 2). The selected link determines the size label. For URL-only profiles, the matching company or catalog logo supplies the label. Unknown sizes use the original rectangular default. The original image files are untouched.
-
-Rank Promotion B and Bonanza Premium keep their current logo scaling and placement. The top-upline borders, footer and other artwork have not changed.
-
-Optional check after merging tests
-node --test tests/bonanzaHeader.test.mjs
-
-Check both logos on a regular design and reverse their selection order. Compare the editor and exported poster. Check Rank Promotion B and Bonanza Premium as well.
+What to check
+- Choose any Everyday Moments template, Motivational, Festival, Latest Update or Thank You Birthday & Anniversary. The editor opens directly. The Everyday Moments heading still lets you choose a subtype. The explicit View All controls remain available for browsing.
+- When the tile has no explicit design selection, the first available image opens, or the first video if the tile only has videos. The editor still shows the other designs. Festival keeps the selected card's designs.
+- Check Product, Rank Promotion and Bonanza Premium. Tapping a template tile should still show the two-column design gallery.
+- For a company in src/data/logolocalcdn.json, the first matching company entry supplies logos[0] on the left and logos[1] on the right. Saved profile order cannot swap these slots. Repeated links intentionally appear on both sides. An empty slot falls back to that position in the profile or company. A hidden logo stays hidden.
+- The catalog is unchanged. HERBALESSENCE has two rows with the same ID and different second logos. As before, the first matching row is used.
+- Standard templates use the logo's square or rectangle setting. Rank Promotion B and Bonanza Premium retain their existing proportional placement.

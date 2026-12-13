@@ -9,9 +9,9 @@ import {
   getTemplateCache,
   clearTemplateCache,
 } from "./Component/Services/GeneralTemplateService";
+import { useSelectedCompany } from "../../Context/SelectedCompanyContext";
 import { useGeneralData } from "../../Context/GeneralContext";
-import { hasMlmProfileInStorage } from "../../utils/companyStorage";
-import { rememberTile } from "../../utils/designFlow";
+import { openTemplateTile } from "../../utils/templateTileNavigation";
 
 const TOTAL_GROUPS    = 4;
 const CACHE_TTL_MS    = 5 * 60 * 1000;
@@ -340,6 +340,7 @@ function SearchSuggestions({ results, searchQuery, onSelect, loading }) {
 
 // ── Main component ────────────────────────────────────────────────────────────
 function Homepage() {
+  const { selectedCompany } = useSelectedCompany();
   const { setHasNewTemplates, setSelType } = useGeneralData();
   const navigate = useNavigate();
 
@@ -399,16 +400,12 @@ function Homepage() {
         ShowCaseForm: item.ShowCaseForm,
         Subtype: item.Subtype,
       };
-      setSelType(selttype);
-      localStorage.setItem("selType", JSON.stringify(selttype));
-      if (hasMlmProfileInStorage()) {
-        rememberTile(item, selttype);
-        navigate("/mlmform");
-      } else {
-        setProfileModalPending(selttype);
-      }
+      openTemplateTile({
+        item, selection: selttype, companyId: selectedCompany?.id,
+        setSelType, navigate, onMissingProfile: setProfileModalPending,
+      });
     },
-    [navigate, setSelType],
+    [navigate, setSelType, selectedCompany?.id],
   );
 
   // ── Check for new templates after load ─────────────────────────────────────

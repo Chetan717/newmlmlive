@@ -6,8 +6,7 @@ import { useGeneralData } from "../../.././Context/GeneralContext";
 import { useNavigate } from "react-router";
 import { Skeleton } from "@heroui/react";
 import { Calendar } from "@gravity-ui/icons";
-import { hasMlmProfileInStorage } from "../../../utils/companyStorage";
-import { rememberTile } from "../../../utils/designFlow";
+import { openTemplateTile } from "../../../utils/templateTileNavigation";
 import { useSelectedCompany } from "../../../Context/SelectedCompanyContext";
 import SingleLineScrollLabel from "../../../components/SingleLineScrollLabel";
 
@@ -158,15 +157,9 @@ export default function Festival() {
       Subtype: item.Subtype || "",
     };
 
-    setSelType(selttype);
-    localStorage.setItem("selType", JSON.stringify(selttype));
-
-    if (hasMlmProfileInStorage()) {
-      rememberTile(item, selttype, selectedCompany?.id);
-      navigate("/mlmform");
-    } else {
-      navigate("/mlmprofile");
-    }
+    openTemplateTile({
+      item, selection: selttype, companyId: selectedCompany?.id, setSelType, navigate,
+    });
   };
 
   const visibleDates = dates.filter((d) => {

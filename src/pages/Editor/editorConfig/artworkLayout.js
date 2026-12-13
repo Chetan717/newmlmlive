@@ -135,6 +135,23 @@ export function selectedLogoSize(url, index, sources, getLink) {
   return "rectangle";
 }
 
+// The two array slots are intentional, even if both point to the same file.
+// Use the same priority for the link and size, regardless of profile order.
+export function getHeaderLogoSlots({ catalog, profile, company }, getCompanyLogoUrl) {
+  const sources = [catalog, profile, company?.logos];
+  const getLink = entry => getCompanyLogoUrl({ logos: entry });
+  return [0, 1].map(index => {
+    let url = "";
+    for (const source of sources) {
+      const entry = Array.isArray(source) ? source[index] : index === 0 ? source : null;
+      if (entry) url = getLink(entry);
+      if (url) break;
+    }
+    if (!url && index === 0) url = getCompanyLogoUrl(company);
+    return { url, size: selectedLogoSize(url, index, sources, getLink) };
+  });
+}
+
 // Original 320-unit layout. Source pixel dimensions do not override the label.
 export function originalLogoBox(right, size) {
   if (size === "square") return { x: right ? 292 : 1, y: 2, width: 25, height: 25 };

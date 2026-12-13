@@ -1,3 +1,5 @@
+import { useSelectedCompany } from "../../../Context/SelectedCompanyContext";
+import { openTemplateTile, skipsDesignGallery } from "../../../utils/templateTileNavigation";
 import { useCallback, useMemo, useState } from "react";
 import { ArrowLeft, Search } from "lucide-react";
 import { useNavigate } from "react-router";
@@ -7,6 +9,8 @@ import { HOME_CATEGORY_ITEMS, isEverydayCategory } from "./homeCategoryConfig";
 
 export default function AllCategoriesPage() {
   const navigate = useNavigate();
+  const { selectedCompany } = useSelectedCompany();
+  const companyId = selectedCompany?.id || "";
   const { cachedTemplates, setSelType } = useGeneralData();
   const [query, setQuery] = useState("");
 
@@ -36,6 +40,12 @@ export default function AllCategoriesPage() {
         Subtype: first?.Subtype || "",
       };
 
+      if (skipsDesignGallery(selection.type)) {
+        openTemplateTile({
+          item: first, selection, companyId, setSelType, navigate,
+        });
+        return;
+      }
       setSelType(selection);
       try {
         localStorage.setItem("selType", JSON.stringify(selection));
@@ -44,7 +54,7 @@ export default function AllCategoriesPage() {
       }
       navigate("/alltemp");
     },
-    [cachedTemplates, navigate, setSelType],
+    [cachedTemplates, companyId, navigate, setSelType],
   );
 
   return (

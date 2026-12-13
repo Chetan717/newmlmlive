@@ -11,6 +11,7 @@ import {isPremiumTemplate} from "../../utils/templatePremium";
 import {rememberEditorBackTarget} from "../../utils/editorNavigation";
 import {getEditorGraphicSelectionKey, storeEditorTemplateSeed} from "../../utils/editorTemplateSelection";
 import {graphicLinks, matchesTile, rememberedTile, rememberTile, videoSource} from "../../utils/designFlow";
+import {skipsDesignGallery} from "../../utils/templateTileNavigation";
 import {readSelectedTemplate} from "../Editor/editorConfig/editorPreferences";
 
 function Preview({graphic:g,index,template,onChoose}) {
@@ -43,7 +44,14 @@ export default function DesignGallery() {
   const opening = useRef(false);
   const tile = result.companyId===companyId ? result.tile : null;
   const graphics = graphicLinks(tile);
+  const direct = skipsDesignGallery(selection.type);
   useEffect(()=>{
+    // A tab restored on the old gallery URL should skip it on Back too.
+    if (direct) {
+      rememberEditorBackTarget("/", selection);
+      navigate("/editor", {replace:true, state:{editorBackTarget:"/"}});
+      return;
+    }
     let live=true;
     if(tile || (!companyId && selection.MainType==="MLM")) return;
     async function load() {
@@ -63,7 +71,8 @@ export default function DesignGallery() {
     }
     load().catch(()=>{ if(live) setResult({companyId,error:true}); });
     return ()=>{live=false};
-  },[companyId,selection,attempt,tile]);
+  },[companyId,selection,attempt,tile,direct,navigate]);
+  if (direct) return null;
   const choose = graphic => {
     if(opening.current) return;
     opening.current=true;

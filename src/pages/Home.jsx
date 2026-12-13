@@ -1,3 +1,4 @@
+import { openTemplateTile, skipsDesignGallery } from "../utils/templateTileNavigation";
 import Carosel from "./Homepage/Component/Carosel";
 import Festival from "./Homepage/Component/Festival";
 import VoiceSearchButton from "../components/VoiceSearchButton";
@@ -806,13 +807,19 @@ function Home() {
         ShowCaseForm: first?.ShowCaseForm,
         Subtype: first?.Subtype || "",
       };
+      if (skipsDesignGallery(selection.type)) {
+        openTemplateTile({
+          item: first, selection, companyId, setSelType, navigate,
+        });
+        return;
+      }
       setSelType(selection);
       try {
         localStorage.setItem("selType", JSON.stringify(selection));
       } catch {}
       navigate("/alltemp");
     },
-    [cachedTemplates, navigate, setSelType],
+    [cachedTemplates, companyId, navigate, setSelType],
   );
 
   const openCategoryItem = useCallback(

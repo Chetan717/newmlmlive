@@ -28,9 +28,8 @@ import {
 import { markImageSeen, seenImages } from "./templateCacheUtils";
 import AppPopup from "../../../components/AppPopup";
 import { isNewSubtype } from "../../../utils/subtypeAddedAt";
-import { hasMlmProfileInStorage } from "../../../utils/companyStorage";
 import { useSelectedCompany } from "../../../Context/SelectedCompanyContext";
-import { rememberTile } from "../../../utils/designFlow";
+import { openTemplateTile } from "../../../utils/templateTileNavigation";
 import { getTemplateTypeDisplayName } from "./homeTemplatePresentation";
 import {
   EVERYDAY_MOMENT_ENTRIES,
@@ -302,12 +301,10 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
         ShowCaseForm: item.ShowCaseForm,
         Subtype: includeAllSubtypes ? "" : item.Subtype,
       };
-      setSelType(selttype);
-      localStorage.setItem("selType", JSON.stringify(selttype));
-      rememberTile(item, selttype, selectedCompany?.id);
-
-      if (hasMlmProfileInStorage()) navigate("/mlmform");
-      else setProfileModalPending(selttype);
+      openTemplateTile({
+        item, selection: selttype, companyId: selectedCompany?.id,
+        setSelType, navigate, onMissingProfile: setProfileModalPending,
+      });
     },
     [selectedCompany?.id, navigate, setSelType],
   );

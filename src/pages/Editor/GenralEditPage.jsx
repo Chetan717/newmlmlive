@@ -17,7 +17,7 @@ import { FadeBottomFilter, FadeEdgesFilter } from "./editorConfig/imageFilters.j
 import AmountStylePicker from "./editorPanels/AmountStylePicker.jsx";
 import ExportProgress from "./editorPanels/ExportProgress.jsx";
 import VideoCanvas from "./editorPanels/VideoCanvas.jsx";
-import { getArtworkLayout, getUplineBorder, getUplineSlots, originalLogoBox, selectedLogoSize } from "./editorConfig/artworkLayout.js";
+import { getArtworkLayout, getUplineBorder, getUplineSlots, originalLogoBox, getHeaderLogoSlots } from "./editorConfig/artworkLayout.js";
 import {
   getFooterFrameLayout,
   getFooterPortraitLayout,
@@ -758,21 +758,14 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
   const topuplineURLs = getTopuplineURLs(showTopupline, mlmForm, mlmProfile);
 
-  const logoEntries =
-    showLogo === "no" ? [] : getLocalLogo(`${mlmProfile?.companyId}`) || [];
   const matchingCompany = mlmProfile?.companyId && selectedCompany?.id === mlmProfile.companyId
     ? selectedCompany : null;
-  function logoSource(index) {
-    const local = logoEntries[index];
-    if (showLogo === "no") return "";
-    const logoAt = entries => Array.isArray(entries) ? entries[index] : index === 0 ? entries : null;
-    // Use the user's selections first. Some older catalog entries contain
-    // the same logo twice even when the profile selected two different ones.
-    return getCompanyLogoUrl({ logos: logoAt(mlmProfile?.logoURLs) })
-      || getCompanyLogoUrl({ logos: logoAt(matchingCompany?.logos) })
-      || getCompanyLogoUrl({ logos: local })
-      || (index === 0 ? getCompanyLogoUrl(matchingCompany) : "");
-  }
+  const logoCompanyId = mlmProfile?.companyId || mlmProfile?.company_id || selectedCompany?.id;
+  const headerLogos = showLogo === "no" ? [] : getHeaderLogoSlots({
+    catalog: getLocalLogo(logoCompanyId),
+    profile: mlmProfile?.logoURLs,
+    company: logoCompanyId === selectedCompany?.id ? selectedCompany : null,
+  }, getCompanyLogoUrl);
 
   const { profileName, profileMobile } = details.personal
     ? {profileName: data.contact.name || "Add Your Name", profileMobile: data.contact.mobile || ""}
@@ -837,9 +830,8 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     footerCatalog.find(group => group.Active && group.GraphicsType === "Footers")?.GraphicsLinks?.[0]?.value) || "";
   const [Imagefooter, footerStatus, retryFooter] = useTemplateCanvasImage(footerUrl);
   // Logos need the same fresh CORS fetch / same-origin fallback as other CDN canvas assets.
-  const headerLogoUrls = [logoSource(0), logoSource(1)];
-  const [Imagel2, primaryStatus] = useTemplateCanvasImage(headerLogoUrls[0]);
-  const [Imagel3, secondaryStatus] = useTemplateCanvasImage(headerLogoUrls[1]);
+  const [Imagel2, primaryStatus] = useTemplateCanvasImage(headerLogos[0]?.url || "");
+  const [Imagel3, secondaryStatus] = useTemplateCanvasImage(headerLogos[1]?.url || "");
 
   const [Imagef1] = useEditorImage(achievementForm?.features?.[0] || "");
   const [Imagef2] = useEditorImage(achievementForm?.features?.[1] || "");
@@ -1935,11 +1927,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   function headerLogoBox(image, index) {
     const right = index === 1;
     if (usePremiumHeader) return premiumLogoBox(image, right);
-    // The profile can select the same two logos in reverse catalog order.
-    // Only use a size belonging to the image actually loaded in this slot.
-    const url = headerLogoUrls[index];
-    const sources = [mlmProfile?.logoURLs, matchingCompany?.logos, logoEntries];
-    const size = selectedLogoSize(url, index, sources, entry => getCompanyLogoUrl({ logos: entry }));
+    const size = headerLogos[index]?.size;
     return originalLogoBox(right, size);
   }
   const primaryLogo = headerLogoBox(Imagel2, 0);
