@@ -1,11 +1,46 @@
 import React, { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { EDIT_DESIGN, initialDetails, canDownloadDetails, profileOnly } from "../../utils/designFlow";
 import { createPortal } from "react-dom";
+import SalesExecutiveForm from "../mainform/components/SalesExecutiveForm";
 import GestureHand from "./components/GestureHand";
 import { recipientPrompt } from "./editorConfig/detailsSheet";
 import "./posterDetails.css";
 
-const SalesExecutiveForm = React.lazy(() => import("../mainform/components/SalesExecutiveForm"));
+// MainEditor is already route-split. Keep its form in the same build so an
+// open poster does not request a retired chunk on the first tap after deploy.
+class FormBoundary extends React.Component {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    const { initial, onApply, onPreview } = this.props;
+    if (!this.state.failed) return <SalesExecutiveForm {...this.props} />;
+
+    // A preview can contain temporary blob URLs. Recover from the last
+    // saved details, never the preview of a form that just unmounted.
+    return (
+      <section className="poster-sheet poster-load-error" role="alertdialog" aria-modal="true"
+        aria-labelledby="poster-retry-title" aria-describedby="poster-retry-message">
+        <div className="poster-sheet-head">
+          <strong id="poster-retry-title">Couldn’t open details</strong>
+          <button type="button" onClick={() => onApply(initial)}>Close</button>
+        </div>
+        <p id="poster-retry-message" className="p-4 text-sm">
+          Your poster is still open. Try again with your last saved details.
+        </p>
+        <div className="poster-actions">
+          <button type="button" autoFocus onClick={() => {
+            onPreview(null);
+            this.setState({ failed: false });
+          }}>Try again</button>
+        </div>
+      </section>
+    );
+  }
+}
 
 // Keep the poster mounted at its normal size. The same viewport guard as the
 // other app dialogs keeps the actions in reach when the keyboard opens.
@@ -23,11 +58,7 @@ export function DetailsForm(props) {
 
   return createPortal(
     <div className="poster-backdrop" data-keyboard-modal="">
-      <React.Suspense fallback={<section className="poster-sheet">
-        <div className="poster-sheet-head" role="status">Opening details…</div>
-      </section>}>
-        <SalesExecutiveForm {...props} />
-      </React.Suspense>
+      <FormBoundary {...props} />
     </div>,
     document.body,
   );

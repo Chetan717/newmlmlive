@@ -121,12 +121,23 @@ export function getArtworkLayout(template, isRight, amountLength, fontSize) {
   };
 }
 
-// Restore the two original corner boxes on a 320-unit poster. Older
-// profiles can store just the URL without a square/rectangle label.
-export function originalLogoBox(image, right, size) {
-  const square = size ? size === "square" :
-    Boolean(image?.height) && Math.abs(image.width / image.height - 1) < .1;
-  if (square) return { x: right ? 292 : 1, y: 2, width: 25, height: 25 };
+// Prioritize the selected slot, then match by URL for legacy URL-only profiles.
+export function selectedLogoSize(url, index, sources, getLink) {
+  if (!url) return "rectangle";
+  for (const source of sources) {
+    if (!source) continue;
+    const entries = Array.isArray(source) ? source : [source];
+    for (const entry of [entries[index], ...entries]) {
+      const size = String(entry?.size || "").trim().toLowerCase();
+      if ((size === "square" || size === "rectangle") && getLink(entry) === url) return size;
+    }
+  }
+  return "rectangle";
+}
+
+// Original 320-unit layout. Source pixel dimensions do not override the label.
+export function originalLogoBox(right, size) {
+  if (size === "square") return { x: right ? 292 : 1, y: 2, width: 25, height: 25 };
   return { x: right ? 268 : 1, y: 2, width: 50, height: 23 };
 }
 

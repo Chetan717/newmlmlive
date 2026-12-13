@@ -17,7 +17,7 @@ import { FadeBottomFilter, FadeEdgesFilter } from "./editorConfig/imageFilters.j
 import AmountStylePicker from "./editorPanels/AmountStylePicker.jsx";
 import ExportProgress from "./editorPanels/ExportProgress.jsx";
 import VideoCanvas from "./editorPanels/VideoCanvas.jsx";
-import { getArtworkLayout, getUplineBorder, getUplineSlots, originalLogoBox } from "./editorConfig/artworkLayout.js";
+import { getArtworkLayout, getUplineBorder, getUplineSlots, originalLogoBox, selectedLogoSize } from "./editorConfig/artworkLayout.js";
 import {
   getFooterFrameLayout,
   getFooterPortraitLayout,
@@ -837,8 +837,9 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     footerCatalog.find(group => group.Active && group.GraphicsType === "Footers")?.GraphicsLinks?.[0]?.value) || "";
   const [Imagefooter, footerStatus, retryFooter] = useTemplateCanvasImage(footerUrl);
   // Logos need the same fresh CORS fetch / same-origin fallback as other CDN canvas assets.
-  const [Imagel2, primaryStatus] = useTemplateCanvasImage(logoSource(0));
-  const [Imagel3, secondaryStatus] = useTemplateCanvasImage(logoSource(1));
+  const headerLogoUrls = [logoSource(0), logoSource(1)];
+  const [Imagel2, primaryStatus] = useTemplateCanvasImage(headerLogoUrls[0]);
+  const [Imagel3, secondaryStatus] = useTemplateCanvasImage(headerLogoUrls[1]);
 
   const [Imagef1] = useEditorImage(achievementForm?.features?.[0] || "");
   const [Imagef2] = useEditorImage(achievementForm?.features?.[1] || "");
@@ -1934,9 +1935,12 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   function headerLogoBox(image, index) {
     const right = index === 1;
     if (usePremiumHeader) return premiumLogoBox(image, right);
-    const size = logoEntries[index]?.size ?? mlmProfile?.logoURLs?.[index]?.size
-      ?? matchingCompany?.logos?.[index]?.size;
-    return originalLogoBox(image, right, size);
+    // The profile can select the same two logos in reverse catalog order.
+    // Only use a size belonging to the image actually loaded in this slot.
+    const url = headerLogoUrls[index];
+    const sources = [mlmProfile?.logoURLs, matchingCompany?.logos, logoEntries];
+    const size = selectedLogoSize(url, index, sources, entry => getCompanyLogoUrl({ logos: entry }));
+    return originalLogoBox(right, size);
   }
   const primaryLogo = headerLogoBox(Imagel2, 0);
   const secondaryLogo = headerLogoBox(Imagel3, 1);

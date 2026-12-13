@@ -1,0 +1,17 @@
+MLMLIVE | Restore square and rectangular logo sizes
+
+This patch is for the current editor with the thin gold top-upline border. It works with or without the separate form-open fix. It does not replace PosterDetails.jsx.
+
+Copy the two files under src into the same locations in your web app.
+- src/pages/Editor/GenralEditPage.jsx
+- src/pages/Editor/editorConfig/artworkLayout.js
+Keep the rest of src intact. Back up any local changes first. From the project root run npm run build. Publish the complete new dist folder using your current frontend deployment. No server or database change is needed.
+
+On the existing 320-unit canvas, a square logo uses 25 x 25 at (1, 2) or (292, 2). A rectangular logo uses 50 x 23 at (1, 2) or (268, 2). The selected link determines the size label. For URL-only profiles, the matching company or catalog logo supplies the label. Unknown sizes use the original rectangular default. The original image files are untouched.
+
+Rank Promotion B and Bonanza Premium keep their current logo scaling and placement. The top-upline borders, footer and other artwork have not changed.
+
+Optional check after merging tests
+node --test tests/bonanzaHeader.test.mjs
+
+Check both logos on a regular design and reverse their selection order. Compare the editor and exported poster. Check Rank Promotion B and Bonanza Premium as well.

@@ -1,4 +1,4 @@
-import {getUplineSlots, getUplineBorder, originalLogoBox} from "../src/pages/Editor/editorConfig/artworkLayout.js";
+import {getUplineSlots, getUplineBorder, originalLogoBox, selectedLogoSize} from "../src/pages/Editor/editorConfig/artworkLayout.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -57,7 +57,7 @@ test("the shared header is above the artwork, white by default, and supports opt
   assert.match(editor, /const usePremiumHeader = premium \|\| isRank_B/);
   assert.match(editor, /const uplineSlots = usePremiumHeader\s*\? premiumUplineSlots\(topUplineImages\)\s*: getUplineSlots\(topUplineImages, topuplineURLs, template.isGurupornima, STAGE_WIDTH\)/);
   assert.match(editor, /if \(usePremiumHeader\) return premiumLogoBox\(image, right\)/);
-  assert.match(editor, /return originalLogoBox\(image, right, size\)/);
+  assert.match(editor, /return originalLogoBox\(right, size\)/);
   assert.match(editor, /const primaryLogo = headerLogoBox\(Imagel2, 0\)/);
   assert.match(editor, /const secondaryLogo = headerLogoBox\(Imagel3, 1\)/);
   const header = editor.slice(editor.indexOf("<BonanzaPremiumArtwork"), editor.indexOf("</Layer>"));
@@ -89,18 +89,27 @@ test("Original top row and special occasion grids retain their coordinates and w
   assert.equal(getUplineSlots([null],["image"],true,320).length, 0);
 });
 
-test("Original logo boxes preserve both sides for catalog and URL-only logos", () => {
-  const square = {width: 100, height: 100};
-  const wide = {width: 220, height: 100};
-  for (const right of [false, true]) {
-    const squareBox = {x: right ? 292 : 1, y: 2, width: 25, height: 25};
-    const wideBox = {x: right ? 268 : 1, y: 2, width: 50, height: 23};
-    assert.deepEqual(originalLogoBox(null, right, "square"), squareBox);
-    assert.deepEqual(originalLogoBox(null, right, "rectangle"), wideBox);
-    assert.deepEqual(originalLogoBox(square, right), squareBox);
-    assert.deepEqual(originalLogoBox(wide, right), wideBox);
-    assert.deepEqual(originalLogoBox(wide, right, "square"), squareBox);
+test("Original square and rectangle positions apply independently on both sides", () => {
+  assert.deepEqual(originalLogoBox(false, "square"), {x:1, y:2, width:25, height:25});
+  assert.deepEqual(originalLogoBox(true, "square"), {x:292, y:2, width:25, height:25});
+  assert.deepEqual(originalLogoBox(false, "rectangle"), {x:1, y:2, width:50, height:23});
+  assert.deepEqual(originalLogoBox(true, "rectangle"), {x:268, y:2, width:50, height:23});
+});
+
+test("Logo sizes follow the selected links when a profile reverses the catalog order", () => {
+  const wide = {link:"a",size:"rectangle"};
+  const square = {link:"b",size:"square"};
+  const catalog = [wide, square];
+  const link = entry => entry.link;
+  for (const profile of [[square,wide],["b","a"],[{link:"b",size:""},{link:"a"}]]) {
+    assert.equal(selectedLogoSize("b",0,[profile,catalog],link), "square");
+    assert.equal(selectedLogoSize("a",1,[profile,catalog],link), "rectangle");
   }
+  assert.equal(selectedLogoSize("a",0,[[{link:"a",size:" Square "}],catalog],link), "square");
+  assert.equal(selectedLogoSize("a",1,[[square], [wide], catalog],link), "rectangle");
+  assert.equal(selectedLogoSize("c",1,[["c"],null,catalog],link), "rectangle");
+  assert.equal(selectedLogoSize("b",1,[[square,{link:"b",size:"rectangle"}]],link), "rectangle");
+  assert.equal(selectedLogoSize("b",0,[square],link), "square");
 });
 
 test("Gold and black share the same fine stroke in the canvas and frame picker", () => {
