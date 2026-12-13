@@ -139,7 +139,6 @@ const goldBorder = {
   label: "White with gold border",
   preview: `linear-gradient(150deg, ${goldStops.map(([at, color]) => `${color} ${at * 100}%`).join(", ")})`,
   stops: goldStops.flat(),
-  widthRatio: 0.045,
 };
 const blackBorder = { label: "White with black border", preview: "#000000" };
 

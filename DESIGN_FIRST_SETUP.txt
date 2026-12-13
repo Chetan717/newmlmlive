@@ -1,5 +1,13 @@
-MLMLIVE | Gold top-upline borders and restored logo placement
+MLMLIVE | Thin gold top-upline borders
 Combined frontend update for the web app with Editor Compact and Bonanza Premium Upline.
+
+Already applied MLMLIVE_Gold_Upline_Combined.zip with the original logo positions?
+Only these three source files changed. Merge them under the same paths and run npm run build.
+- src/pages/Editor/GenralEditPage.jsx
+- src/pages/Editor/editorConfig/artworkLayout.js
+- src/pages/Editor/utils/TopuplineSelect.jsx
+
+The gold and black circle strokes now both measure 1/150 of their diameter. The frame picker uses 1 px for either finish. The gold highlights, white background, logos and top-upline positions are unchanged.
 
 Already applied MLMLIVE_Editor_Add_Only_Upline.zip?
 Copy these four files to the same paths in the web app, then run npm run build.

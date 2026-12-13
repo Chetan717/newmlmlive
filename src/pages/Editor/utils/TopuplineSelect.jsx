@@ -11,8 +11,6 @@ export default function TopuplineSelect({
 }) {
 
   const border = getUplineBorder(templateType);
-  // Percentage padding is relative to the button, so account for the 94% preview.
-  const rim = border.widthRatio ? String(94 * border.widthRatio) + "%" : "1px";
   const [selectedFrame, setSelectedFrame] = useState(null);
 
   useEffect(() => {
@@ -54,7 +52,7 @@ export default function TopuplineSelect({
                       ) : (
                         <span role="img" aria-label={border.label}
                           className="block mx-auto w-[94%] aspect-square rounded-full"
-                          style={{ background: border.preview, padding: rim }}>
+                          style={{ background: border.preview, padding: "1px" }}>
                           <span className="block h-full w-full rounded-full bg-white" />
                         </span>
                       )}

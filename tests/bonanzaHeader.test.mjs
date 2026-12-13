@@ -103,6 +103,18 @@ test("Original logo boxes preserve both sides for catalog and URL-only logos", (
   }
 });
 
+test("Gold and black share the same fine stroke in the canvas and frame picker", () => {
+  const editor = source("GenralEditPage.jsx");
+  assert.match(editor, /uplineSlots.map.*padding: rim/);
+  assert.match(source("utils/TopuplineSelect.jsx"), /background: border.preview, padding: "1px"/);
+  for (const n of [1, 6, 9, 15]) {
+    const images = Array(n).fill("photo");
+    for (const slots of [premiumUplineSlots(images), getUplineSlots(images, images, false, 320), getUplineSlots(images, images, true, 320)]) {
+      slots.forEach(({padding, size}) => close(padding / size, 1 / 150));
+    }
+  }
+});
+
 test("Only Rank Promotion B and Bonanza Premium keep the original black rim", () => {
   for (const type of ["Rank_Promotion_B", "Bonanza_Premium"]) {
     const border = getUplineBorder(type);
@@ -114,9 +126,8 @@ test("Only Rank Promotion B and Bonanza Premium keep the original black rim", ()
 
 test("Regular and new templates share gold highlights in the selector and poster", () => {
   for (const type of ["Rank_Promotion", "Bonanza", "Achievements_B", "Festival", "Product", "Future_Template"]) {
-    const { stops, preview, widthRatio, label } = getUplineBorder(type);
+    const { stops, preview, label } = getUplineBorder(type);
     assert.equal(label, "White with gold border");
-    assert.ok(widthRatio > 0 && widthRatio < .08);
     assert.equal(stops[0], 0);
     assert.equal(stops.at(-2), 1);
     assert.ok(stops.length >= 6);

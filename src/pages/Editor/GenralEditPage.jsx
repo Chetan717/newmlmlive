@@ -2328,10 +2328,9 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                 {/* Draw above the body so tall portraits cannot cover the header. */}
                 <CompanyLogoCanvas image={Imagel2} {...primaryLogo} />
                 <CompanyLogoCanvas image={Imagel3} {...secondaryLogo} />
-                {uplineSlots.map(({ key, image, x, y, size, padding }) => {
+                {uplineSlots.map(({ key, image, x, y, size, padding: rim }) => {
                   // Draw into the slot so even a touching row retains its original diameter.
                   const goldStops = customFrame ? undefined : uplineBorder.stops;
-                  const rim = goldStops ? size * uplineBorder.widthRatio : padding;
                   const inset = customFrame ? size * 0.08 : rim;
                   const innerSize = size - 2 * inset;
                   return (
