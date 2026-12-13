@@ -51,7 +51,7 @@ import { useNavigate } from "react-router";
 import { payments } from "../../services/paymentService";
 import { canExportPoster } from "../Subscription/planState.mjs";
 import { getUser } from "../../utils/authStorage";
-import { Stage, Layer, Text, Image, Transformer, Group } from "react-konva";
+import { Stage, Layer, Text, Image, Transformer, Group, Circle } from "react-konva";
 import Konva from "konva";
 Konva.hitOnDragEnabled = true;
 import { getTemplateBadgeSources, useEditorImage } from "./editorConfig/useEditorImage.js";
@@ -864,7 +864,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
   const [MainAchieveImage] = useEditorImage(achievementForm?.mainImage || "");
   const [MainIncomeProof] = useEditorImage(incomeFormData?.proofImage || "");
-  const [ImagetopFrame, topFrameStatus] = useTemplateCanvasImage(selectedTopFrame?.value || "");
+  const [ImagetopFrame] = useTemplateCanvasImage(premium ? "" : selectedTopFrame?.value || "");
   const { images: topUplineImages, loading: uplinesLoading } = useTopUplineAssets(topuplineURLs);
 
   const [ImageChief] = useEditorImage(meetingData?.chiefImage || "");
@@ -992,7 +992,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const [meetl] = useEditorImage(meet);
   const [locl] = useEditorImage(Loc);
 
-  const headerLoading = uplinesLoading || [primaryStatus, secondaryStatus, topuplineURLs.length && topFrameStatus]
+  const headerLoading = uplinesLoading || [primaryStatus, secondaryStatus]
     .some(status => status === "loading" || status === "retrying");
   const premiumReady = !premium || Boolean(posterFont && !headerLoading && bgImage && premiumFooter && premiumPlate && ImageRank
     && (!profileImageSources.length || ImageProfile)
@@ -1894,7 +1894,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const artwork = getArtworkLayout(template, isRight, charslen?.length, logoEntries, fs);
   const primaryLogo = premium ? premiumLogoBox(Imagel2, false) : artwork.primaryLogo;
   const secondaryLogo = premium ? premiumLogoBox(Imagel3, true) : artwork.secondaryLogo;
-  const uplineSlots = premium ? premiumUplineSlots(topUplineImages, ImagetopFrame) : isProduct ? [] : getUplineSlots(
+  const uplineSlots = premium ? premiumUplineSlots(topUplineImages) : isProduct ? [] : getUplineSlots(
     topUplineImages,
     topuplineURLs,
     isGurupornima,
@@ -2159,11 +2159,24 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                   const innerSize = size - 2 * padding;
                   return (
                     <React.Fragment key={key}>
-                      <Image image={ImagetopFrame} x={x} y={y} width={size} height={size} />
+                      {premium ? (
+                        <Circle
+                          x={x + size / 2}
+                          y={y + size / 2}
+                          radius={(size - padding) / 2}
+                          fill="#FFFFFF"
+                          stroke="#000000"
+                          strokeWidth={padding}
+                          listening={false}
+                        />
+                      ) : (
+                        <Image image={ImagetopFrame} x={x} y={y} width={size} height={size} />
+                      )}
                       {image ? (
                         <Group
                           x={x}
                           y={y}
+                          listening={!premium}
                           clipFunc={(ctx) => {
                             ctx.arc(size / 2, size / 2, innerSize / 2, 0, Math.PI * 2, false);
                             ctx.closePath();

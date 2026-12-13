@@ -16,7 +16,7 @@ export function premiumLogoBox(image, right) {
   });
 }
 
-export function premiumUplineSlots(images, frame) {
+export function premiumUplineSlots(images) {
   const loaded = images.filter(Boolean);
   if (!loaded.length) return [];
 
@@ -33,7 +33,8 @@ export function premiumUplineSlots(images, frame) {
     x: start + index * step,
     y: toStage(157) - size / 2,
     size,
-    padding: frame ? size * 0.069 : 0,
+    // Keep a fine black rim inside the existing portrait diameter.
+    padding: size / 150,
   }));
 }
 
