@@ -63,15 +63,8 @@ const RECIPIENT_STYLE = {
   verticalAlign: "middle",
 };
 
-const LOGO_SIZES = {
-  square: { width: 25, height: 25 },
-  rectangle: { width: 50, height: 23 },
-};
-
 // side(right, left) follows the selected graphic's position.
-export function getArtworkLayout(template, isRight, amountLength, logos, fontSize) {
-  const primaryLogoIsSquare = logos[0]?.size === "square";
-  const secondaryLogoIsSquare = logos[1]?.size === "square";
+export function getArtworkLayout(template, isRight, amountLength, fontSize) {
   const side = (right, left) => (isRight ? right : left);
   const { nameX, nameY, cityX, cityY } = getRecipientPosition(template, side);
   const isGeneral = template.isSubGeneralType || template.isSubGeneralType2;
@@ -97,12 +90,6 @@ export function getArtworkLayout(template, isRight, amountLength, logos, fontSiz
       ? { x: side(180, 0), y: 34, width: 175, height: 230 }
       : { x: side(190, -10), y: 56, width: 175, height: 230 },
 
-    primaryLogo: { x: 1, y: 2, ...(primaryLogoIsSquare ? LOGO_SIZES.square : LOGO_SIZES.rectangle) },
-    secondaryLogo: {
-      x: secondaryLogoIsSquare ? 292 : 268,
-      y: 2,
-      ...(secondaryLogoIsSquare ? LOGO_SIZES.square : LOGO_SIZES.rectangle),
-    },
     thankYouBadge: { x: 190, y: 38, width: 100, height: 40 },
     closingBadge: { x: side(15, 162.5), y: 165, width: 135, height: 33 },
     welcomeLogo: { x: side(70, 180), y: 178, width: 60, height: 60 },
@@ -123,15 +110,41 @@ export function getArtworkLayout(template, isRight, amountLength, logos, fontSiz
     },
     achievementName: { ...LABEL_STYLE, x: 110, y: 232, width: 130, height: 30, fontSize: fontSize(18), fill: "gold" },
     achievementFeatures: [
-      { rotationDeg: -10, x: 10, y: 120, width: 40, height: 40 },
-      { rotationDeg: 10, x: 265, y: 115, width: 40, height: 40 },
-      { rotationDeg: 10, x: 265, y: 175, width: 40, height: 40 },
+      { rotation: -10, x: 10, y: 120, width: 40, height: 40 },
+      { rotation: 10, x: 265, y: 115, width: 40, height: 40 },
+      { rotation: 10, x: 265, y: 175, width: 40, height: 40 },
     ],
     achievementGroup: { x: 76, y: 120, width: 200, height: 100 },
     achievementImage: { width: 165, height: 90 },
     achievementFrame: { x: -2, y: -2, width: 182, height: 110 },
     amount: getAmountLayout(template, isRight, amountLength),
   };
+}
+
+// Restore the two original corner boxes on a 320-unit poster. Older
+// profiles can store just the URL without a square/rectangle label.
+export function originalLogoBox(image, right, size) {
+  const square = size ? size === "square" :
+    Boolean(image?.height) && Math.abs(image.width / image.height - 1) < .1;
+  if (square) return { x: right ? 292 : 1, y: 2, width: 25, height: 25 };
+  return { x: right ? 268 : 1, y: 2, width: 50, height: 23 };
+}
+
+// The picker and canvas share the same highlights. No frame asset is needed.
+const goldStops = [
+  [0, "#A15B06"], [.12, "#EDAE20"], [.21, "#FFF7AD"], [.30, "#FFDA53"],
+  [.47, "#AB6308"], [.60, "#F3B41C"], [.73, "#FFF8BB"], [.83, "#FFCF40"], [1, "#A25A04"],
+];
+const goldBorder = {
+  label: "White with gold border",
+  preview: `linear-gradient(150deg, ${goldStops.map(([at, color]) => `${color} ${at * 100}%`).join(", ")})`,
+  stops: goldStops.flat(),
+  widthRatio: 0.045,
+};
+const blackBorder = { label: "White with black border", preview: "#000000" };
+
+export function getUplineBorder(type) {
+  return type === "Rank_Promotion_B" || type === "Bonanza_Premium" ? blackBorder : goldBorder;
 }
 
 // Ordinary posters center the loaded portraits. Guru posters reserve frames for pending URLs.
@@ -141,7 +154,7 @@ export function getUplineSlots(images, urls, isGuru, stageWidth) {
     const size = urls.length <= 8 ? 25 : urls.length <= 12 ? 19 : 15;
     const startX = (stageWidth - loaded.length * size) / 2 + (loaded.length === 7 ? -10 : 0);
     return loaded.map((image, index) => ({
-      key: index, image, x: startX + index * size, y: 2, size, padding: 2,
+      key: index, image, x: startX + index * size, y: 2, size, padding: size / 150,
     }));
   }
 
@@ -162,7 +175,7 @@ export function getUplineSlots(images, urls, isGuru, stageWidth) {
       x: (stageWidth - rowWidth) / 2 + column * (size + columnGap),
       y: startY + row * (size + rowGap),
       size,
-      padding: 3,
+      padding: size / 150,
     };
-  });
+  }).filter(slot => slot.image);
 }

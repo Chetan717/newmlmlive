@@ -7,6 +7,7 @@ function mapDoc(doc) {
   const data = doc.data();
   return {
     id: doc.id,
+    GraphicsLink: Array.isArray(data?.GraphicsLink) ? data.GraphicsLink : [],
     templateAccess: data?.templateAccess === "premium" ? "premium" : "free",
     image: data?.Showcase_url || "",
     company: data?.Company || "",

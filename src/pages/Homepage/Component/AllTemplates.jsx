@@ -9,7 +9,6 @@ import { useGeneralData } from "../../../Context/GeneralContext";
 import { useSelectedCompany } from "../../../Context/SelectedCompanyContext";
 import { hasMlmProfileInStorage } from "../../../utils/companyStorage";
 import {
-  isDirectEditorTemplate,
   rememberEditorBackTarget,
 } from "../../../utils/editorNavigation";
 import {
@@ -168,7 +167,7 @@ function ShowcaseCard({
       }
       className={`relative overflow-hidden rounded-[16px] border bg-white text-left shadow-[0_2px_10px_rgba(28,54,92,0.04)] transition-transform duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent card-press dark:bg-black/20 ${
         layout === "grid"
-          ? "aspect-square w-full max-w-[110px]"
+          ? "aspect-square w-full max-w-[280px]"
           : "h-[110px] w-[110px] shrink-0 snap-start"
       } ${
         selected
@@ -427,7 +426,7 @@ function EverydayGraphicsGrid({
 
   return (
     <>
-      <div className="grid grid-cols-3 justify-items-center gap-3 pb-4 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+      <div className="grid grid-cols-2 justify-items-center gap-3 pb-4">
         {visibleItems.map((graphic) => {
           const key = getEditorGraphicSelectionKey(
             graphic,
@@ -478,11 +477,11 @@ function LoadingRows() {
 
 function LoadingGrid() {
   return (
-    <div className="grid grid-cols-3 justify-items-center gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+    <div className="grid grid-cols-2 justify-items-center gap-3">
       {Array.from({ length: 12 }).map((_, index) => (
         <div
           key={index}
-          className="relative aspect-square w-full max-w-[110px] overflow-hidden rounded-md border border-border bg-muted/40"
+          className="relative aspect-square w-full max-w-[280px] overflow-hidden rounded-md border border-border bg-muted/40"
         >
           <div className="absolute inset-0 shimmer-bar" />
         </div>
@@ -765,26 +764,16 @@ export default function AllTemplates() {
       storeEditorTemplateSeed({
         template,
         selectedGraphic: graphic,
+        maxItems: template.GraphicsLink?.length,
         companyId,
       });
       if (graphic?.url) preloadImage(graphic.url);
 
-      const isDirectEditor = isDirectEditorTemplate(template.type);
-      if (!isDirectEditor) localStorage.removeItem("mlmform");
-
-      if (isDirectEditor) {
-        rememberEditorBackTarget(templateFlowReturnTarget, nextSelectedType);
-        navigate("/editor", {
-          replace: true,
-          state: { editorBackTarget: templateFlowReturnTarget },
-        });
-      } else {
-        rememberEditorBackTarget(templateFlowReturnTarget, nextSelectedType);
-        navigate("/mlmform", {
-          replace: true,
-          state: { templateFlowReturnTarget },
-        });
-      }
+      rememberEditorBackTarget(templateFlowReturnTarget, nextSelectedType);
+      navigate("/editor", {
+        replace: true,
+        state: { editorBackTarget: templateFlowReturnTarget },
+      });
     },
     [
       allTemplatesSearch,
@@ -955,7 +944,7 @@ export default function AllTemplates() {
               onSelect={selectGraphic}
             />
           ) : (
-            <div className="grid grid-cols-3 justify-items-center gap-3 pb-8 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+            <div className="grid grid-cols-2 justify-items-center gap-3 pb-8">
               {activeSubtypeSection.items.map((graphic) => {
                 const key = getEditorGraphicSelectionKey(
                   graphic,

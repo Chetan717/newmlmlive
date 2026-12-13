@@ -21,20 +21,6 @@
   place-items: center;
   width: 30px;
   height: 30px;
-  animation: mlmlive-hand-tap 1s ease-in-out infinite;
-  animation-delay: var(--flip-hint-delay, 0ms);
-}
-.mlmlive-flip-tap-hint__ring {
-  position: absolute;
-  top: -20px;
-  left: 22px;
-  width: 26px;
-  height: 26px;
-  border: 1px solid rgba(47, 128, 234, 0.78);
-  border-radius: 50%;
-  opacity: 0;
-  animation: mlmlive-tap-ripple 1s ease-out infinite;
-  animation-delay: var(--flip-hint-delay, 0ms);
 }
 .mlmlive-flip-tap-hint__label {
   display: block;
@@ -49,26 +35,59 @@
   line-height: 1.25;
   letter-spacing: 0.04em;
 }
+
+/* A fixed layout box keeps the chips and tap targets still as the finger bends. */
+.gesture-hand {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  font-size: 25px;
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+}
+.mlmlive-flip-tap-hint__hand .gesture-hand { font-size: 18px; }
+.gesture-hand svg {
+  width: 1em;
+  height: 1.42857em;
+  flex: none;
+  overflow: visible;
+  transform: translateX(9%);
+  filter: drop-shadow(0 1px 1.5px rgba(10, 18, 33, .55));
+}
+.gesture-hand__pulse { opacity: 0; transform-origin: 34px 13px; }
+.gesture-hand__palm { transform-origin: 57px 145px; }
+.gesture-hand__index { transform-origin: 34px 69px; }
+
+/* Press, lift, press, rest. The footer keeps its horizontal swipe instead. */
+@media (prefers-reduced-motion: no-preference) {
+  .gesture-hand:not(.footer-swipe-hand) {
+    --tap-cycle: 1.6s;
+    --tap-delay: var(--flip-hint-delay, 0ms);
+  }
+  .gesture-hand:not(.footer-swipe-hand) .gesture-hand__palm {
+    animation: mlmlive-hand-tap var(--tap-cycle) ease-in-out var(--tap-delay) infinite both;
+  }
+  .gesture-hand:not(.footer-swipe-hand) .gesture-hand__index {
+    animation: mlmlive-index-bend var(--tap-cycle) ease-in-out var(--tap-delay) infinite both;
+  }
+  .gesture-hand:not(.footer-swipe-hand) .gesture-hand__pulse {
+    animation: mlmlive-tap-ripple var(--tap-cycle) ease-out var(--tap-delay) infinite both;
+  }
+}
 @keyframes mlmlive-hand-tap {
-  0%, 12%, 32%, 100% { transform: translateY(0) scale(1); }
-  18%, 24% { transform: translateY(3px) scale(0.86); }
-  28% { transform: translateY(0) scale(1); }
+  0%, 8%, 32%, 56%, 100% { transform: translateY(-10px); }
+  18%, 21%, 42%, 45% { transform: translateY(1px) scaleY(.97); }
+}
+@keyframes mlmlive-index-bend {
+  0%, 8%, 32%, 56%, 100% { transform: scaleY(1); }
+  18%, 21%, 42%, 45% { transform: scaleY(.92); }
 }
 @keyframes mlmlive-tap-ripple {
-  0%, 15%, 100% { transform: scale(0.67); opacity: 0; }
-  20% { opacity: 0.7; }
-  36% { transform: scale(1.45); opacity: 0; }
+  0%, 16%, 40% { transform: scale(.22); opacity: 0; }
+  18%, 42% { transform: scale(.4); opacity: .92; }
+  34%, 58%, 100% { transform: scale(1.55); opacity: 0; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .mlmlive-flip-tap-hint__ring,
-  .mlmlive-flip-tap-hint__hand { animation: none !important; }
-}
-
-.gesture-hand {
-  display:inline-block;
-  font: 29px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-  filter:grayscale(1) brightness(1.24) drop-shadow(0 1px 2px rgba(22,26,35,.55));
-  pointer-events:none;
-}
-
-.mlmlive-flip-tap-hint__hand .gesture-hand { font-size: 18px; }

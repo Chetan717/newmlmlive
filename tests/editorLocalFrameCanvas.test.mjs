@@ -37,8 +37,9 @@ test("fallback proxy cannot reach private assets or other hosts", () => {
 
 test("both selected frames use resilient canvas loader rather than thumbnail img", () => {
   const editor = source("src/pages/Editor/GenralEditPage.jsx");
-  assert.match(editor,/\[Imagefooter\]\s*=\s*useTemplateCanvasImage\(selectedFooterFrame\?\.value\s*\|\|\s*""\)/);
-  assert.match(editor,/\[ImagetopFrame\]\s*=\s*useTemplateCanvasImage\(selectedTopFrame\?\.value\s*\|\|\s*""\)/);
+  assert.match(editor,/const footerUrl = !allowFooterFrame \? "" : selectedFooterFrame\?\.value/);
+  assert.match(editor,/\[Imagefooter, footerStatus, retryFooter\]\s*=\s*useTemplateCanvasImage\(footerUrl\)/);
+  assert.match(editor,/\[customFrame, frameStatus\]\s*=\s*useTemplateCanvasImage\(\s*premium \|\| !topuplineURLs\.length \? "" : selectedTopFrame\?\.value \|\| ""/);
   const hook=source("src/hooks/useTemplateCanvasImage.js");
   assert.match(hook,/"\/topuplineframe\/"/);
   assert.match(hook,/"\/footers\/"/);

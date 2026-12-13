@@ -1,3 +1,6 @@
+import { normalizeCompanyDesignations } from "../../utils/designFlow";
+import { usePosterDetails, PosterHints, DetailsForm } from "./PosterDetails";
+import samplePortrait from "../../assets/poster-default-portrait.webp";
 import footerCatalog from "../../data/footerframes.json";
 import TrendingMotivationArtwork from "./TrendingMotivationArtwork";
 import BonanzaPremiumArtwork, { useBonanzaFont } from "./BonanzaPremiumArtwork";
@@ -14,7 +17,7 @@ import { FadeBottomFilter, FadeEdgesFilter } from "./editorConfig/imageFilters.j
 import AmountStylePicker from "./editorPanels/AmountStylePicker.jsx";
 import ExportProgress from "./editorPanels/ExportProgress.jsx";
 import VideoCanvas from "./editorPanels/VideoCanvas.jsx";
-import { getArtworkLayout, getUplineSlots } from "./editorConfig/artworkLayout.js";
+import { getArtworkLayout, getUplineBorder, getUplineSlots, originalLogoBox } from "./editorConfig/artworkLayout.js";
 import {
   getFooterFrameLayout,
   getFooterPortraitLayout,
@@ -26,16 +29,12 @@ import {
   EDITOR_STORAGE,
   getEditorAmount,
   getEditorSocials,
-  getInitialForm,
   getPreviewGraphic,
   getPromoterContact,
   getPromoterDesignation,
   getTopuplineURLs,
-  readCloseFilter,
-  readDesignation,
   readSelectedTemplate,
   readStoredJson,
-  restoreStoredForm,
 } from "./editorConfig/editorPreferences.js";
 import { isAppWebView } from "../../services/membershipMode.mjs";
 import MembershipPrompt from "../Subscription/MembershipPrompt";
@@ -290,9 +289,6 @@ function GeneralEditPage({
     return () => ro.disconnect();
   }, []);
 
-  const [mlmForm, setMlmForm] = useState(
-    () => previewFormData || readStoredJson("local", EDITOR_STORAGE.local.form),
-  );
   const [mlmProfile, setMlmProfile] = useState(() =>
     readStoredJson("session", EDITOR_STORAGE.session.profile),
   );
@@ -305,10 +301,6 @@ function GeneralEditPage({
     const nextGraphic = getPreviewGraphic(previewSelectedGraphic);
     if (nextGraphic) setSelected(nextGraphic);
   }, [previewOnly, previewSelectedGraphic]);
-
-  useEffect(() => {
-    if (previewFormData) setMlmForm(previewFormData);
-  }, [previewFormData]);
 
   // Editor-only guidance: hints are DOM overlays, never Konva/export content.
   const [flipHintPositions, setFlipHintPositions] = useState({
@@ -334,30 +326,6 @@ function GeneralEditPage({
   const [exportLoading, setExportLoading] = useState(false);
   const [toast, setToast] = useState(null);
   const [exportedUri, setExportedUri] = useState(null);
-  const [achievementForm, setAchievementForm] = useState(() =>
-    getInitialForm(previewOnly, previewAchievementForm, EDITOR_STORAGE.local.achievement),
-  );
-  const [incomeFormData, setIncomeFormData] = useState(() =>
-    getInitialForm(previewOnly, previewIncomeFormData, EDITOR_STORAGE.local.income),
-  );
-  const [meetingData, setMeetingData] = useState(() =>
-    getInitialForm(previewOnly, previewMeetingData, EDITOR_STORAGE.local.meeting),
-  );
-
-  useEffect(() => {
-    if (!previewOnly || previewAchievementForm === undefined) return;
-    setAchievementForm(previewAchievementForm || null);
-  }, [previewOnly, previewAchievementForm]);
-
-  useEffect(() => {
-    if (!previewOnly || previewIncomeFormData === undefined) return;
-    setIncomeFormData(previewIncomeFormData || null);
-  }, [previewOnly, previewIncomeFormData]);
-
-  useEffect(() => {
-    if (!previewOnly || previewMeetingData === undefined) return;
-    setMeetingData(previewMeetingData || null);
-  }, [previewOnly, previewMeetingData]);
   const [showSocial, setShowSocial] = useState(EDITOR_DEFAULTS.showSocial);
   const [footerImgFlip, setFooterImgFlip] = useState(false);
   const [showTopupline] = useState(
@@ -373,7 +341,6 @@ function GeneralEditPage({
   const [selectedMusic, setSelectedMusic] = useState(null);
   const [musicExporting, setMusicExporting] = useState(false);
   const [videoExporting, setVideoExporting] = useState(false);
-  const [savedDesignation, setSavedDesignation] = useState(readDesignation);
   const [musicModalOpen, setMusicModalOpen] = useState(false);
   const [captionModalOpen, setCaptionModalOpen] = useState(false);
   const [checkingPoster, setCheckingPoster] = useState(false);
@@ -409,26 +376,11 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
   useEffect(() => {
     setShowSocial(EDITOR_DEFAULTS.showSocial);
-    restoreStoredForm(previewOnly, previewAchievementForm, EDITOR_STORAGE.local.achievement, setAchievementForm);
-    restoreStoredForm(previewOnly, previewIncomeFormData, EDITOR_STORAGE.local.income, setIncomeFormData);
-    restoreStoredForm(previewOnly, previewMeetingData, EDITOR_STORAGE.local.meeting, setMeetingData);
-    setSavedDesignation(readDesignation());
   }, []);
 
   const isRight = selected?.position === "right";
-  const selll = resolveTemplateSelection(readSelectedTemplate(), selected);
-
-  const [closeFilter, setCloseFilter] = useState(readCloseFilter);
-
-  useEffect(() => {
-    const handleStorage = (e) => {
-      if (e.key === EDITOR_STORAGE.local.closeFilter) {
-        setCloseFilter(e.newValue || EDITOR_DEFAULTS.closeFilter);
-      }
-    };
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, []);
+  const [selectedTile] = useState(readSelectedTemplate);
+  const selll = resolveTemplateSelection(selectedTile, selected);
 
   const template = getTemplateSettings(selll);
   const {
@@ -442,18 +394,43 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     isAchievement,
     isWelcome,
     isClosing,
-    isProduct,
     isIncome,
-    isGurupornima,
     isMeeting,
     isRank_B,
     isRank,
-    isMlmToday,
   } = template;
   const premium = Template_Type === "Bonanza_Premium";
   const posterFont = useBonanzaFont(premium);
+  const realPhoto = middaleImage || mlmProfile?.profileImageURLs?.find(Boolean) || "";
+  const details = usePosterDetails({
+    tile: selectedTile, profile: mlmProfile, selected, profileImage: realPhoto, showMobile: showMobile === "yes",
+    disabled: previewOnly || exportLoading || musicExporting || videoExporting || checkingPoster ||
+      captionModalOpen || musicModalOpen || membershipOpen,
+  });
+  const editing = Boolean(details.sheet);
+  const data = details.data;
+  const mlmForm = previewOnly && previewFormData ? previewFormData : data.form;
+  const incomeFormData = previewOnly ? previewIncomeFormData : data.income;
+  const achievementForm = previewOnly ? previewAchievementForm : data.achievement;
+  const meeting = previewOnly ? previewMeetingData : data.meeting;
+  const meetingData = isMeeting ? {
+    ...meeting,
+    chiefName: meeting?.chiefName || "Add Your Name",
+    chiefDesignation: meeting?.chiefDesignation || "Add Your Designation",
+    teamName: meeting?.teamName || "Add Your Team Name",
+    date: meeting?.date || "Add Your Date",
+    time: meeting?.time || "Add Your Time",
+    hostName: meeting?.hostName || mlmProfile?.fullName || "",
+    meetingMode: meeting?.meetingMode || "online",
+    platformType: meeting?.platformType || "zoom",
+    meetingId: meeting?.meetingId || "Add Your Meeting ID",
+    meetingPassword: meeting?.meetingPassword || "Add Your Password",
+    address1: meeting?.address1 || "Add Your Address",
+    address2: meeting?.address2 || "Add Your Location",
+    platformInput: meeting?.platformInput || "Add Your Link",
+  } : null;
+
   const { selectedCompany } = useSelectedCompany();
-  const isAwpl = mlmProfile?.companyName === "AWPL";
   const rankBadgeSize = Template_Type === "Rank_Promotion" ? selected?.badgeSize : "small";
   const rankBadgeHeight = getRankBadgeHeight(template, rankBadgeSize);
 
@@ -528,6 +505,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   };
 
   const handleImageClick = (type) => (e) => {
+    if (previewOnly || (type === "rank" ? !hasRankPhoto : !hasProfilePhoto)) return;
     e.cancelBubble = true;
     setIsImageSelected(true);
     setSelectedImageType(type);
@@ -694,9 +672,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const handleTouchCancel = () => endPinch();
 
   useEffect(() => {
-    const formData = localStorage.getItem(EDITOR_STORAGE.local.form);
     const profileData = sessionStorage.getItem(EDITOR_STORAGE.session.profile);
-    if (!previewFormData && formData) setMlmForm(JSON.parse(formData));
     if (profileData) {
       const parsed = JSON.parse(profileData);
       setMlmProfile(parsed);
@@ -788,7 +764,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     ? selectedCompany : null;
   function logoSource(index) {
     const local = logoEntries[index];
-    if (!premium || showLogo === "no") return local?.link || "";
+    if (showLogo === "no") return "";
     const logoAt = entries => Array.isArray(entries) ? entries[index] : index === 0 ? entries : null;
     // Use the user's selections first. Some older catalog entries contain
     // the same logo twice even when the profile selected two different ones.
@@ -798,16 +774,17 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
       || (index === 0 ? getCompanyLogoUrl(matchingCompany) : "");
   }
 
-  const { profileName, profileMobile } = getPromoterContact(mlmForm, mlmProfile);
-  const designation = useMemo(
-    () => getPromoterDesignation(isThankyouRank, savedDesignation, mlmForm, mlmProfile),
-    [isThankyouRank, savedDesignation, mlmForm, mlmProfile],
-  );
+  const { profileName, profileMobile } = details.personal
+    ? {profileName: data.contact.name || "Add Your Name", profileMobile: data.contact.mobile || ""}
+    : getPromoterContact(mlmForm, mlmProfile);
+  const designation = details.personal ? data.contact.role || "Add Your Designation"
+    : getPromoterDesignation(false, null, mlmForm, mlmProfile);
+  const contactNumber = profileMobile ? `+91${profileMobile}` : "Add Your Mobile";
 
-  const AchiveName = achievementForm?.name || "";
+  const AchiveName = achievementForm?.name || "Add Your Achievement";
   const AchivePrice = achievementForm?.price || "";
   const incomePrice = incomeFormData?.amount || "";
-  const incomeDay = incomeFormData?.noOfDay || "";
+  const incomeDay = incomeFormData?.noOfDay || "Add Your Days";
   const incomeType = incomeFormData?.typeOfIncome || "";
 
   const [bgImage, bgStatus, retryBackground] = useTemplateCanvasImage(
@@ -843,7 +820,12 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
   const [imgTraining] = useEditorImage(selll?.ShowCaseForm || "");
   const [imgMeeting] = useEditorImage(selected?.meeting_badge_image || "");
-  const [tankyoubadge] = useEditorImage(savedDesignation?.profileimage);
+  // A complete profile can download without opening the designation picker.
+  const thankYouBadgeUrl = isThankyouRank
+    ? data.contact.rankImage || normalizeCompanyDesignations(matchingCompany)
+        .find(row => row.name === data.contact.role)?.image || ""
+    : "";
+  const [tankyoubadge] = useEditorImage(thankYouBadgeUrl);
   const [rankbadge] = useEditorImage(`${selected?.rankNameImageUrl}`);
   const [tripbadge] = useEditorImage(`${selected?.trip_batch_image}`);
   const [trip_detail_image] = useEditorImage(`${selected?.trip_detail_image}`);
@@ -864,10 +846,14 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
   const [MainAchieveImage] = useEditorImage(achievementForm?.mainImage || "");
   const [MainIncomeProof] = useEditorImage(incomeFormData?.proofImage || "");
-  const [ImagetopFrame] = useTemplateCanvasImage(premium ? "" : selectedTopFrame?.value || "");
+  // No image request for the default white circle. The existing frame picker
+  // can override it only on designs that already offered frame selection.
+  const [customFrame, frameStatus] = useTemplateCanvasImage(
+    premium || !topuplineURLs.length ? "" : selectedTopFrame?.value || "",
+  );
   const { images: topUplineImages, loading: uplinesLoading } = useTopUplineAssets(topuplineURLs);
 
-  const [ImageChief] = useEditorImage(meetingData?.chiefImage || "");
+  const [ImageChief] = useEditorImage(isMeeting ? meetingData?.chiefImage || samplePortrait : "");
   const profileImageSources = useMemo(
     () =>
       normalizeImageSources(
@@ -877,7 +863,9 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
           !isMeeting && !template.isTrendingMotivation && mlmForm?.promoter?.name
             ? mlmForm?.promoter?.image
             : null,
+          details.personal ? data.contact.image : null,
           middaleImage,
+          details.personal && !realPhoto && !data.contact.image ? samplePortrait : null,
           ...(Array.isArray(mlmProfile?.profileImageURLs)
             ? mlmProfile.profileImageURLs
             : []),
@@ -886,7 +874,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     [
       isMeeting,
       template.isTrendingMotivation,
-      middaleImage,
+      middaleImage, details.personal, data.contact.image, realPhoto,
       mlmForm?.promoter?.image,
       mlmForm?.promoter?.name,
       mlmProfile?.profileImageURLs,
@@ -909,8 +897,31 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
   const [amountPatternId, setAmountPatternId] = useState(DEFAULT_AMOUNT_STYLE);
   const [isAmountModalOpen, setIsAmountModalOpen] = useState(false);
-  const [ImageRank, rankImageStatus] = useEditorImage(mlmForm?.achiever?.image);
-  const [ImageRank2] = useEditorImage(mlmForm?.achiever?.image);
+  const rankSrc = !details.personal && !isMeeting && !isAchievement
+    ? mlmForm?.achiever?.image || samplePortrait : "";
+  const [ImageRank, rankImageStatus] = useEditorImage(rankSrc);
+  // Fit the guide photo to different aspect ratios without stretching it.
+  const guideImage = isMeeting ? (!meeting?.chiefImage && ImageChief)
+    : (!mlmForm?.achiever?.image && ImageRank);
+  const guideCrop = useMemo(() => {
+    if (!guideImage) return undefined;
+    const width = Math.min(guideImage.width, guideImage.height * rankAttrs.width / rankAttrs.height);
+    const height = width * rankAttrs.height / rankAttrs.width;
+    const x = Math.min(guideImage.width - width, Math.max(0, (guideImage.width - width) / 2));
+    return {x, y:0, width, height};
+  },[guideImage,rankAttrs.width,rankAttrs.height]);
+
+  // Flip each real portrait independently of the other required fields.
+  const rankPhoto = isMeeting ? meeting?.chiefImage : mlmForm?.achiever?.image;
+  const profilePhoto = (!isMeeting && mlmForm?.promoter?.image) || (details.personal && data.contact.image) || realPhoto;
+  const hasRankPhoto = !!(rankPhoto && (isMeeting ? ImageChief : ImageRank));
+  const hasProfilePhoto = !!(profilePhoto && ImageProfile);
+  useEffect(() => {
+    if (rankPhoto) setDismissedFlipHints(prev => prev.rank ? {...prev,rank:false} : prev);
+  }, [rankPhoto]);
+  useEffect(() => {
+    if (profilePhoto) setDismissedFlipHints(prev => prev.profile ? {...prev,profile:false} : prev);
+  }, [profilePhoto]);
 
   // Re-cache rank image node whenever the source image changes (required for Konva filters)
   useEffect(() => {
@@ -929,12 +940,12 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
       } catch (_) { }
     }, 50);
     return () => clearTimeout(t);
-  }, [ImageRank, ImageChief, isMeeting, premium]);
+  }, [ImageRank, ImageChief, isMeeting, premium, guideCrop]);
 
   // Read the *rendered* Konva photo rectangles so the hints track both
   // image slots on every template type, orientation and responsive width.
   useLayoutEffect(() => {
-    if (previewOnly || isVideoUnavailable || !bgImage) {
+    if (previewOnly || isVideoUnavailable || (!bgImage && !selectedVideoUrl)) {
       setFlipHintPositions((previous) =>
         previous.profile || previous.rank
           ? { profile: null, rank: null }
@@ -943,7 +954,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
       return;
     }
     const profile = ImageProfile
-      ? getFlipHintPosition(profileImageRef.current, STAGE_WIDTH, STAGE_HEIGHT)
+      ? getFlipHintPosition(profileImageRef.current, STAGE_WIDTH, STAGE_HEIGHT, "profile")
       : null;
     const rank = (isMeeting ? ImageChief : ImageRank)
       ? getFlipHintPosition(rankImageRef.current, STAGE_WIDTH, STAGE_HEIGHT)
@@ -956,6 +967,8 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   }, [
     previewOnly,
     isVideoUnavailable,
+    selectedVideoUrl,
+    meetingData?.hostMode,
     bgImage,
     selected?.url,
     premiumPlate,
@@ -974,9 +987,9 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     stageScale,
   ]);
 
-  const formname = getAchieverDisplayName(mlmForm?.achiever);
-  const formcity = mlmForm?.achiever?.city || "";
-  const trainingDate = mlmForm?.selectedDate || "";
+  const formname = mlmForm?.achiever?.name?.trim() ? getAchieverDisplayName(mlmForm.achiever) : "Add Your Name";
+  const formcity = mlmForm?.achiever?.city || "Add Your City";
+  const trainingDate = mlmForm?.selectedDate || "Add Your Date";
   const { amountBaseText, amountText } = getEditorAmount({
     isIncome, isAchievement, isClosing, incomeFormData, achievementForm, mlmForm,
   });
@@ -992,7 +1005,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const [meetl] = useEditorImage(meet);
   const [locl] = useEditorImage(Loc);
 
-  const headerLoading = uplinesLoading || [primaryStatus, secondaryStatus]
+  const headerLoading = uplinesLoading || [primaryStatus, secondaryStatus, frameStatus]
     .some(status => status === "loading" || status === "retrying");
   const premiumReady = !premium || Boolean(posterFont && !headerLoading && bgImage && premiumFooter && premiumPlate && ImageRank
     && (!profileImageSources.length || ImageProfile)
@@ -1000,6 +1013,17 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const awardReady = !template.isAchievementB || Boolean((!footerUrl || Imagefooter) && awardTitle && awardPrize && ImageRank && (!selected?.nameImageUrl || awardSticker));
   const motivationReady = !template.isTrendingMotivation || Boolean(bgImage && motivationBadge && ImageProfile);
   const checkPosterAccess = async () => {
+    if (editing || !details.complete) {
+      if (details.hasSalesForm) details.open(true);
+      else showToast("Complete your company profile.", "error");
+      return false;
+    }
+    if (headerLoading || (rankSrc && (!ImageRank || rankImageStatus !== "loaded")) || (isMeeting && !ImageChief) ||
+        (isAchievement && !MainAchieveImage) || ((details.personal || mlmForm?.tab === "self") && !ImageProfile) ||
+        (!selectedVideoUrl && !bgImage)) {
+      showToast("Wait for the poster and photos to finish loading.");
+      return false;
+    }
     if (!premiumReady || !awardReady || !motivationReady) return false;
     if (!selected) return false;
     try {
@@ -1837,10 +1861,13 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     profileNameLength: ActualProfilename.length,
     fs,
   });
-  const openFooter = () => {
-    if (performance.now() >= suppressFooterTap.current) setIsOpenFtr(true);
+  const openFooter = event => {
+    // Until details are filled this is still part of the tappable preview.
+    if (!details.complete) return;
+    event.cancelBubble = true;
+    if (!editing && performance.now() >= suppressFooterTap.current) setIsOpenFtr(true);
   };
-  const footerTextProps = { ...FOOTER_TEXT.base, onClick: allowFooterFrame ? openFooter : undefined, onTap: allowFooterFrame ? openFooter : undefined };
+  const footerTextProps = { ...FOOTER_TEXT.base, name: allowFooterFrame ? "footer" : "", onClick: allowFooterFrame ? openFooter : undefined, onTap: allowFooterFrame ? openFooter : undefined };
   const footerSocialImages = { youtube: yt, instagram: insta, facebook: fb, x: xlogo };
   const footerSocialTextX = availableSocials.length * FOOTER_SOCIAL.iconSpacing + FOOTER_SOCIAL.textGap;
   const footerSocialWidth = socialText
@@ -1861,8 +1888,9 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const rankHint = template.isAchievementB && ImageRank
     ? { x: awardPortrait.x + awardPortrait.width / 2, y: awardPortrait.y + awardPortrait.height * 0.55 }
     : flipHintPositions.rank;
-  function flipAward() {
-    if (previewOnly) return;
+  function flipAward(event) {
+    if (previewOnly || !hasRankPhoto) return;
+    event.cancelBubble = true;
     setAwardFlipped(previous => !previous);
     setDismissedFlipHints(previous => ({ ...previous, rank: true }));
   }
@@ -1875,12 +1903,22 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const footerPortraitLayout = getFooterPortraitLayout({
     ...template, isRight, footerImgFlip, hostMode: meetingData?.hostMode,
   });
-  const flipFooterPortrait = () => {
+  const flipFooterPortrait = event => {
+    if (previewOnly || !hasProfilePhoto) return;
+    event.cancelBubble = true;
     if (performance.now() < suppressFooterTap.current) return;
     setFooterImgFlip((flipped) => !flipped);
     setDismissedFlipHints((previous) => ({ ...previous, profile: true }));
   };
 
+  // Only explicit empty fields can open the form. Keep the Stage free of edit handlers.
+  function addField(value) {
+    if (!details.hasSalesForm || previewOnly || editing || isVideoUnavailable || String(value ?? "").trim()) return {};
+    const edit = () => {
+      if (!justDraggedRef.current && performance.now() >= suppressFooterTap.current) details.open();
+    };
+    return { onClick: edit, onTap: edit };
+  }
   const canExport = premiumReady && awardReady && motivationReady && !subLoading && !exportLoading && !isVideoUnavailable && Boolean(selected);
 
   // Resolved export function based on current tab/music selection
@@ -1891,15 +1929,21 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
         ? handleExportWithMusic
         : handleExport;
 
-  const artwork = getArtworkLayout(template, isRight, charslen?.length, logoEntries, fs);
-  const primaryLogo = premium ? premiumLogoBox(Imagel2, false) : artwork.primaryLogo;
-  const secondaryLogo = premium ? premiumLogoBox(Imagel3, true) : artwork.secondaryLogo;
-  const uplineSlots = premium ? premiumUplineSlots(topUplineImages) : isProduct ? [] : getUplineSlots(
-    topUplineImages,
-    topuplineURLs,
-    isGurupornima,
-    STAGE_WIDTH,
-  );
+  const artwork = getArtworkLayout(template, isRight, charslen?.length, fs);
+  const usePremiumHeader = premium || isRank_B;
+  function headerLogoBox(image, index) {
+    const right = index === 1;
+    if (usePremiumHeader) return premiumLogoBox(image, right);
+    const size = logoEntries[index]?.size ?? mlmProfile?.logoURLs?.[index]?.size
+      ?? matchingCompany?.logos?.[index]?.size;
+    return originalLogoBox(image, right, size);
+  }
+  const primaryLogo = headerLogoBox(Imagel2, 0);
+  const secondaryLogo = headerLogoBox(Imagel3, 1);
+  const uplineBorder = getUplineBorder(Template_Type);
+  const uplineSlots = usePremiumHeader
+    ? premiumUplineSlots(topUplineImages)
+    : getUplineSlots(topUplineImages, topuplineURLs, template.isGurupornima, STAGE_WIDTH);
 
   const renderFooter = (frameImage, primary) => (
     <>
@@ -1927,7 +1971,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
           {showMobile === "yes" && (
             <Text
               {...footerTextProps}
-              text={profileMobile ? `+91${profileMobile}` : "+91XXXXXXXXXX"}
+              text={contactNumber}
               {...targetFooter.mobile}
             />
           )}
@@ -1961,7 +2005,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
               )}
               <Text
                 {...footerTextProps}
-                text={`+91${profileMobile}` || "+91XXXXXXXXXX"}
+                text={contactNumber}
                 {...FOOTER_TEXT.mobile}
                 {...footerLayout.mobile}
               />
@@ -2010,7 +2054,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
   return (
     <div
-      className={canvasView.page}
+      className={`${canvasView.page} ${previewOnly ? "" : "poster-editor"} ${editing ? "poster-editing" : ""}`}
       style={previewOnly ? undefined : { overflowY: "auto" }}
       data-target-raftaar={targetFooter ? "active" : undefined}
     >
@@ -2018,7 +2062,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
       {toast && <Toast message={toast.message} type={toast.type} />}
 
       {/* The footer buttons already provide space on both sides of the dots. */}
-      <div className={swipeEnabled ? `${canvasView.column} pb-0` : canvasView.column}>
+      <div className={`poster-upper ${canvasView.column} ${swipeEnabled ? "pb-0":""}`}>
         <div
           ref={stageContainerRef}
           data-guide="editor-canvas"
@@ -2144,60 +2188,6 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                   />
                 ) : null}
 
-                <CompanyLogoCanvas
-                  image={Imagel2}
-                  {...primaryLogo}
-                />
-                {!(isAwpl && isMlmToday) && (
-                  <CompanyLogoCanvas
-                    image={Imagel3}
-                    {...secondaryLogo}
-                  />
-                )}
-
-                {uplineSlots.map(({ key, image, x, y, size, padding }) => {
-                  const innerSize = size - 2 * padding;
-                  return (
-                    <React.Fragment key={key}>
-                      {premium ? (
-                        <Circle
-                          x={x + size / 2}
-                          y={y + size / 2}
-                          radius={(size - padding) / 2}
-                          fill="#FFFFFF"
-                          stroke="#000000"
-                          strokeWidth={padding}
-                          listening={false}
-                        />
-                      ) : (
-                        <Image image={ImagetopFrame} x={x} y={y} width={size} height={size} />
-                      )}
-                      {image ? (
-                        <Group
-                          x={x}
-                          y={y}
-                          listening={!premium}
-                          clipFunc={(ctx) => {
-                            ctx.arc(size / 2, size / 2, innerSize / 2, 0, Math.PI * 2, false);
-                            ctx.closePath();
-                          }}
-                        >
-                          <Image
-                            image={image}
-                            x={padding}
-                            y={padding}
-                            width={innerSize}
-                            height={innerSize}
-                            crop={getTopUplineHeadCrop(image)}
-                            onTap={() => setIsOpen(true)}
-                            onClick={() => setIsOpen(true)}
-                          />
-                        </Group>
-                      ) : null}
-                    </React.Fragment>
-                  );
-                })}
-
                 {premium ? (
                   <BonanzaPremiumArtwork right={isRight} portrait={ImageRank} promoter={ImageProfile}
                     font={posterFont || "Arial"} portraitRef={rankImageRef} promoterRef={profileImageRef}
@@ -2209,11 +2199,11 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                     mobile={showMobile === "yes" ? profileMobile : ""} days={imgBonanza} family={imgBonanzafamily} />
                 ) : <>
                 {template.isAchievementB && <AchievementBArtwork right={isRight} name={formname || ""} city={formcity}
-                  flipped={awardFlipped} onFlip={flipAward} portrait={ImageRank} sticker={awardSticker} title={awardTitle} prize={awardPrize} />}
+                  flipped={awardFlipped} onFlip={flipAward} portrait={ImageRank} sample={!rankPhoto} sticker={awardSticker} title={awardTitle} prize={awardPrize} />}
                 {artwork.showRecipient && (
                   <>
                     <Text {...artwork.recipientName} text={`${formname.toUpperCase() || ActualProfilename}`} />
-                    <Text {...artwork.recipientCity} text={"FROM/" + `${formcity.toUpperCase() || ""}`} />
+                    <Text {...artwork.recipientCity} text={mlmForm?.achiever?.city ? "FROM/" + formcity.toUpperCase() : formcity} />
                   </>
                 )}
                 {isWelcome && <Image image={Imagel2} {...artwork.welcomeLogo} />}
@@ -2221,9 +2211,9 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                 {template.isTrendingMotivation && (
                   <TrendingMotivationArtwork right={isRight} photo={ImageProfile} photoRef={profileImageRef}
                     flipped={footerImgFlip} onFlip={previewOnly ? undefined : flipFooterPortrait}
-                    badge={motivationBadge} name={(mlmProfile?.fullName || "").toUpperCase()}
-                    designation={[mlmProfile?.designation, companyNameFrt].filter(Boolean).join(", ").toUpperCase()}
-                    mobile={showMobile === "yes" ? mlmProfile?.mobile : ""} />
+                    badge={motivationBadge} name={profileName.toUpperCase()}
+                    designation={[designation, companyNameFrt].filter(Boolean).join(", ").toUpperCase()}
+                    mobile={showMobile === "yes" ? profileMobile : ""} />
                 )}
                 {artwork.showProfile && !template.isTrendingMotivation && (
                   <Image
@@ -2231,7 +2221,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                     image={renderedProfileImage}
                     {...artwork.profile}
                     scaleX={profileAttrs.scaleX}
-                    offsetX={profileAttrs.offsetX}
+                    offsetX={profileAttrs.scaleX < 0 ? artwork.profile.width : 0}
                     scaleY={profileAttrs.scaleY}
                     offsetY={profileAttrs.offsetY}
                     onClick={handleImageClick("profile")}
@@ -2243,6 +2233,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                     ref={rankImageRef}
                     image={isMeeting ? ImageChief : ImageRank}
                     {...rankAttrs}
+                    crop={guideCrop}
                     filters={isWelcomeClosing ? [FadeBottomFilter] : [FadeEdgesFilter]}
                     onClick={handleImageClick("rank")}
                     onTap={handleImageClick("rank")}
@@ -2256,9 +2247,9 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                 {isBonanza && <Image image={imgBonanzafamily} {...artwork.bonanzaFamily} />}
                 {isTraining && <Image image={imgTraining} {...artwork.training} />}
                 {isMeeting && <Image image={imgMeeting} {...artwork.meeting} />}
-                {isTraining && <Text {...artwork.trainingDate} text={String(trainingDate?.toUpperCase() || "")} />}
-                {isAchievement && <Text {...artwork.achievementName} text={String(AchiveName.toUpperCase() || "")} />}
-                {isIncome && <Text {...artwork.incomePeriod} text={`${incomeDay} ${incomeType.toUpperCase()}`} />}
+                {isTraining && <Text {...artwork.trainingDate} {...addField(mlmForm?.selectedDate)} text={String(trainingDate?.toUpperCase() || "")} />}
+                {isAchievement && <Text {...artwork.achievementName} {...addField(achievementForm?.name)} fontSize={achievementForm?.name ? artwork.achievementName.fontSize : fs(9)} text={AchiveName.toUpperCase()} />}
+                {isIncome && <Text {...artwork.incomePeriod} {...addField(incomeFormData?.noOfDay)} fontSize={incomeFormData?.noOfDay ? artwork.incomePeriod.fontSize : fs(10)} text={incomeFormData?.noOfDay ? `${incomeDay} ${incomeType.toUpperCase()}` : incomeDay} />}
                 {isRank_B && <Image image={trip_detail_image} {...artwork.tripDetails} />}
                 {isRank && <Image image={tripbadge} {...artwork.tripBadge} />}
 
@@ -2287,15 +2278,15 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                     <Text {...meetingLayout.chiefName} text={meetingData?.chiefName.toUpperCase()} />
                     <Text {...meetingLayout.chiefDesignation} text={meetingData?.chiefDesignation.toUpperCase()} />
                     <Group {...meetingLayout.scheduleGroup}>
-                      <Text {...meetingLayout.date} text={meetingData?.date} />
-                      <Text {...meetingLayout.time} text={meetingData?.time} />
+                      <Text {...meetingLayout.date} {...addField(meeting?.date)} text={meetingData?.date} />
+                      <Text {...meetingLayout.time} {...addField(meeting?.time)} text={meetingData?.time} />
                     </Group>
                     {meetingLayout.showHost && (
                       <Group {...meetingLayout.hostGroup}>
                         <Text {...meetingLayout.hostName} text={meetingData?.hostName.toUpperCase()} />
                         <Text {...meetingLayout.hostDesignation} text={ActualDesignation} />
                         {showMobile === "yes" && (
-                          <Text {...meetingLayout.hostMobile} text={`+91${profileMobile}` || "+91XXXXXXXXXX"} />
+                          <Text {...meetingLayout.hostMobile} text={contactNumber} />
                         )}
                       </Group>
                     )}
@@ -2315,24 +2306,72 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
                 {meetingLayout && (
                   <>
-                    <Text {...meetingLayout.team} text={meetingData?.teamName.toUpperCase()} />
+                    <Text {...meetingLayout.team} {...addField(meeting?.teamName)} text={meetingData?.teamName.toUpperCase()} />
                     <Group {...meetingLayout.venue.group}>
                       <Image
                         {...meetingLayout.venue.icon}
                         image={meetingLayout.venue.iconName ? meetingIcons[meetingLayout.venue.iconName] : null}
                       />
                       {meetingLayout.venue.lines.map(({ field, props }) => (
-                        <Text key={field} {...props} text={meetingData?.[field]} />
+                        <Text key={field} {...props} {...addField(meeting?.[field])} text={meetingData?.[field]} />
                       ))}
                     </Group>
                     {meetingLayout.showContact && showMobile === "yes" && (
                       <Group {...meetingLayout.contactGroup}>
                         <Text {...meetingLayout.contactLabel} text="For More Details Contact On :-" />
-                        <Text {...meetingLayout.contactMobile} text={`+91${profileMobile}` || "+91XXXXXXXXXX"} />
+                        <Text {...meetingLayout.contactMobile} text={contactNumber} />
                       </Group>
                     )}
                   </>
                 )}
+
+                {/* Draw above the body so tall portraits cannot cover the header. */}
+                <CompanyLogoCanvas image={Imagel2} {...primaryLogo} />
+                <CompanyLogoCanvas image={Imagel3} {...secondaryLogo} />
+                {uplineSlots.map(({ key, image, x, y, size, padding }) => {
+                  // Draw into the slot so even a touching row retains its original diameter.
+                  const goldStops = customFrame ? undefined : uplineBorder.stops;
+                  const rim = goldStops ? size * uplineBorder.widthRatio : padding;
+                  const inset = customFrame ? size * 0.08 : rim;
+                  const innerSize = size - 2 * inset;
+                  return (
+                    <Group key={key} x={x} y={y} name="upline-slot">
+                      <Circle
+                        x={size / 2}
+                        y={size / 2}
+                        radius={(size - rim) / 2}
+                        fill="#FFFFFF"
+                        stroke={goldStops ? "#E5AD25" : "#000000"}
+                        strokeWidth={rim}
+                        strokeLinearGradientStartPoint={goldStops ? { x: -size * .25, y: -size * .433 } : undefined}
+                        strokeLinearGradientEndPoint={goldStops ? { x: size * .25, y: size * .433 } : undefined}
+                        strokeLinearGradientColorStops={goldStops}
+                        listening={false}
+                      />
+                      {customFrame && (
+                        <Image image={customFrame} width={size} height={size} listening={false} />
+                      )}
+                      <Group
+                        clipFunc={(ctx) => {
+                          ctx.arc(size / 2, size / 2, innerSize / 2, 0, Math.PI * 2, false);
+                          ctx.closePath();
+                        }}
+                      >
+                        <Image
+                          image={image}
+                          x={inset}
+                          y={inset}
+                          width={innerSize}
+                          height={innerSize}
+                          crop={getTopUplineHeadCrop(image)}
+                          name="upline"
+                          onTap={premium || previewOnly ? undefined : () => setIsOpen(true)}
+                          onClick={premium || previewOnly ? undefined : () => setIsOpen(true)}
+                        />
+                      </Group>
+                    </Group>
+                  );
+                })}
 
                 <Transformer
                   ref={transformerRef}
@@ -2347,31 +2386,36 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
             </Stage>
           </div>
 
-          {swipeEnabled && !swipeLearned && <GestureHand className="footer-swipe-hand" />}
+          {swipeEnabled && !editing && !swipeLearned && <GestureHand className="footer-swipe-hand" />}
           {/* Editor-only DOM hints: not children of Konva Stage, so never exported. */}
-          {!previewOnly && !isVideoUnavailable && !!bgImage && (
+          {!previewOnly && !isVideoUnavailable && !!(bgImage || selectedVideoUrl) && (
             <div
               className="absolute inset-0 z-[15] pointer-events-none"
               aria-hidden="true"
             >
-              {!dismissedFlipHints.rank && rankHint && (
+              {hasRankPhoto && !dismissedFlipHints.rank && rankHint && (
                 <FlipTapHint target="rank"
                   position={rankHint}
                   {...FLIP_HINTS.rank}
                 />
               )}
 
-              {!dismissedFlipHints.profile && flipHintPositions.profile && (
+              {hasProfilePhoto && !dismissedFlipHints.profile && flipHintPositions.profile && (
                 <FlipTapHint target="profile"
                   position={flipHintPositions.profile}
                   {...FLIP_HINTS.profile}
-                  topf={premium ? 2 : FLIP_HINTS.profile.topf}
                 />
               )}
             </div>
           )}
 
-{selectedVideoUrl && (
+          {details.hasSalesForm && !previewOnly && !editing && !details.complete && selected && !isVideoUnavailable && (
+            <PosterHints details={details} template={template} artwork={artwork} right={isRight}
+              meetingLayout={meetingLayout} plate={premiumPlate} footer={premiumFooter} scale={stageScale}
+              hasPhoto={isAchievement ? !!achievementForm?.mainImage : !!rankPhoto} amount={amountText} award={award}
+              portrait={template.isAchievementB ? awardPortrait : rankAttrs} />
+          )}
+          {selectedVideoUrl && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <button
                 onClick={() => {
@@ -2404,17 +2448,17 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
             </div>
           )}
         </div>
-        {!previewOnly && premium && !premiumReady && (
+        {!previewOnly && !editing && details.complete && premium && !premiumReady && (
           <div className="text-center text-sm" role="status">
             {!premiumFooterUrl || !premiumPlateUrl ? "This design is missing its footer or name badge. Choose another design." :
               premiumFooterStatus === "failed" || premiumPlateStatus === "failed" ?
                 <button onClick={() => { if (premiumFooterStatus === "failed") retryPremiumFooter(); if (premiumPlateStatus === "failed") retryPremiumPlate(); }}>Retry artwork</button> :
-              !mlmForm?.achiever?.image || rankImageStatus === "failed" ? <button onClick={() => navigate("/mlmform")}>Choose achiever photo</button> :
+              !mlmForm?.achiever?.image || rankImageStatus === "failed" ? <button onClick={() => details.open()}>Choose achiever photo</button> :
               [daysStatus, familyStatus].includes("failed") ? "Trip artwork could not load. Reopen the design to retry." :
               profileStatus === "failed" ? "Choose your profile photo again." : "Preparing poster…"}
           </div>
         )}
-        {!previewOnly && template.isTrendingMotivation && !motivationReady && (
+        {!previewOnly && !editing && details.complete && template.isTrendingMotivation && !motivationReady && (
           <div className="text-center text-sm" role="status">
             {!motivationBadgeUrl ? "This design is missing its badge. Choose another design." :
               motivationBadgeStatus === "failed" ? <button onClick={retryMotivationBadge}>Retry badge</button> :
@@ -2422,12 +2466,12 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
               "Preparing poster…"}
           </div>
         )}
-        {!previewOnly && template.isAchievementB && !awardReady && (
+        {!previewOnly && !editing && details.complete && template.isAchievementB && !awardReady && (
           <div className="text-center text-sm" role="status">
             {[titleStatus, prizeStatus, stickerStatus, footerStatus].includes("failed") ?
               <button onClick={() => { if (titleStatus === "failed") retryTitle(); if (prizeStatus === "failed") retryPrize(); if (stickerStatus === "failed") retrySticker(); if (footerStatus === "failed") retryFooter(); }}>Retry achievement artwork</button> :
-              rankImageStatus === "failed" ? <button onClick={() => navigate("/mlmform")}>Choose achiever photo again</button> :
-              !award ? <button onClick={() => navigate("/mlmform")}>Choose achievement</button> :
+              rankImageStatus === "failed" ? <button onClick={() => details.open()}>Choose achiever photo again</button> :
+              !award ? <button onClick={() => details.open()}>Choose achievement</button> :
               "Preparing achievement poster…"}
           </div>
         )}
@@ -2444,7 +2488,12 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
             />
           )}
 
-          <div className="flex w-full lg:w-1/3 items-center justify-between gap-3 px-4 pb-1 flex-shrink-0">
+          {editing && (
+            <DetailsForm tile={details.tile} initial={details.sheet.initial} profileImage={realPhoto}
+              showMobile={showMobile === "yes"} requested={details.sheet.requested}
+              onApply={details.save} onPreview={details.preview}/>
+          )}
+          <div className="poster-lower flex w-full lg:w-1/3 items-center justify-between gap-3 px-4 pb-1 flex-shrink-0">
             <div
               className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto hide-scrollbar"
               data-guide="editor-photos"
@@ -2455,7 +2504,12 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                   <button
                     key={`${img}-${index}`}
                     type="button"
-                    onClick={() => setmiddaleImage(img)}
+                    onClick={() => {
+                      setmiddaleImage(img);
+                      if (details.personal && details.saved.contact.image) {
+                        details.save({...details.saved, contact:{...details.saved.contact, image:null}});
+                      }
+                    }}
                     className={`h-[38px] w-[38px] flex-shrink-0 overflow-hidden rounded-[5px] border bg-transparent p-[2px] transition-all ${isActive
                       ? "border-[#2F80EA] ring-1 ring-[#2F80EA]/20"
                       : "border-[#D6DCE8] dark:border-[#40506A]"
@@ -2521,7 +2575,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                 aria-label="Download"
                 onClick={openDownload}
                 aria-busy={checkingPoster}
-                disabled={!canExport || musicExporting || checkingPoster}
+                disabled={!selected || exportLoading || musicExporting || checkingPoster || isVideoUnavailable || (details.complete && !canExport)}
                 className="flex h-11 w-11 items-center justify-center rounded-full bg-[#2F80EA] text-white shadow-[0_10px_22px_rgba(44,115,232,0.28)] transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <svg
@@ -2602,11 +2656,13 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
             <ExportProgress mode="music" percent={displayProgress} label={progressLabel} logs={progressLogs} />
           )}
 
-          <div inert={exportLoading || musicExporting} className="w-full lg:w-1/3 flex-1 min-h-[148px] flex flex-col overflow-hidden">
+          <div inert={exportLoading || musicExporting} className="poster-lower w-full lg:w-1/3 flex-1 min-h-[148px] flex flex-col overflow-hidden">
             <ListOfTemplates
               selected={selected}
               setSelected={setSelected}
               onTabChange={setActiveTabFromList}
+              hostMode={isMeeting ? details.applied?.meeting?.hostMode : undefined}
+              closingUnit={isClosing ? details.applied?.closing : undefined}
             />
           </div>
 

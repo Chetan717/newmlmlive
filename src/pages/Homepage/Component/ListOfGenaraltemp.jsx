@@ -25,12 +25,12 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
-import { preloadImage, markImageSeen, seenImages } from "./templateCacheUtils";
+import { markImageSeen, seenImages } from "./templateCacheUtils";
 import AppPopup from "../../../components/AppPopup";
 import { isNewSubtype } from "../../../utils/subtypeAddedAt";
 import { hasMlmProfileInStorage } from "../../../utils/companyStorage";
 import { useSelectedCompany } from "../../../Context/SelectedCompanyContext";
-import { rememberEditorBackTarget } from "../../../utils/editorNavigation";
+import { rememberTile } from "../../../utils/designFlow";
 import { getTemplateTypeDisplayName } from "./homeTemplatePresentation";
 import {
   EVERYDAY_MOMENT_ENTRIES,
@@ -104,146 +104,6 @@ function CreateProfileModal({ onConfirm, onDismiss }) {
       </div>
     </div>
   );
-}
-
-function DesignationSelectModal({
-  designations,
-  loading,
-  onSelect,
-  onDismiss,
-}) {
-  const [search, setSearch] = useState("");
-  const list = Array.isArray(designations) ? designations : [];
-  const filteredList = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    if (!query) return list;
-
-    return list.filter((item) => {
-      const name = String(item?.profilename || item?.name || "").toLowerCase();
-      return name.includes(query);
-    });
-  }, [list, search]);
-
-  return (
-    <div
-      className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm px-3 sm:px-0"
-      onClick={onDismiss}
-    >
-      <div
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border border-border bg-background shadow-2xl p-4 sm:p-5"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="text-base font-semibold text-foreground">
-              Select Rank
-            </h3>
-            <p className="text-sm text-muted-foreground">
-              Choose the Rank for this banner.
-            </p>
-          </div>
-          <button
-            onClick={onDismiss}
-            className="text-sm font-medium text-muted-foreground"
-          >
-            Close
-          </button>
-        </div>
-
-        <div className="mb-3">
-          <label className="sr-only" htmlFor="designation-search">
-            Search designation
-          </label>
-          <input
-            id="designation-search"
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search designation"
-            className="w-full rounded-2xl border border-border bg-background px-3 py-2.5 text-sm text-foreground shadow-sm outline-none ring-0 placeholder:text-muted-foreground"
-          />
-        </div>
-
-        <div className="max-h-[60vh] overflow-y-auto space-y-2">
-          {loading ? (
-            <div className="rounded-2xl border border-dashed border-border bg-muted/30 px-4 py-6 text-center text-sm text-muted-foreground">
-              Loading designations…
-            </div>
-          ) : filteredList.length > 0 ? (
-            filteredList.map((item, index) => {
-              const designationName =
-                item?.profilename || item?.name || `Designation ${index + 1}`;
-              const designationImage = item?.profileimage || item?.image || "";
-
-              return (
-                <button
-                  key={`${designationName}-${index}`}
-                  onClick={() =>
-                    onSelect({
-                      name: designationName,
-                      image: designationImage,
-                      profilename: designationName,
-                      profileimage: designationImage,
-                    })
-                  }
-                  className="w-full flex items-center gap-3 rounded-2xl border border-border bg-white/70 dark:bg-black/20 px-3 py-3 text-left shadow-sm"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-foreground truncate">
-                      {designationName}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Tap to use this designation
-                    </p>
-                  </div>
-                </button>
-              );
-            })
-          ) : (
-            <div className="rounded-2xl border border-dashed border-border bg-muted/30 px-4 py-6 text-center text-sm text-muted-foreground">
-              No designations found for this company.
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function normalizeCompanyDesignations(company) {
-  const source =
-    [
-      company?.profile,
-      company?.designation,
-      company?.designations,
-      company?.ranks,
-    ].find(Array.isArray) || [];
-
-  return source
-    .map((item) => {
-      if (typeof item === "string") {
-        const name = item.trim();
-        return name
-          ? { name, image: "", profilename: name, profileimage: "" }
-          : null;
-      }
-
-      const name = String(
-        item?.profilename ||
-          item?.name ||
-          item?.designation ||
-          item?.rankName ||
-          "",
-      ).trim();
-      const image = String(
-        item?.profileimage || item?.image || item?.rankImage || "",
-      ).trim();
-
-      return name
-        ? { ...item, name, image, profilename: name, profileimage: image }
-        : null;
-    })
-    .filter(Boolean);
 }
 
 const TEMPLATE_SECTION_ICON_BY_TYPE = {
@@ -343,32 +203,6 @@ function AutoScrollCardLabel({ label }) {
   );
 }
 
-const GENERAL_SELECT_TYPES = new Set([
-  // "Trending",
-  "Today_Trending",
-  "Festival",
-  "Navratri_Special", // Direct Editor; no MLM form.
-  "Latest_update",
-  "Product",
-  "Motivational",
-  "Good_Morning",
-  "Sport",
-  "Daily_Life",
-  "Devotional_Spiritual",
-  "Leader_Quotes",
-  "Health_Tips",
-  "Greeting_Wishes",
-  "ATTITUDE",
-  "SPORTS",
-  "GOOD_THOUGHTS",
-  "MOTIVATION",
-  "PROVERS",
-  "ThankYou_Banner_B",
-  "ThankYou_Birthday_Anniversary",
-]);
-
-const CIRCLE_TYPES = new Set([""]);
-
 const SkeletonCard = React.memo(() => (
   <div className="rounded-2xl overflow-hidden bg-muted aspect-square w-full relative border border-border">
     <div className="absolute inset-0 shimmer-bar" />
@@ -408,12 +242,9 @@ const NewBadge = ({ lower = false }) => (
 );
 
 function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
-  const { selectedCompany, refreshCompany } = useSelectedCompany();
+  const { selectedCompany } = useSelectedCompany();
   const [selectedTemp, setSelectedTemp] = useState(null);
   const [profileModalPending, setProfileModalPending] = useState(null);
-  const [designationModalPending, setDesignationModalPending] = useState(null);
-  const [designationOptions, setDesignationOptions] = useState([]);
-  const [designationLoading, setDesignationLoading] = useState(false);
   const navigate = useNavigate();
   const { selType: contextSelType, setSelType } = useGeneralData();
 
@@ -455,112 +286,6 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
     [navigate, setSelType],
   );
 
-  const handleReset = useCallback(() => {
-    const mlmProfile = JSON.parse(sessionStorage.getItem("mlmProfile"));
-    const formDAta = {
-      tab: "team",
-      achiever: {
-        title: "Mr.",
-        name: "",
-        achieverName: "",
-        city: "",
-        amount: "",
-        image: "",
-      },
-      promoter: null,
-      selectedLinks: mlmProfile?.topuplineURLs || [],
-    };
-    localStorage.setItem("mlmform", JSON.stringify(formDAta));
-  }, []);
-
-  const prepareEditorTemplate = useCallback(
-    (item, selttype) => {
-      const graphics = Array.isArray(item?.GraphicsLink)
-        ? item.GraphicsLink.filter(Boolean).slice(0, 20)
-        : [];
-
-      if (graphics.length === 0) {
-        sessionStorage.removeItem("editorTemplateSeed");
-        return;
-      }
-
-      try {
-        sessionStorage.setItem(
-          "editorTemplateSeed",
-          JSON.stringify({
-            mainType: selttype.MainType || "",
-            type: selttype.type || "",
-            subType: selttype.Subtype || "",
-            templateMainType: item?.MainType || "",
-            templateType: item?.type || "",
-            templateSubType: item?.Subtype || "",
-            createdAtMs: Date.now(),
-            templateId: item?.id || "",
-            templateAccess: item?.templateAccess === "premium" ? "premium" : "free",
-            serial: item?.serial || 0,
-            companyId: selectedCompany?.id || "",
-            items: graphics,
-          }),
-        );
-      } catch {
-        sessionStorage.removeItem("editorTemplateSeed");
-      }
-
-      // Begin downloading the first canvas background before navigation. The
-      // editor's useImage request will reuse the browser cache.
-      const firstImage = graphics.find(
-        (graphic) => !graphic?.backgroundVideoUrl && graphic?.url,
-      );
-      if (firstImage?.url) preloadImage(firstImage.url);
-    },
-    [selectedCompany?.id],
-  );
-
-  const proceedWithTemplateSelection = useCallback(
-    (selttype, designationSelection) => {
-      if (designationSelection) {
-        localStorage.setItem(
-          "SelectedDesignation",
-          JSON.stringify({
-            name:
-              designationSelection?.name ||
-              designationSelection?.profilename ||
-              "",
-            image:
-              designationSelection?.image ||
-              designationSelection?.profileimage ||
-              "",
-            profilename:
-              designationSelection?.profilename ||
-              designationSelection?.name ||
-              "",
-            profileimage:
-              designationSelection?.profileimage ||
-              designationSelection?.image ||
-              "",
-          }),
-        );
-      } else {
-        localStorage.removeItem("SelectedDesignation");
-      }
-
-      if (hasMlmProfileInStorage()) {
-        const isDirectEditor =
-          GENERAL_SELECT_TYPES.has(selttype.type) ||
-          CIRCLE_TYPES.has(selttype.type);
-        if (isDirectEditor) {
-          rememberEditorBackTarget("/", selttype);
-          navigate("/editor", { state: { editorBackTarget: "/" } });
-        } else {
-          navigate("/mlmform");
-        }
-      } else {
-        setProfileModalPending(selttype);
-      }
-    },
-    [navigate],
-  );
-
   const lastCard = React.useRef(null);
   const handleImagePress = useCallback(
     (item, { includeAllSubtypes = false } = {}) => {
@@ -568,9 +293,8 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
       if (lastCard.current?.item === item && now - lastCard.current.time < 350) return;
       lastCard.current = { item, time: now };
       setSelectedTemp(item);
-      handleReset();
       const selttype = {
-        MainType: item?.MainType || item?.MainType,
+        MainType: item.MainType,
         ...(Array.isArray(item.achievementEntries) ? { achievementEntries: item.achievementEntries } : {}),
         id: item.id,
         type: item.type,
@@ -578,60 +302,15 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
         ShowCaseForm: item.ShowCaseForm,
         Subtype: includeAllSubtypes ? "" : item.Subtype,
       };
-      localStorage.removeItem("achieve_form");
       setSelType(selttype);
       localStorage.setItem("selType", JSON.stringify(selttype));
-      prepareEditorTemplate(item, selttype);
+      rememberTile(item, selttype, selectedCompany?.id);
 
-      if (selttype.type === "ThankYou_Banner_B") {
-        setDesignationModalPending(selttype);
-        return;
-      }
-
-      proceedWithTemplateSelection(selttype);
+      if (hasMlmProfileInStorage()) navigate("/mlmform");
+      else setProfileModalPending(selttype);
     },
-    [
-      handleReset,
-      prepareEditorTemplate,
-      proceedWithTemplateSelection,
-      setSelType,
-    ],
+    [selectedCompany?.id, navigate, setSelType],
   );
-
-  // Refresh the authenticated user's company document when the designation
-  // picker opens so backend changes are reflected immediately. Cached ranks
-  // remain visible during refresh, and this effect intentionally depends only
-  // on the company ID so refreshCompany() cannot trigger a refresh loop.
-  useEffect(() => {
-    if (!designationModalPending) return;
-
-    let cancelled = false;
-    const cachedDesignations = normalizeCompanyDesignations(selectedCompany);
-    setDesignationOptions(cachedDesignations);
-    setDesignationLoading(cachedDesignations.length === 0);
-
-    const loadFreshDesignations = async () => {
-      try {
-        const company = await refreshCompany();
-        if (cancelled) return;
-
-        const freshDesignations = normalizeCompanyDesignations(company);
-        if (freshDesignations.length > 0 || cachedDesignations.length === 0) {
-          setDesignationOptions(freshDesignations);
-        }
-      } catch {
-        // Keep the already loaded company ranks when an online refresh fails.
-      } finally {
-        if (!cancelled) setDesignationLoading(false);
-      }
-    };
-
-    loadFreshDesignations();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [designationModalPending, refreshCompany, selectedCompany?.id]);
 
   if (loading && (!templates || templates.length === 0)) {
     return (
@@ -756,7 +435,7 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
     <div className="flex w-full flex-col pb-[14px]">
       <AppPopup
         onTemplateSelect={handleImagePress}
-        blocked={Boolean(profileModalPending || designationModalPending)}
+        blocked={Boolean(profileModalPending)}
       />
       <style>{`
         @keyframes templateCardNewsTicker {
@@ -869,21 +548,6 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
             </section>
           )}
         </div>
-      )}
-
-      {designationModalPending && (
-        <DesignationSelectModal
-          designations={designationOptions}
-          loading={designationLoading}
-          onSelect={(designation) => {
-            setDesignationModalPending(null);
-            proceedWithTemplateSelection(designationModalPending, designation);
-          }}
-          onDismiss={() => {
-            setDesignationModalPending(null);
-            localStorage.removeItem("SelectedDesignation");
-          }}
-        />
       )}
 
       {profileModalPending && (

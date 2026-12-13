@@ -1,3 +1,5 @@
+import { EDIT_DESIGN, profileOnly } from "../utils/designFlow";
+import { readSelectedTemplate } from "../pages/Editor/editorConfig/editorPreferences";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Moon,
@@ -66,7 +68,7 @@ const PAGE_TITLES = {
   "/subscription": "My Subscription",
   "/mlmprofile": "Company profile",
   "/alltemp": "Templates",
-  "/mlmform": "Create Design",
+  "/mlmform": "Choose a design",
   "/selectcomp": "Select company",
   "/ask-ai": "Ask AI",
 };
@@ -285,8 +287,10 @@ export default function Header({
   // gradient as well.
   const useBlueSubpageHeader = true;
 
+  // Match the editor's persisted selection while context catches up after navigation.
+  const editorType = isEditor ? readSelectedTemplate().type : "";
   const typeName = (() => {
-    let t = selType?.type;
+    let t = editorType || selType?.type;
     if (!t) {
       try {
         t = JSON.parse(localStorage.getItem("selType") || "{}")?.type;
@@ -510,6 +514,13 @@ export default function Header({
         </div>
 
         <div className="flex items-center gap-1 flex-shrink-0">
+          {editorType && !profileOnly(editorType) && (
+            <button type="button" aria-label="Edit design" title="Edit design"
+              className="flex size-[44px] items-center justify-center rounded-full bg-white/10 text-white active:scale-95"
+              onClick={() => window.dispatchEvent(new Event(EDIT_DESIGN))}>
+              <PencilLine className="size-[18px]" />
+            </button>
+          )}
           {canRefresh && (
             <button
               onClick={handleRefresh}

@@ -1,0 +1,59 @@
+MLMLIVE | Gold top-upline borders and restored logo placement
+Combined frontend update for the web app with Editor Compact and Bonanza Premium Upline.
+
+Already applied MLMLIVE_Editor_Add_Only_Upline.zip?
+Copy these four files to the same paths in the web app, then run npm run build.
+- src/pages/Editor/GenralEditPage.jsx
+- src/pages/Editor/MainEditor.jsx
+- src/pages/Editor/editorConfig/artworkLayout.js
+- src/pages/Editor/utils/TopuplineSelect.jsx
+
+Optional updated tests
+- tests/bonanzaHeader.test.mjs
+
+What changed
+- The default top-upline circles use a white background with a metallic gold rim. Only Rank Promotion B and Bonanza Premium keep the original thin black rim on white.
+- No external frame image is needed. The gold highlights are drawn in the editor canvas for both preview and export. Available custom frames still work. Select the first white circle to restore the default.
+- Both logos use their original corner boxes for all templates except Rank Promotion B and Bonanza Premium. Those two retain their current positions and sizes. For logos without size metadata, the image proportions determine the box. The outer circle diameters, centers and top-upline spacing stay unchanged. Check Rank Promotion beside Rank Promotion B, plus Bonanza and Bonanza Premium. Compare the preview with a downloaded poster.
+
+Earlier editor updates
+- Rank Promotion B and Bonanza Premium retain their own placement. The other templates use the original row or special occasion grid.
+- The hand points from below the name and city. Closing with a partially filled form removes the Add target for each completed line. The edit pencil still works.
+- The footer portrait hand sits below the face. Tapping a flippable portrait mirrors it. Tapping the rest of the poster, the footer or completed text leaves the form closed. Only an Add prompt or its hand opens the form on the canvas.
+- The straight hand animation stays outside exports. Swipe controls and the required field check on download are unchanged.
+
+Earlier updates included in this combined ZIP
+Photo, Amount, Price, Achievement and both Tap to flip labels retain 30% black backgrounds and soft shadows. The bilingual hints keep 9 px English and 10 px Hindi text.
+
+The editor uses the app's existing direct-template list in src/utils/editorNavigation.js. These templates use the saved company profile. The pencil and form prompts stay hidden. Clicking or tapping a poster or sending the edit event does not open a form. The artwork, existing photo flip and supported footer controls are unchanged. If the saved company profile is incomplete, Download shows a brief reminder to complete it in the profile section.
+
+The two editor hints alternate every 2.5 seconds. Both languages stay visible together when reduced motion is enabled. The Hindi font is a local subset of Noto Sans Devanagari Bold supplied with its license.
+- Add Your Photo  /  अपनी फ़ोटो जोड़ें
+- Add Your Amount  /  राशि दर्ज करें
+
+Installation
+1. Back up the current web app and review any local customizations in the matching files.
+2. Merge the src folder in this ZIP into the existing src folder. Keep other project files in place. Include the portrait and font assets supplied in src.
+3. Merge tests for the optional checks. No new package, database migration or server update is needed.
+4. From the project root, run the following checks with existing dependencies installed.
+   node --test tests/designFirst.test.mjs tests/designFirstV2.test.mjs tests/designFirstBottomSheet.test.mjs tests/designFirstDownload.test.mjs tests/flipTapHint.test.mjs tests/bonanzaHeader.test.mjs tests/editorLocalFrameCanvas.test.mjs
+   npm run build
+5. Check your staging web app and WebView before releasing.
+
+What to check
+- Test Festival, Product, Good Morning, Good Night and Today Trending. Tap the background and the text. Confirm the design stays visible without a form or pencil. Check the photo flip, available footer controls and download with a complete profile.
+- Open a Rank design with both inputs empty, wait through a full 5-second cycle, and tap each button in either language. Both should open the form.
+- Fill the amount and close the form. Check that the amount prompt disappears. Once a photo is added, tap the actual photo to flip it. The hints are outside the poster canvas.
+- Compare the form at 320, 360 and 430 px in light and dark themes. Try the Full Name, City and Amount fields before and after typing. Compare the Name and Title controls and open the Meeting, Income, Training, Achievements and Bonanza forms.
+- Pick a tile and a graphic. The gallery has two columns. Both the gallery and the editor list scroll with hidden scrollbars.
+- On templates with a Sales Executive Form, the poster opens first. Tap a missing Add field, its hand or the edit pencil. The background, saved text and unlabelled sample should leave the form closed. The form sits over a dimmed editor. Long forms scroll inside the panel. Check that the Close and Apply details controls remain visible when the keyboard opens.
+- Check that a tap on a real photo mirrors it. Confirm an upline selection, a footer swipe and a video play or pause do not open the form.
+- In a form-based template, try downloading before filling the form. Fill required fields and tap Apply details to update the design. Use the pencil to review saved values.
+- A transparent preview portrait is shown for a missing achiever or chief guest. Existing profile photos take precedence for the profile slot. A preview photo cannot satisfy a required upload.
+- Tap each real photo to mirror it. Try both sides on Rank, Bonanza Premium and Achievements B. Photos are selected from the form. Use the pencil to edit details.
+- Close works with incomplete forms. Partial details and photos are kept for the current editor session only. Closing the form does not update the saved company profile.
+- On templates with a form, Download with missing or incorrect fields opens the form immediately and highlights the fields that need attention. Close can still dismiss this reminder. Finish the fields, tap Apply details, and tap Download again. Clearing a required field in a previously complete design blocks download again. Profile-only designs can proceed directly when the prefilled details and photo are complete.
+- Verify uploads, a photo change, the keyboard, download permissions, image and video exports on a staging account. The poster keeps its size behind the form.
+
+Rollback
+Restore the previous src and tests from your backup and rebuild.

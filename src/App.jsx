@@ -58,9 +58,7 @@ const MainSubscription = lazy(
 );
 const MlmProfile = lazy(() => import("./pages/Mymlmprofile/MlmProfile"));
 const SelectComp = lazy(() => import("./pages/SelectCompany/SelectComp"));
-const SalesExecutiveForm = lazy(
-  () => import("./pages/mainform/components/SalesExecutiveForm"),
-);
+const DesignGallery = lazy(() => import("./pages/mainform/DesignGallery"));
 const MainEditor = lazy(() => import("./pages/Editor/MainEditor"));
 const Myprofile = lazy(() => import("./pages/Profile/Myprofile"));
 const Reporting = lazy(() => import("./pages/Reporting/Reporting"));
@@ -384,7 +382,7 @@ function App({ skipInitialSplash = false } = {}) {
               <ProtectedRoute>
                 <ProtectMlmProfile requireProfile>
                   <Layout>
-                    <SalesExecutiveForm />
+                    <DesignGallery />
                   </Layout>
                 </ProtectMlmProfile>
               </ProtectedRoute>

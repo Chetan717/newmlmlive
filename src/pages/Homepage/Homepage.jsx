@@ -11,10 +11,7 @@ import {
 } from "./Component/Services/GeneralTemplateService";
 import { useGeneralData } from "../../Context/GeneralContext";
 import { hasMlmProfileInStorage } from "../../utils/companyStorage";
-import {
-  isDirectEditorTemplate,
-  rememberEditorBackTarget,
-} from "../../utils/editorNavigation";
+import { rememberTile } from "../../utils/designFlow";
 
 const TOTAL_GROUPS    = 4;
 const CACHE_TTL_MS    = 5 * 60 * 1000;
@@ -392,21 +389,8 @@ function Homepage() {
   }, [filteredTemplates, searchQuery]);
 
   // ── Navigation helper for search selection ─────────────────────────────────
-  const handleSearchReset = useCallback(() => {
-    localStorage.removeItem("mlmform");
-    const mlmProfile = JSON.parse(sessionStorage.getItem("mlmProfile") || "{}");
-    const formData = {
-      tab: "team",
-      achiever: { title: "Mr.", name: "", achieverName: "", city: "", amount: "", image: "" },
-      promoter: null,
-      selectedLinks: mlmProfile?.topuplineURLs || [],
-    };
-    localStorage.setItem("mlmform", JSON.stringify(formData));
-  }, []);
-
   const handleSearchSelect = useCallback(
     (item) => {
-      handleSearchReset();
       const selttype = {
         MainType: item?.MainType,
         id: item.id,
@@ -418,17 +402,13 @@ function Homepage() {
       setSelType(selttype);
       localStorage.setItem("selType", JSON.stringify(selttype));
       if (hasMlmProfileInStorage()) {
-        if (isDirectEditorTemplate(selttype.type)) {
-          rememberEditorBackTarget("/", selttype);
-          navigate("/editor", { state: { editorBackTarget: "/" } });
-        } else {
-          navigate("/mlmform");
-        }
+        rememberTile(item, selttype);
+        navigate("/mlmform");
       } else {
         setProfileModalPending(selttype);
       }
     },
-    [navigate, setSelType, handleSearchReset],
+    [navigate, setSelType],
   );
 
   // ── Check for new templates after load ─────────────────────────────────────

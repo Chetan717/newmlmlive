@@ -14,13 +14,12 @@ export default function FlipTapHint({ target, position, delayMs = 0, topf }) {
       aria-hidden="true"
       style={{
         left: `${(position.x / 320) * 100}%`,
-        top: `${topl}%`,
+        top: target === "profile" ? `min(${topl}%, calc(100% - 26px))` : `${topl}%`,
         "--flip-hint-delay": `${delayMs}ms`,
       }}
     >
-      <span className="mlmlive-flip-tap-hint__ring" />
       <span className="mlmlive-flip-tap-hint__hand">
-        <GestureHand flip />
+        <GestureHand />
       </span>
       <span className="mlmlive-flip-tap-hint__label">Tap to flip</span>
     </div>

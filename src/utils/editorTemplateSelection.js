@@ -65,12 +65,22 @@ export function buildEditorTemplateSeed({
     serial: template?.serial || 0,
     companyId,
     selectedGraphicKey,
-    items,
+    items: items.map(({ _template, ...graphic }) => graphic),
   };
+}
+
+// A large catalog can exceed sessionStorage on a phone. Keep the same
+// scoped selection in memory so it is still available on the next route.
+let pendingSeed;
+export function readSelectedSeed() {
+  if (pendingSeed) return pendingSeed;
+  try { return JSON.parse(sessionStorage.getItem(EDITOR_TEMPLATE_SEED_KEY) || "null"); }
+  catch { return null; }
 }
 
 export function storeEditorTemplateSeed(options) {
   const seed = buildEditorTemplateSeed(options);
+  pendingSeed = null;
 
   try {
     if (!seed) {
@@ -80,6 +90,7 @@ export function storeEditorTemplateSeed(options) {
     sessionStorage.setItem(EDITOR_TEMPLATE_SEED_KEY, JSON.stringify(seed));
     return seed;
   } catch {
+    pendingSeed = seed;
     return seed;
   }
 }

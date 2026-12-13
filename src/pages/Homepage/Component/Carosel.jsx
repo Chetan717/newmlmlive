@@ -6,7 +6,7 @@ import { useGeneralData } from "../../../Context/GeneralContext";
 import defaultImage from "../../../../public/carasol.webp";
 import { hasMlmProfileInStorage } from "../../../utils/companyStorage";
 import { useSelectedCompany } from "../../../Context/SelectedCompanyContext";
-import { rememberEditorBackTarget } from "../../../utils/editorNavigation";
+import { rememberTile } from "../../../utils/designFlow";
 
 function displayTitle(item, index) {
   const subtype = String(item?.Subtype || "").trim();
@@ -75,8 +75,8 @@ export default function Carosel() {
   const handleImagePress = (item) => {
     const selection = selectType(item);
     if (hasMlmProfileInStorage()) {
-      rememberEditorBackTarget("/", selection);
-      navigate("/editor", { state: { editorBackTarget: "/" } });
+      rememberTile(item, selection, selectedCompany?.id);
+      navigate("/mlmform");
     } else {
       navigate("/mlmprofile");
     }

@@ -67,7 +67,7 @@ test("normal Home form flow keeps its existing Home and form back behavior", () 
   );
 });
 
-test("All Templates and both form submit paths preserve the source-aware return target", async () => {
+test("Gallery and View All set the back route, embedded forms stay in the editor", async () => {
   const [allTemplates, salesForm, meetingForm] = await Promise.all([
     readFile(
       new URL("../src/pages/Homepage/Component/AllTemplates.jsx", import.meta.url),
@@ -95,8 +95,12 @@ test("All Templates and both form submit paths preserve the source-aware return 
   assert.match(allTemplates, /h-\[110px\] w-\[110px\]/);
   assert.doesNotMatch(allTemplates, /h-\[130px\] w-\[100px\]/);
 
+  const gallery = await readFile(new URL("../src/pages/mainform/DesignGallery.jsx", import.meta.url), "utf8");
+  assert.match(gallery, /rememberEditorBackTarget\("\/mlmform",/);
+  assert.match(gallery, /editorBackTarget:\s*"\/mlmform"/);
   for (const formSource of [salesForm, meetingForm]) {
-    assert.match(formSource, /getTemplateFlowReturnTarget/);
-    assert.match(formSource, /state: \{ editorBackTarget \}/);
+    assert.doesNotMatch(formSource, /navigate\(/);
   }
+  assert.match(salesForm, /onApply\(\{/);
+  assert.match(meetingForm, /useImperativeHandle\(submitRef/);
 });

@@ -156,9 +156,9 @@ test("View All renders GraphicsLink showcases instead of parent Showcase_url car
   assert.match(source, /getSubtypeRowItems\(section\)/);
   assert.doesNotMatch(source, /GRAPHICS_ROW_LIMIT/);
   assert.match(source, /h-\[110px\] w-\[110px\]/);
-  assert.match(source, /grid grid-cols-3/);
+  assert.match(source, /grid grid-cols-2/);
   assert.match(source, /layout="grid"/);
-  assert.doesNotMatch(source, /grid grid-cols-2 justify-items-center/);
+  assert.doesNotMatch(source, /grid grid-cols-3 justify-items-center/);
   assert.doesNotMatch(source, /aspect-\[4\/5\]/);
   assert.match(source, /storeEditorTemplateSeed/);
   assert.doesNotMatch(source, /Showcase_url/);

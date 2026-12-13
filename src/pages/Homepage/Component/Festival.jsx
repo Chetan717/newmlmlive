@@ -7,9 +7,8 @@ import { useNavigate } from "react-router";
 import { Skeleton } from "@heroui/react";
 import { Calendar } from "@gravity-ui/icons";
 import { hasMlmProfileInStorage } from "../../../utils/companyStorage";
-import { rememberEditorBackTarget } from "../../../utils/editorNavigation";
+import { rememberTile } from "../../../utils/designFlow";
 import { useSelectedCompany } from "../../../Context/SelectedCompanyContext";
-import { storeEditorTemplateSeed } from "../../../utils/editorTemplateSelection";
 import SingleLineScrollLabel from "../../../components/SingleLineScrollLabel";
 
 const HOME_FESTIVAL_DAYS = 6; // today + next 5 days
@@ -150,29 +149,6 @@ export default function Festival() {
   }, [handleCardScroll]);
 
   const handleImagePress = (item) => {
-    const graphics = Array.isArray(item?.GraphicsLink)
-      ? item.GraphicsLink.filter(Boolean)
-      : [];
-    const firstGraphic =
-      graphics.find((graphic) => !graphic?.backgroundVideoUrl) ||
-      graphics[0] ||
-      null;
-
-    const templateForSeed = {
-      ...item,
-      MainType: item?.MainType || "General",
-      SelectType: item?.type || "Festival",
-      type: item?.type || "Festival",
-    };
-    const seed = firstGraphic
-      ? storeEditorTemplateSeed({
-          template: templateForSeed,
-          selectedGraphic: firstGraphic,
-          companyId: selectedCompany?.id || "",
-          maxItems: 20,
-        })
-      : null;
-
     const selttype = {
       id: item.id,
       MainType: item?.MainType || "General",
@@ -180,15 +156,14 @@ export default function Festival() {
       serial: item.serial,
       ShowCaseForm: item.ShowCaseForm,
       Subtype: item.Subtype || "",
-      selectedGraphicKey: seed?.selectedGraphicKey || "",
     };
 
     setSelType(selttype);
     localStorage.setItem("selType", JSON.stringify(selttype));
 
     if (hasMlmProfileInStorage()) {
-      rememberEditorBackTarget("/", selttype);
-      navigate("/editor", { state: { editorBackTarget: "/" } });
+      rememberTile(item, selttype, selectedCompany?.id);
+      navigate("/mlmform");
     } else {
       navigate("/mlmprofile");
     }

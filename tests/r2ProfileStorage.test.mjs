@@ -29,7 +29,10 @@ test("dual-storage reads preserve Firebase profile URLs until Firestore cutover"
 test("profile and top-upline writes use R2 signed upload instead of Firebase Storage", () => {
   assert.match(service, /createR2ProfileUpload/);
   assert.match(modal, /uploadProfileImageToR2/);
-  assert.match(sales, /uploadProfileImageToR2/);
+  // The poster sheet edits a local draft. Only the profile screen persists uploads.
+  assert.match(modal, /uploadProfileImageToR2\([^)]*scope: "topup"/);
+  assert.match(modal, /uploadProfileImageToR2\([^)]*scope: "profile"/);
+  assert.doesNotMatch(sales, /uploadProfileImageToR2|updateDoc\(/);
   assert.doesNotMatch(modal, /\buploadBytes\b/);
   assert.doesNotMatch(sales, /\buploadBytes\b/);
 });

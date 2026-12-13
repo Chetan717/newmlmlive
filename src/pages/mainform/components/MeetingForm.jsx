@@ -75,9 +75,8 @@ const platformButtons = [
   { id: "youtube", label: "YouTube", Icon: Youtube },
 ];
 
-export default function MeetingForm({ onPreviewChange }) {
+export default function MeetingForm({ initial, submitRef, onPreviewChange, errors = {} }) {
   const { selectedCompany } = useSelectedCompany();
-  const navigate = useNavigate();
   // default to today's date and current time
   const getTodayDate = () => {
     const d = new Date();
@@ -89,32 +88,28 @@ export default function MeetingForm({ onPreviewChange }) {
     const mm = String(d.getMinutes()).padStart(2, "0");
     return `${hh}:${mm}`;
   };
-  const [teamName, setTeamName] = useState("");
-  const [date, setDate] = useState(getTodayDate());
-  const [time, setTime] = useState(getNowTime());
-  const [meetingMode, setMeetingMode] = useState("online");
-  const [platformType, setPlatformType] = useState("zoom");
-  const [platformInput, setPlatformInput] = useState("");
-  const [meetingId, setMeetingId] = useState("");
-  const [meetingPassword, setMeetingPassword] = useState("");
-  const [address1, setAddress1] = useState("");
-  const [address2, setAddress2] = useState("");
+  const [teamName, setTeamName] = useState(initial?.teamName ?? "");
+  const [date, setDate] = useState(initial?.date == null ? getTodayDate() : parseFormattedDate(initial.date));
+  const [time, setTime] = useState(initial?.time == null ? getNowTime() : parseFormattedTime(initial.time));
+  const [meetingMode, setMeetingMode] = useState(initial?.meetingMode ?? "online");
+  const [platformType, setPlatformType] = useState(initial?.platformType ?? "zoom");
+  const [platformInput, setPlatformInput] = useState(initial?.platformInput ?? "");
+  const [meetingId, setMeetingId] = useState(initial?.meetingId ?? "");
+  const [meetingPassword, setMeetingPassword] = useState(initial?.meetingPassword ?? "");
+  const [address1, setAddress1] = useState(initial?.address1 ?? "");
+  const [address2, setAddress2] = useState(initial?.address2 ?? "");
 
   const [companyImages, setCompanyImages] = useState([]);
   const [companyDesignations, setCompanyDesignations] = useState([]);
-  const [chiefImageOption, setChiefImageOption] = useState("company");
-  const [chiefImage, setChiefImage] = useState(null);
+  const [chiefImageOption, setChiefImageOption] = useState(initial?.chiefImageOption ?? "company");
+  const [chiefImage, setChiefImage] = useState(initial?.chiefImage ?? null);
   const [chiefImagePreviewSrc, setChiefImagePreviewSrc] = useState("");
-  const [chiefName, setChiefName] = useState("");
-  const [chiefDesignation, setChiefDesignation] = useState("");
+  const [chiefName, setChiefName] = useState(initial?.chiefName ?? "");
+  const [chiefDesignation, setChiefDesignation] = useState(initial?.chiefDesignation ?? "");
 
-  const [hostMode, setHostMode] = useState("add");
+  const [hostMode, setHostMode] = useState(initial?.hostMode || "add");
   const [hostName, setHostName] = useState("");
   const [hostDesignation, setHostDesignation] = useState("");
-
-  const [errors, setErrors] = useState({});
-  const [savedMessage, setSavedMessage] = useState("");
-  const [isSaved, setIsSaved] = useState(false);
 
   const [editingImage, setEditingImage] = useState(null);
   const [onImageDone, setOnImageDone] = useState(null);
@@ -198,29 +193,6 @@ export default function MeetingForm({ onPreviewChange }) {
       setHostName(hostFullName);
       setHostDesignation(hostDesig);
 
-      const saved = JSON.parse(localStorage.getItem("Meeting") || "{}") || {};
-      if (Object.keys(saved).length) {
-        setTeamName(saved.teamName || "");
-        setDate(parseFormattedDate(saved.date) || "");
-        setTime(parseFormattedTime(saved.time) || "");
-        setMeetingMode(saved.meetingMode || "online");
-        setPlatformType(saved.platformType || "zoom");
-        setPlatformInput(saved.platformInput || "");
-        setMeetingId(saved.meetingId || "");
-        setMeetingPassword(saved.meetingPassword || "");
-        setAddress1(saved.address1 || "");
-        setAddress2(saved.address2 || "");
-        setChiefImage(saved.chiefImage || null);
-        setChiefName(saved.chiefName || "");
-        setChiefDesignation(saved.chiefDesignation || "");
-        setHostMode(saved.hostMode || "add");
-        setIsSaved(true);
-        setChiefImageOption(
-          saved.chiefImage && companyUrls.includes(saved.chiefImage)
-            ? "company"
-            : "upload",
-        );
-      }
     } catch (err) {
       
     }
@@ -281,12 +253,6 @@ export default function MeetingForm({ onPreviewChange }) {
     onPreviewChange,
   ]);
 
-  useEffect(() => {
-    if (!savedMessage) return;
-    const timer = window.setTimeout(() => setSavedMessage(""), 3000);
-    return () => window.clearTimeout(timer);
-  }, [savedMessage]);
-
   const openEditor = (image) => {
     setEditingType("chiefGuest");
     setEnhanceEnabled(false);
@@ -300,34 +266,7 @@ export default function MeetingForm({ onPreviewChange }) {
     setOpen(true);
   };
 
-  const validate = () => {
-    const next = {};
-    if (!teamName.trim()) next.teamName = "Team name is required.";
-    if (!date) next.date = "Select a date.";
-    if (!time) next.time = "Select a time.";
-    if (meetingMode === "online") {
-      if (platformType === "zoom" || platformType === "meet") {
-        if (!meetingId.trim()) next.meetingId = "Meeting ID is required.";
-        if (!meetingPassword.trim())
-          next.meetingPassword = "Password is required.";
-      } else if (!platformInput.trim()) {
-        next.platformInput = "Link or username is required.";
-      }
-    } else {
-      if (!address1.trim()) next.address1 = "Address line 1 is required.";
-      if (!address2.trim()) next.address2 = "Address line 2 is required.";
-    }
-    if (!chiefName.trim()) next.chiefName = "Chief guest name is required.";
-    if (!chiefDesignation.trim())
-      next.chiefDesignation = "Choose a designation.";
-    // Host fields are read-only and auto-filled, no validation needed
-    setErrors(next);
-    return Object.keys(next).length === 0;
-  };
-
   const handleSave = async () => {
-    if (!validate()) return;
-
     const payload = {
       teamName,
       date: formatDateDisplay(date),
@@ -349,28 +288,15 @@ export default function MeetingForm({ onPreviewChange }) {
       updatedAt: new Date().toISOString(),
     };
 
-    try {
-      localStorage.setItem("Meeting", JSON.stringify(payload));
-      setSavedMessage("Meeting saved successfully.");
-      const editorBackTarget = getTemplateFlowReturnTarget({
-        fallback: "/mlmform",
-      });
-      rememberEditorBackTarget(editorBackTarget);
-      navigate("/editor", {
-        state: { editorBackTarget },
-      });
-      setIsSaved(true);
-    } catch (err) {
-      
-      setSavedMessage("Unable to save data. Please try again.");
-    }
+    return payload;
   };
+  React.useImperativeHandle(submitRef, () => handleSave);
 
   return (
     <div className="w-full">
       <div className=" rounded-2xl border border-border bg-background ">
-        <div className="grid gap-6 p-6">
-          <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 p-3">
+          <div className="grid gap-4">
             <label className="block">
               <span className="text-[11px] font-semibold text-foreground/60">
                 Team Name *
@@ -420,12 +346,12 @@ export default function MeetingForm({ onPreviewChange }) {
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
                 Meeting Mode
               </p>
-              <div className="mt-3 flex flex-wrap gap-3">
+              <div className="poster-options mt-3 flex flex-wrap gap-3">
                 {[
                   { id: "online", label: "ONLINE" },
                   { id: "offline", label: "OFFLINE" },
@@ -454,7 +380,7 @@ export default function MeetingForm({ onPreviewChange }) {
               </p>
               {meetingMode === "online" ? (
                 <div className="mt-4 space-y-4">
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <div className="poster-options grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {platformButtons.map((btn) => {
                       const Icon = btn.Icon;
                       return (
@@ -468,7 +394,7 @@ export default function MeetingForm({ onPreviewChange }) {
                               : "border-border bg-background text-foreground hover:border-accent"
                           }`}
                         >
-                          <div className="flex items-center justify-center gap-2">
+                          <div className="flex items-center justify-center gap-1">
                             <Icon className="size-4" />
                             <span>{btn.label}</span>
                           </div>
@@ -575,7 +501,7 @@ export default function MeetingForm({ onPreviewChange }) {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-border p-6">
+          <div className="rounded-2xl border border-border p-3">
 
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -585,10 +511,10 @@ export default function MeetingForm({ onPreviewChange }) {
               </div>
             </div>
 
-            <div className="mt-5 flex gap-3 flex-row w-full">
+            <div className="poster-chief-fields mt-4">
           
 
-              <div className="grid gap-4 w-[60%]">
+              <div className="grid min-w-0 gap-4">
                 <label className="block">
                   <span className="text-[11px] font-semibold text-foreground/60">
                     Full Name *
@@ -612,6 +538,7 @@ export default function MeetingForm({ onPreviewChange }) {
                     Designation *
                   </span>
                   <select
+                    data-empty={!chiefDesignation}
                     value={chiefDesignation}
                     onChange={(e) => setChiefDesignation(sanitizeFormValue(e.target.value, 40))}
                     className="mt-2 w-full rounded-xl border border-border bg-background px-4 py-2.5 text-[13px] text-foreground outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/15"
@@ -635,7 +562,7 @@ export default function MeetingForm({ onPreviewChange }) {
                 </label>
               </div>
 
-                  <div className="flex justify-center h-full items-center w-[40%]">
+                  <div className="flex items-center">
                 <div className="rounded-3xl ">
                   <div className="flex items-center mt-1 justify-between gap-4">
                     <div>
@@ -649,7 +576,7 @@ export default function MeetingForm({ onPreviewChange }) {
                   <button
                     type="button"
                     onClick={() => setShowChiefImageModal(true)}
-                    className=" w-[100px] mt-4 h-[120px] rounded-xl border border-dashed border-border bg-muted/10 p-4 text-left transition hover:border-accent/60"
+                    className="w-[100px] mt-2 h-[120px] rounded-xl border border-dashed border-border bg-muted/10 p-4 text-left transition hover:border-accent/60"
                   >
                     {chiefImage ? (
                       <div className="flex items-center gap-4">
@@ -679,7 +606,7 @@ export default function MeetingForm({ onPreviewChange }) {
 
 
           </div>
-          <div className="rounded-2xl border border-border p-6">
+          <div className="rounded-2xl border border-border p-3">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-[13px] font-bold text-foreground">
@@ -687,7 +614,7 @@ export default function MeetingForm({ onPreviewChange }) {
                 </h2>
                 
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="poster-options flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => setHostMode("add")}
@@ -755,22 +682,8 @@ export default function MeetingForm({ onPreviewChange }) {
             )}
           </div>
 
-          <div className="flex flex-col gap-4 rounded-2xl p-2 sm:flex-row sm:items-center sm:justify-between">
-           
-            <button
-              type="button"
-              onClick={handleSave}
-              className="inline-flex items-center justify-center rounded-2xl bg-accent px-6 py-3 text-[13px] font-bold text-white transition hover:bg-accent/90 shadow-lg shadow-accent/20"
-            >
-              Save & Create
-            </button>
-          </div>
+          {errors.chiefImage && !chiefImage && <p className="text-danger text-sm">{errors.chiefImage}</p>}
 
-          {savedMessage && (
-            <div className="rounded-3xl border border-border bg-muted p-4 text-[13px] text-foreground/80">
-              {savedMessage}
-            </div>
-          )}
         </div>
       </div>
 
@@ -798,7 +711,7 @@ export default function MeetingForm({ onPreviewChange }) {
       <Modal isOpen={showChiefImageModal} onOpenChange={setShowChiefImageModal}>
         <Modal.Backdrop>
           <Modal.Container className="w-full" placement="center">
-            <Modal.Dialog className="rounded-2xl shadow-2xl bg-background">
+            <Modal.Dialog className="poster-form-options rounded-2xl shadow-2xl bg-background">
               <Modal.CloseTrigger />
 
               <Modal.Header>

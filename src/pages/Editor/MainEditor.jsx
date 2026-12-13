@@ -49,6 +49,11 @@ function groupByGraphicsType(data) {
 }
 
 const staticGraphicsMap = groupByGraphicsType(frameCatalogs);
+// An empty value selects the built-in Konva circle, not an external frame.
+const frames = [
+  { id: "white-border", value: "" },
+  ...(staticGraphicsMap.TopUplineFrames?.[0]?.GraphicsLinks || []),
+];
 
 function MainEditor() {
   // Local data is available immediately; no Firestore fetch or loading spinner.
@@ -69,8 +74,7 @@ function MainEditor() {
     (t) => t.value === selll?.type,
   );
 
-  const frames = graphicsMap?.["TopUplineFrames"]?.[0]?.GraphicsLinks || [];
-  const [selectedTopFrame, setSelectedTopFrame] = useState(frames[0] || null);
+  const [selectedTopFrame, setSelectedTopFrame] = useState(frames[0]);
   const [isOpen, setIsOpen] = useState(false);
 
   const Footersframes = graphicsMap?.["Footers"]?.[0]?.GraphicsLinks || [];
@@ -80,12 +84,6 @@ function MainEditor() {
   const [isOpenFtr, setIsOpenFtr] = useState(false);
 
   // Static local JSON provides defaults immediately. User selection stays intact.
-  useEffect(() => {
-    if (!selectedTopFrame && frames.length > 0) {
-      setSelectedTopFrame(frames[0]);
-    }
-  }, [frames, selectedTopFrame]);
-
   useEffect(() => {
     if (!selectedFooterFrame && Footersframes.length > 0) {
       setSelectedFooterFrame(Footersframes[0]);
@@ -126,6 +124,7 @@ function MainEditor() {
       //   />
       // )} */}
       <TopuplineSelect
+        templateType={selll?.type}
         frames={frames}
         onFrameSelect={(frame) => setSelectedTopFrame(frame)}
         setIsOpen={setIsOpen}

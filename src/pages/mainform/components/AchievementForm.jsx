@@ -4,7 +4,6 @@ import ImageUploadWithBgRemove from "./ImageUploadWithBgRemove";
 import ImageEditorCanvas from "./ImageEditorCanvas";
 import { sanitizeAmount, sanitizeName } from "../utils/inputSanitize";
 
-import {toast} from "@heroui/react"
 
 const toBase64 = (blob) =>
   new Promise((res) => {
@@ -15,12 +14,11 @@ const toBase64 = (blob) =>
     reader.readAsDataURL(blob);
   });
 
-export default function AchievementForm({ onSaved, onPreviewChange }) {
-  const [mainImage, setMainImage] = useState(null);
-  const [features, setFeatures] = useState([null, null, null]);
-  const [name, setName] = useState("");
-  const [price, setPrice] = useState("");
-  const [errors, setErrors] = useState({});
+export default function AchievementForm({ initial, submitRef, onPreviewChange, errors = {} }) {
+  const [mainImage, setMainImage] = useState(initial?.mainImage || null);
+  const [features, setFeatures] = useState(initial?.features || [null,null,null]);
+  const [name, setName] = useState(initial?.name || "");
+  const [price, setPrice] = useState(initial?.price || "");
   const [mainImagePreviewSrc, setMainImagePreviewSrc] = useState("");
   const [featurePreviewSrcs, setFeaturePreviewSrcs] = useState(["", "", ""]);
 
@@ -28,21 +26,6 @@ export default function AchievementForm({ onSaved, onPreviewChange }) {
   const [editingType, setEditingType] = useState("main");
   const [onImageDone, setOnImageDone] = useState(null);
   const [open, setOpen] = useState(false);
-
-  React.useEffect(() => {
-    try {
-      const saved = localStorage.getItem("achieve_form");
-      if (saved) {
-        const data = JSON.parse(saved);
-        if (data.mainImage) setMainImage(data.mainImage);
-        if (data.features && Array.isArray(data.features)) setFeatures(data.features);
-        if (data.name) setName(data.name);
-        if (data.price) setPrice(data.price);
-      }
-    } catch (err) {
-      
-    }
-  }, []);
 
   React.useEffect(() => {
     if (!mainImage) {
@@ -82,12 +65,6 @@ export default function AchievementForm({ onSaved, onPreviewChange }) {
 
   const handleMainImageReady = (image) => {
     setMainImage(image);
-    setErrors((prev) => {
-      if (!prev.mainImage) return prev;
-      const next = { ...prev };
-      delete next.mainImage;
-      return next;
-    });
   };
 
   const handleFeatureImageReady = (index, image) => {
@@ -98,35 +75,16 @@ export default function AchievementForm({ onSaved, onPreviewChange }) {
     );
   };
 
-  const validate = () => {
-    const e = {};
-    if (!mainImage) e.mainImage = "Upload achievement image";
-    if (!name.trim()) e.name = "Name is required";
-    if (!price.toString().trim()) e.price = "Price / Level is required";
-    setErrors(e);
-    return Object.keys(e).length === 0;
-  };
-
   const handleSave = async () => {
-    if (!validate()) {
-      toast.danger("Please fill all required fields");
-      return;
-    }
     const payload = {
       mainImage: await toBase64(mainImage),
       name,
       price,
       features: await Promise.all(features.map((f) => toBase64(f))),
     };
-    try {
-      localStorage.setItem("achieve_form", JSON.stringify(payload));
-      toast.success("Achievement details saved!");
-      onSaved?.();
-    } catch (err) {
-      toast.danger("Error saving achievement data");
-      
-    }
+    return payload;
   };
+  React.useImperativeHandle(submitRef, () => handleSave);
 
   return (
     <div className="w-full space-y-4">
@@ -179,7 +137,6 @@ export default function AchievementForm({ onSaved, onPreviewChange }) {
           value={name}
           onChange={(e) => {
             setName(sanitizeName(e.target.value));
-            if (errors.name) setErrors((prev) => { const er = { ...prev }; delete er.name; return er; });
           }}
           placeholder="Enter achievement name"
           maxLength={30}
@@ -197,7 +154,6 @@ export default function AchievementForm({ onSaved, onPreviewChange }) {
           value={price}
           onChange={(e) => {
             setPrice(sanitizeAmount(e.target.value));
-            if (errors.price) setErrors((prev) => { const er = { ...prev }; delete er.price; return er; });
           }}
           placeholder="Enter price"
           type="number"
@@ -244,16 +200,6 @@ export default function AchievementForm({ onSaved, onPreviewChange }) {
           ))}
         </div>
       </div>
-
-      {/* Save */}
-      <button
-        type="button"
-        onClick={handleSave}
-        className="w-full py-3.5 rounded-2xl text-white font-bold text-[14px] transition-all active:scale-[0.98] shadow-lg shadow-accent/20"
-        style={{ background: "linear-gradient(135deg,#2F80EA 0%,#236FDE 48%,#1454C5 100%)" }}
-      >
-        Save Achievement
-      </button>
 
       <Modal isOpen={open} onOpenChange={(o) => { if (!o) { setEditingImage(null); setOpen(false); } }}>
         <Modal.Backdrop>

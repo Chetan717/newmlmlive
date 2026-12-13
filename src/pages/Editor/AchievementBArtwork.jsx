@@ -13,11 +13,11 @@ function PlateLine({ text, box, size }) {
     fontSize={fontSize} align="center" verticalAlign="middle" wrap="none" />;
 }
 
-export default function AchievementBArtwork({ right, name, city, flipped, onFlip, portrait, sticker, title, prize }) {
+export default function AchievementBArtwork({ right, name, city, flipped, onFlip, portrait, sample, sticker, title, prize }) {
   const boxes = achievementLayout(right);
   const box = boxes.portrait;
   // Fill the tall portrait slot for standing cutouts. Keep wide uploads intact.
-  const fillSlot = portrait && portrait.width < portrait.height;
+  const fillSlot = portrait && (sample || portrait.width < portrait.height);
   const bounds = fillSlot ? box : contain(portrait, box, true);
   const scale = fillSlot ? Math.max(box.width / portrait.width, box.height / portrait.height) : 1;
   const crop = fillSlot ? { x: (portrait.width - box.width / scale) / 2, y: 0,

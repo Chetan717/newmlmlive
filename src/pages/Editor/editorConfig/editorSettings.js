@@ -14,7 +14,7 @@ export const IMAGE_CONTROLS = {
 
 export const FLIP_HINTS = {
   rank: { delayMs: 480, topf: 1 },
-  profile: { delayMs: 0, topf: 7 },
+  profile: { delayMs: 0, topf: 0 },
 };
 
 export const CANVAS_VIEW = {

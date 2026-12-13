@@ -15,7 +15,6 @@ import {
   CircleCheck,
   TriangleExclamationFill,
   TriangleRight,
-  Calendar,
 } from "@gravity-ui/icons";
 import {
   sanitizeAmount,
@@ -36,111 +35,17 @@ import {
   Tabs,
   toast,
 } from "@heroui/react";
-import {
-  getTemplateFlowReturnTarget,
-  rememberEditorBackTarget,
-} from "../../../utils/editorNavigation";
-import {
-  EDITOR_TEMPLATE_SEED_KEY,
-  getEditorGraphicSelectionKey,
-} from "../../../utils/editorTemplateSelection";
-import { db, app } from "@firebase-config";
-import {
-  arrayRemove,
-  arrayUnion,
-  doc,
-  serverTimestamp,
-  updateDoc,
-} from "firebase/firestore";
-import {
-  deleteObject,
-  getStorage,
-  ref as storageRef,
-} from "firebase/storage";
-import { convertToWebP } from "../../../lib/convertToWebP";
-import {
-  getFirebaseStorageObjectPath,
-  getProfileObjectPath,
-  isR2ProfileUrl,
-  normalizeMlmProfileAssetUrls,
-  normalizeProfileUrlArray,
-} from "../../../utils/profileR2Urls";
-import {
-  deleteR2ProfileAsset,
-  uploadProfileImageToR2,
-} from "../../../services/profileR2Storage";
-import MultiImagePicker from "./MultiImagePicker";
+import { detailErrors, profileOnly, normalizeCompanyDesignations } from "../../../utils/designFlow";
 import ImageUploadWithBgRemove from "./ImageUploadWithBgRemove";
 import ImageEditorCanvas from "./ImageEditorCanvas";
 import RemoveBgLoadingOverlay from "./RemoveBgLoadingOverlay";
 import useAchievementEntries from "./useAchievementEntries";
 import AchievementForm from "./AchievementForm";
-import { useNavigate } from "react-router";
 import IncomeForm from "./IncomeForm";
 import MeetingForm from "./MeetingForm";
 import { useSelectedCompany } from "../../../Context/SelectedCompanyContext";
-import {
-  isBonanzaFlowType,
-  RANK_PROMOTION_TYPES,
-} from "../../../utils/templateTypeConfig";
-import GeneralEditPage from "../../Editor/GenralEditPage";
-import Rank from "../formshow/rank.webp";
-const storage = getStorage(app);
-const RANK_PROMOTION_FORM_IMAGES = Object.freeze(
-  Object.fromEntries(RANK_PROMOTION_TYPES.map((type) => [type, Rank])),
-);
+import { isBonanzaFlowType } from "../../../utils/templateTypeConfig";
 const ACHIEVER_TITLE_OPTIONS = Object.freeze(["Mr.", "Mrs.", "Miss", "Dr.", "Prof.", "Er.", ""]);
-const ACHIEVER_TITLE_BY_KEY = Object.freeze({
-  "": "",
-  mr: "Mr.",
-  mrs: "Mrs.",
-  miss: "Miss",
-  dr: "Dr.",
-  prof: "Prof.",
-  er: "Er.",
-});
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-/** Convert a base64 data-URL back to a Blob so image state stays consistent */
-function base64ToBlob(dataUrl) {
-  if (!dataUrl) return null;
-  try {
-    const [header, data] = dataUrl.split(",");
-    const mime = header.match(/:(.*?);/)[1];
-    const binary = atob(data);
-    const arr = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) arr[i] = binary.charCodeAt(i);
-    return new Blob([arr], { type: mime });
-  } catch {
-    return null;
-  }
-}
-
-function parseAchieverName(savedAchiever = {}) {
-  const rawTitle = String(savedAchiever.title || "").trim().toLowerCase().replace(/\./g, "");
-  const hasValidTitle =
-    typeof savedAchiever.title === "string" &&
-    Object.prototype.hasOwnProperty.call(ACHIEVER_TITLE_BY_KEY, rawTitle);
-  const title = hasValidTitle ? ACHIEVER_TITLE_BY_KEY[rawTitle] : "Mr.";
-  let name = savedAchiever.name || "";
-
-  if (!hasValidTitle && savedAchiever.achieverName) {
-    const raw = savedAchiever.achieverName.trim();
-    const match = raw.match(/^(Mrs\.?|Mr\.?|Miss|Dr\.?)\s*(.*)$/i);
-    if (match) {
-      const matchedTitleKey = match[1].toLowerCase().replace(/\./g, "");
-      return {
-        title: ACHIEVER_TITLE_BY_KEY[matchedTitleKey] || "Mr.",
-        name: match[2] || "",
-      };
-    }
-    name = raw;
-  }
-
-  return { title, name };
-}
-
 const toBase64 = (blob) =>
   new Promise((res) => {
     if (!blob) return res(null);
@@ -177,41 +82,10 @@ function formatTrainingDateText(values = []) {
   return `${dayList},${monthAbbrev} ${year}`;
 }
 
-function readSelectedSuggestionImage() {
-  try {
-    const raw = sessionStorage.getItem(EDITOR_TEMPLATE_SEED_KEY);
-    if (!raw) return "";
-    const seed = JSON.parse(raw);
-    const items = Array.isArray(seed?.items) ? seed.items : [];
-    if (!items.length) return "";
-
-    const selected =
-      items.find(
-        (item) =>
-          getEditorGraphicSelectionKey(item, seed?.templateId || "") ===
-          seed?.selectedGraphicKey,
-      ) || items[0];
-
-    return String(selected?.suggestionImage || "").trim();
-  } catch {
-    return "";
-  }
-}
-
-function readLocalPreviewData(key) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-// ─── Inline field error ───────────────────────────────────────────────────────
 function InlineError({ message }) {
   if (!message) return null;
   return (
-    <div className="flex items-center gap-1 mt-1">
+    <div data-field-error="" className="flex items-center gap-1 mt-1">
       <TriangleExclamationFill
         width={12}
         height={12}
@@ -275,22 +149,21 @@ function IconTextField({
   onChange,
   error,
   maxLength,
-  style,
   className = "",
 }) {
   return (
     <div className={className}>
       <TextField isInvalid={!!error} className="w-full">
-        <Label className="text-xs text-accent/70 font-medium">{label}</Label>
+        {label && <Label className="text-xs font-medium">{label}</Label>}
         <InputGroup>
           <InputGroup.Input
+            aria-label={label || placeholder}
             type={type}
             inputMode={inputMode}
             placeholder={placeholder}
             value={value}
             maxLength={maxLength}
             onChange={(e) => onChange(e.target.value)}
-            style={style}
             className="w-full pl-2 text-xs text-foreground dark:text-white"
           />
         </InputGroup>
@@ -301,52 +174,35 @@ function IconTextField({
   );
 }
 
-export default function SalesExecutiveForm() {
-  const { selectedCompany: company } = useSelectedCompany();
-  const [tab, setTab] = useState("team");
-
+// Keep drafts in the current editor only. A download request reveals field errors.
+export default function SalesExecutiveForm({ initial, tile: selll, onPreview, onApply, profileImage, showMobile, requested }) {
+  const { selectedCompany: company, refreshCompany } = useSelectedCompany();
+  const thankYou = selll.type === "ThankYou_Banner_B";
+  const [freshCompany, setFreshCompany] = useState(null);
   useEffect(() => {
-    // Force the window to top when Editor opens
-    window.scrollTo(0, 0);
-  }, []); // Empty array means it runs exactly once on load
-
+    if (!thankYou || !refreshCompany) return;
+    let active = true;
+    Promise.resolve(refreshCompany()).then(next => { if (active) setFreshCompany(next); }).catch(() => {});
+    return () => { active = false; };
+  }, [thankYou, company?.id]);
+  const ranks = useMemo(() => normalizeCompanyDesignations(freshCompany || company), [company, freshCompany]);
+  const saved = initial.form;
+  const personal = profileOnly(selll.type);
+  const [tab, setTab] = useState(saved.tab || "team");
   const [open, setOpen] = useState(false);
-  const [bonanzaDays, setBonanzaDays] = useState("None");
-  const [bonanzaForWhom, setBonanzaForWhom] = useState("SELF");
-  const [incomeSaved, setIncomeSaved] = useState(() => {
-    try {
-      return !!localStorage.getItem("income_form");
-    } catch {
-      return false;
-    }
-  });
-  const [achievementSaved, setAchievementSaved] = useState(() => {
-    try {
-      return !!localStorage.getItem("achieve_form");
-    } catch {
-      return false;
-    }
-  });
-
-  const navigate = useNavigate();
-  const [selectedLinks, setSelectedLinks] = useState([]);
-  const [selectedType, setSelectedType] = useState("");
-  const [customFiles, setCustomFiles] = useState([]);
+  const [bonanzaDays, setBonanzaDays] = useState(saved.bonanzaDays || "None");
+  const [bonanzaForWhom, setBonanzaForWhom] = useState(saved.bonanzaForWhom || "SELF");
   const [editingType, setEditingType] = useState("main");
-  const inputRef = useRef();
+  const dialogRef = useRef(null);
   const formScrollRef = useRef(null);
-  const [hasStartedEditing, setHasStartedEditing] = useState(false);
-  const [selectedSuggestionImage] = useState(() => readSelectedSuggestionImage());
-  const [liveMeetingData, setLiveMeetingData] = useState(() =>
-    readLocalPreviewData("Meeting"),
-  );
-  const [liveAchievementForm, setLiveAchievementForm] = useState(() =>
-    readLocalPreviewData("achieve_form"),
-  );
-  const [liveIncomeFormData, setLiveIncomeFormData] = useState(() =>
-    readLocalPreviewData("income_form"),
-  );
-
+  // Announce the dialog without opening the soft keyboard on entry.
+  useEffect(() => { dialogRef.current?.focus({preventScroll:true}); }, []);
+  const submitRef = useRef(null);
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState("");
+  const [liveMeetingData, setLiveMeetingData] = useState(initial.meeting);
+  const [liveAchievementForm, setLiveAchievementForm] = useState(initial.achievement);
+  const [liveIncomeFormData, setLiveIncomeFormData] = useState(initial.income);
   const [editingImage, setEditingImage] = useState(null);
   const [onImageDone, setOnImageDone] = useState(null);
   const [enhanceEnabled, setEnhanceEnabled] = useState(false);
@@ -358,34 +214,12 @@ export default function SalesExecutiveForm() {
     onCancel: null,
   });
 
-  const [achiever, setAchiever] = useState({
-    title: "Mr.",
-    name: "",
-    achieverName: "",
-  });
-  const [promoter, setPromoter] = useState({});
-  const [previewMiddleImage, setPreviewMiddleImage] = useState(() => {
-    try {
-      const profile = normalizeMlmProfileAssetUrls(
-        JSON.parse(sessionStorage.getItem("mlmProfile") || "{}"),
-      );
-      return profile?.profileImageURLs?.[0] || null;
-    } catch {
-      return null;
-    }
-  });
-  const [achieverPreviewSrc, setAchieverPreviewSrc] = useState("");
-  const [promoterPreviewSrc, setPromoterPreviewSrc] = useState("");
-  const [trainingDates, setTrainingDates] = useState(() => {
-    try {
-      const savedTrainingDates = localStorage.getItem("trainingDates");
-      if (savedTrainingDates) {
-        const parsed = JSON.parse(savedTrainingDates);
-        return Array.isArray(parsed) && parsed.length ? parsed : [];
-      }
-    } catch {}
-    return [];
-  });
+  const [achiever, setAchiever] = useState({title:"Mr.",name:"",...saved.achiever});
+  const [promoter, setPromoter] = useState(personal ? initial.contact : (saved.promoter || {}));
+  const rankImage = thankYou ? ranks.find(row => row.name === promoter.role)?.image || "" : "";
+  const [achieverPreviewSrc, setAchieverPreviewSrc] = useState(achiever.image || "");
+  const [promoterPreviewSrc, setPromoterPreviewSrc] = useState(promoter.image || "");
+  const [trainingDates, setTrainingDates] = useState(initial.dates);
   const [trainingDateInput, setTrainingDateInput] = useState("");
 
   useEffect(() => {
@@ -416,46 +250,11 @@ export default function SalesExecutiveForm() {
     return () => URL.revokeObjectURL(url);
   }, [promoter?.image]);
 
-  const [errors, setErrors] = useState({});
-  const [closeFilter, setCloseFilter] = useState(() => {
-    try {
-      return localStorage.getItem("close_filter") || "SP";
-    } catch {
-      return "SP";
-    }
-  });
-
-  function getSelType() {
-    try {
-      return JSON.parse(localStorage.getItem("selType")) || {};
-    } catch {
-      return {};
-    }
-  }
-  const [selll] = useState(getSelType);
+  const [closeFilter, setCloseFilter] = useState(initial.closing);
   const isWelcome = selll?.Subtype === "WELCOME";
   const isTraining = selll?.type === "Training";
   const isClosing = selll?.Subtype === "CLOSING";
 
-  useEffect(() => {
-    try {
-      localStorage.setItem("close_filter", closeFilter);
-    } catch {}
-  }, [closeFilter]);
-
-  useEffect(() => {
-    try {
-      if (!isTraining) {
-        localStorage.removeItem("selectedDate");
-        localStorage.removeItem("trainingDates");
-        return;
-      }
-
-      const formattedValue = formatTrainingDateText(trainingDates);
-      localStorage.setItem("selectedDate", formattedValue);
-      localStorage.setItem("trainingDates", JSON.stringify(trainingDates));
-    } catch {}
-  }, [isTraining, trainingDates]);
   const isAchievementB = selll?.type === "Achievements_B";
   const awards = useAchievementEntries(isAchievementB ? selll.id : null, selll?.achievementEntries);
   const selectedAward = isAchievementB && awards.rows.find(row =>
@@ -465,12 +264,6 @@ export default function SalesExecutiveForm() {
   const isIncome = selll?.type === "Income";
   const isMeeting = selll?.type === "Meeting" || selll?.type === "General_Meeting";
   const isBonanza = isBonanzaFlowType(selll?.type);
-  const rankPromotionFormImage = RANK_PROMOTION_FORM_IMAGES[selll?.type];
- 
-  const formImageLabel = selll?.Subtype;
-
-  const maintypelabel = selll?.type;
-
   const livePreviewFormData = useMemo(
     () => ({
       tab,
@@ -491,8 +284,6 @@ export default function SalesExecutiveForm() {
               image: promoterPreviewSrc || null,
             }
           : null,
-      selectedLinks,
-      topuplineURLs: selectedLinks,
       bonanzaForWhom,
       bonanzaDays,
     }),
@@ -504,336 +295,66 @@ export default function SalesExecutiveForm() {
       achieverPreviewSrc,
       promoter,
       promoterPreviewSrc,
-      selectedLinks,
       bonanzaForWhom,
       bonanzaDays,
     ],
   );
 
-  const hasMeaningfulFormInput = useMemo(
-    () =>
-      Boolean(
-        achiever?.name?.trim() ||
-          achiever?.city?.trim() ||
-          achiever?.amount?.toString()?.trim() ||
-          achiever?.image ||
-          promoter?.name?.trim() ||
-          promoter?.mobile?.trim() ||
-          promoter?.role ||
-          promoter?.image ||
-          trainingDates.length > 0 ||
-          bonanzaDays !== "None",
-      ),
-    [achiever, promoter, trainingDates, bonanzaDays],
-  );
-
-  const selectedShowcaseUrl = String(selll?.ShowCaseForm || "").trim();
-  const initialPreviewImage =
-    (isAchievementB && selectedShowcaseUrl) ||
-    selectedSuggestionImage ||
-    String(selll?.suggestionImage || "").trim() ||
-    selectedShowcaseUrl 
-    "";
-
-  const markEditingStarted = () => {
-    setHasStartedEditing(true);
-  };
-
-
   useEffect(() => {
-    let da = {};
-    let mlmProfile = null;
-    let saved = null;
+    onPreview({
+      form: livePreviewFormData, meeting: liveMeetingData, achievement: liveAchievementForm,
+      income: liveIncomeFormData, closing: closeFilter, dates: trainingDates,
+      contact: personal ? {...promoter, rankImage, image:promoterPreviewSrc} : initial.contact,
+    });
+  }, [livePreviewFormData, liveMeetingData, liveAchievementForm, liveIncomeFormData,
+      closeFilter, trainingDates, personal, promoter, rankImage, promoterPreviewSrc, initial, onPreview]);
 
-    try {
-      da = JSON.parse(localStorage.getItem("selType")) || {};
-      mlmProfile = normalizeMlmProfileAssetUrls(
-        JSON.parse(sessionStorage.getItem("mlmProfile")),
-      );
-      saved = JSON.parse(localStorage.getItem("mlmform"));
-    } catch {}
-
-    setSelectedType(da.type || "");
-
-    if (saved) {
-      setTab(saved.tab === "self" ? "self" : "team");
-
-      const parsedName = parseAchieverName(saved.achiever || {});
-      setAchiever({
-        title: "Mr.",
-        name: "",
-        achieverName: "",
-        ...(saved.achiever || {}),
-        ...parsedName,
-        image:
-          base64ToBlob(saved.achiever?.image) ||
-          saved.achiever?.image ||
-          null,
-      });
-
-      const savedPromoter = saved.promoter || {};
-      setPromoter({
-        ...savedPromoter,
-        image:
-          base64ToBlob(savedPromoter.image) || savedPromoter.image || null,
-      });
-      setBonanzaForWhom(saved.bonanzaForWhom || "SELF");
-      setBonanzaDays(saved.bonanzaDays || "None");
-
-      if (Array.isArray(saved.selectedLinks)) {
-        setSelectedLinks(normalizeProfileUrlArray(saved.selectedLinks));
-      } else if (mlmProfile?.topuplineURLs?.length) {
-        setSelectedLinks(mlmProfile.topuplineURLs);
-      }
-
-      const selectedLinkSet = new Set(saved.selectedLinks || []);
-      const restoredCustomFiles = (saved.topuplineURLs || [])
-        .filter(
-          (url) =>
-            typeof url === "string" &&
-            url.startsWith("data:image/") &&
-            !selectedLinkSet.has(url),
-        )
-        .map((previewURL) => ({
-          file: base64ToBlob(previewURL),
-          previewURL,
-        }))
-        .filter(({ file }) => file);
-      setCustomFiles(restoredCustomFiles);
-    } else if (mlmProfile?.topuplineURLs?.length) {
-      // No saved form yet — seed from mlmProfile
-      setSelectedLinks(mlmProfile.topuplineURLs);
-    }
-  }, []);
-
-  // ─── Validation ────────────────────────────────────────────────────────────
-  const validate = isAchievment
-    ? () => {
-        const newErrors = {};
-        if (!achiever.name?.trim()) newErrors.achieverName = "Name is required";
-        if (!achiever.city?.trim()) newErrors.achieverCity = "City is required";
-
-        if (tab === "self") {
-          if (!promoter.name?.trim())
-            newErrors.promoterName = "Name is required";
-          if (!promoter.role) newErrors.promoterRole = "Role is required";
-          if (!promoter.mobile?.trim())
-            newErrors.promoterMobile = "Mobile is required";
-          if (!promoter.image) newErrors.promoterImage = "Photo is required";
-        }
-        setErrors(newErrors);
-        return Object.keys(newErrors).length === 0;
-      }
-    : () => {
-        const newErrors = {};
-        if (!achiever.name?.trim()) newErrors.achieverName = "Name is required";
-        if (!achiever.city?.trim()) newErrors.achieverCity = "City is required";
-        if (
-          !isBonanzaFlowType(selectedType) &&
-          isWelcome &&
-          isAchievment &&
-          !achiever.amount?.toString().trim()
-        )
-          newErrors.achieverAmount = "Amount is required";
-
-        if (isAchievementB && !selectedAward) newErrors.award = "Select an achievement";
-        if (!achiever.image) newErrors.achieverImage = "Photo is required";
-
-        if (tab === "self") {
-          if (!promoter.name?.trim())
-            newErrors.promoterName = "Name is required";
-          if (!promoter.role) newErrors.promoterRole = "Role is required";
-          if (!promoter.mobile?.trim())
-            newErrors.promoterMobile = "Mobile is required";
-          if (!promoter.image) newErrors.promoterImage = "Photo is required";
-        }
-        setErrors(newErrors);
-        return Object.keys(newErrors).length === 0;
-      };
-
-  const clearError = (key) => {
-    if (errors[key])
-      setErrors((prev) => {
-        const e = { ...prev };
-        delete e[key];
-        return e;
-      });
+  const dates = isTraining && trainingDateInput && !trainingDates.includes(trainingDateInput)
+    ? [...trainingDates,trainingDateInput].slice(0,4) : trainingDates;
+  const selectedDate = isTraining ? formatTrainingDateText(dates) : "";
+  const errors = requested ? detailErrors(selll, {
+    form: {...livePreviewFormData, selectedDate},
+    contact: promoter, meeting: liveMeetingData, income: liveIncomeFormData,
+    achievement: liveAchievementForm,
+  }, profileImage, showMobile) : {};
+  const missing = Object.keys(errors).length;
+  const revealFirstError = () => {
+    const wrap = formScrollRef.current;
+    const issue = wrap?.querySelector('[aria-invalid="true"],[data-field-error],p.text-danger');
+    if (!issue || !wrap) return;
+    const y = issue.getBoundingClientRect().top - wrap.getBoundingClientRect().top;
+    if (y < 0 || y + issue.offsetHeight > wrap.clientHeight) wrap.scrollTop += y - 70;
   };
+  useEffect(() => {
+    if (!requested) return;
+    const frame = requestAnimationFrame(revealFirstError);
+    return () => cancelAnimationFrame(frame);
+  }, [requested]);
 
-  const toggleLink = (link) => {
-    setSelectedLinks((prev) =>
-      prev.includes(link) ? prev.filter((l) => l !== link) : [...prev, link],
-    );
-  };
-
-  const saveTopuplineToMlmProfile = async (files) => {
-    if (!files?.length) return;
-
-    try {
-      const profile = normalizeMlmProfileAssetUrls(
-        JSON.parse(sessionStorage.getItem("mlmProfile") || "{}"),
-      );
-      if (!profile?.id) throw new Error("MLM profile was not found");
-
-      const uploadedURLs = await Promise.all(
-        files.map(async (item, index) => {
-          const webpBlob = await convertToWebP(item.file);
-          return uploadProfileImageToR2(webpBlob, {
-            scope: "topup",
-            fileName: `topup_form_${Date.now()}_${index}.webp`,
-          });
-        }),
-      );
-
-      await updateDoc(doc(db, "mlmprofiles", profile.id), {
-        topuplineURLs: arrayUnion(...uploadedURLs),
-        updatedAt: serverTimestamp(),
-      });
-
-      const mergedURLs = Array.from(
-        new Set([...(profile.topuplineURLs || []), ...uploadedURLs]),
-      );
-      sessionStorage.setItem(
-        "mlmProfile",
-        JSON.stringify({ ...profile, topuplineURLs: mergedURLs }),
-      );
-
-      const savedForm = JSON.parse(localStorage.getItem("mlmform") || "null");
-      if (savedForm) {
-        const formSelectedLinks = Array.from(
-          new Set([...(savedForm.selectedLinks || []), ...uploadedURLs]),
-        );
-        localStorage.setItem(
-          "mlmform",
-          JSON.stringify({
-            ...savedForm,
-            selectedLinks: formSelectedLinks,
-            topuplineURLs: Array.from(
-              new Set([...(savedForm.topuplineURLs || []), ...uploadedURLs]),
-            ),
-          }),
-        );
-      }
-
-      setSelectedLinks((prev) => Array.from(new Set([...prev, ...uploadedURLs])));
-      clearError("topupline");
-      toast.success("Top upline photo saved to MLM Profile!");
-    } catch (error) {
-      
-      // Keep the processed photo usable in the current form if permanent
-      // storage fails, so the user's crop work is not lost.
-      setCustomFiles((prev) => [...prev, ...files]);
-      toast.danger("Could not save to MLM Profile. Photo kept in this form.");
-    }
-  };
-
-  const removeTopupline = async (link) => {
-    const storagePath = getProfileObjectPath(link);
-
-    // Company-provided images are not owned by this profile and must never be
-    // deleted; removing those only clears the current selection.
-    if (!storagePath?.startsWith("mlmprofiles/")) {
-      toggleLink(link);
+  // The Close button always saves the draft. Real image data must survive
+  // the cleanup of the preview URLs when the dialog unmounts.
+  const saveDetails = async (closing) => {
+    if (busy || open || removeBgProcessing.active) return;
+    if (!closing && missing) {
+      revealFirstError();
       return;
     }
-
+    setBusy(true);
     try {
-      const profile = normalizeMlmProfileAssetUrls(
-        JSON.parse(sessionStorage.getItem("mlmProfile") || "{}"),
-      );
-      if (!profile?.id) throw new Error("MLM profile was not found");
-
-      try {
-        if (isR2ProfileUrl(link)) {
-          await deleteR2ProfileAsset(link);
-        } else {
-          const firebasePath = getFirebaseStorageObjectPath(link);
-          if (firebasePath) await deleteObject(storageRef(storage, firebasePath));
-        }
-      } catch (storageError) {
-        if (storageError?.code !== "storage/object-not-found") throw storageError;
-      }
-
-      await updateDoc(doc(db, "mlmprofiles", profile.id), {
-        topuplineURLs: arrayRemove(link),
-        updatedAt: serverTimestamp(),
-      });
-
-      const withoutLink = (values = []) => values.filter((url) => url !== link);
-      sessionStorage.setItem(
-        "mlmProfile",
-        JSON.stringify({ ...profile, topuplineURLs: withoutLink(profile.topuplineURLs) }),
-      );
-
-      const savedForm = JSON.parse(localStorage.getItem("mlmform") || "null");
-      if (savedForm) {
-        localStorage.setItem(
-          "mlmform",
-          JSON.stringify({
-            ...savedForm,
-            selectedLinks: withoutLink(savedForm.selectedLinks),
-            topuplineURLs: withoutLink(savedForm.topuplineURLs),
-          }),
-        );
-      }
-
-      setSelectedLinks((prev) => withoutLink(prev));
-      toast.success("Top upline photo removed from MLM Profile.");
-    } catch (error) {
-      
-      toast.danger("Could not remove the top upline photo. Please try again.");
-    }
-  };
-
-  // ─── Submit & persist ──────────────────────────────────────────────────────
-  const handleSubmit = async () => {
-    if (!validate()) return;
-
-    // customFiles were never persisted before — they only lived in this
-    // form's local state, so any photo a user cropped/removed the
-    // background from (topupline manual upload) silently vanished on
-    // submit and never reached the editor canvas. Convert each to base64
-    // and combine with the picked company links into one ordered list.
-    const customFileUrls = await Promise.all(
-      customFiles.map((item) => toBase64(item.file)),
-    );
-    const topuplineURLs = [...selectedLinks, ...customFileUrls];
-
-    const formData = {
-      ...(selectedAward && { award: selectedAward, awardTemplateId: selll.id }),
-      tab,
-      selectedDate: isTraining ? formatTrainingDateText(trainingDates) : "",
-      achiever: {
-        ...achiever,
-        title: ACHIEVER_TITLE_OPTIONS.includes(achiever.title)
-          ? achiever.title
-          : "Mr.",
-        achieverName:
-          `${ACHIEVER_TITLE_OPTIONS.includes(achiever.title) ? achiever.title : "Mr."} ${achiever.name || ""}`.trim(),
-        // If image is already a base64 string (restored), keep it; else convert Blob
-        image: achiever.image ? await toBase64(achiever.image) : null,
-      },
-      promoter:
-        tab === "self"
-          ? {
-              ...promoter,
-              image: promoter.image ? await toBase64(promoter.image) : null,
-            }
-          : null,
-      selectedLinks,
-      topuplineURLs,
-      bonanzaForWhom,
-      bonanzaDays,
-    };
-
-    localStorage.setItem("mlmform", JSON.stringify(formData));
-    const editorBackTarget = getTemplateFlowReturnTarget({
-      fallback: "/mlmform",
-    });
-    rememberEditorBackTarget(editorBackTarget);
-    navigate("/editor", {
-      state: { editorBackTarget },
-    });
+      const extra = await submitRef.current?.();
+      const contact = {...promoter, rankImage, image: await toBase64(promoter.image)};
+      const form = {
+        ...livePreviewFormData,
+        selectedDate,
+        achiever: {...livePreviewFormData.achiever, image: await toBase64(achiever.image)},
+        promoter: tab === "self" ? contact : null,
+      };
+      onApply({form, dates, closing:closeFilter, contact:personal ? contact : initial.contact,
+        meeting:isMeeting ? extra : initial.meeting,
+        income:isIncome ? extra : null, achievement:isAchievment ? extra : null});
+    } catch {
+      setMessage("Could not apply the details. Please try again.");
+    } finally { setBusy(false); }
   };
 
   const addTrainingDate = () => {
@@ -849,103 +370,13 @@ export default function SalesExecutiveForm() {
     setTrainingDates((prev) => prev.filter((date) => date !== value));
   };
 
-  // ─── Clear saved form (optional reset button) ──────────────────────────────
-  const handleReset = () => {
-    localStorage.removeItem("mlmform");
-    setTab("team");
-    setAchiever({});
-    setPromoter({});
-    setSelectedLinks(() => {
-      const mlmProfile = normalizeMlmProfileAssetUrls(
-        JSON.parse(sessionStorage.getItem("mlmProfile")),
-      );
-      return mlmProfile?.topuplineURLs || [];
-    });
-    setCustomFiles([]);
-    setErrors({});
-  };
-
-  const previewSizeCss = "min(220px, 64vw, calc(30dvh - 20px))";
-  // Form state is persisted before opening the editor. When the user returns
-  // to this screen, meaningful saved details must immediately render the live
-  // design instead of falling back to the showcase/suggestion image.
-  const showLiveCanvas = hasMeaningfulFormInput ||
-    isMeeting ||
-    isTraining ||
-    isAchievment ||
-    isIncome ||
-    hasStartedEditing;
-
+  const title = personal ? "Your details" : isMeeting ? "Meeting details" : "Edit details";
   return (
-    <div className="relative h-full min-h-0 w-full overflow-hidden bg-background">
-      {/* Fixed 30% preview. Canvas stays square and never resizes while scrolling. */}
-      <div
-        className="absolute inset-x-0 top-0 z-0 flex h-[30%] items-center justify-center overflow-hidden px-3 py-2"
-        style={{
-          backgroundImage:
-            'url("https://cdn.mlmposter.com/companies/plans/1793626765712_2qqts2.webp")',
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-          backgroundRepeat: "no-repeat",
-        }}
-      >
-        <div className="flex w-full max-w-[340px] items-center justify-center gap-2">
+    <div ref={dialogRef} className="poster-sheet" role="dialog" aria-modal="true" tabIndex={-1} aria-label={title}>
+      <div className="poster-sheet-head">
+        {personal || isMeeting ? <strong>{title}</strong> : (
           <div
-            className="pointer-events-none relative flex aspect-square shrink-0 items-center justify-center"
-            style={{ width: previewSizeCss, height: previewSizeCss }}
-          >
-            {!showLiveCanvas ? (
-              <div className="relative h-full w-full overflow-hidden rounded-none border border-[#d6dce8] bg-background shadow-[0_8px_20px_rgba(15,23,42,0.10)] dark:border-[#344158]">
-                {initialPreviewImage ? (
-                  <img
-                    src={initialPreviewImage}
-                    alt={formImageLabel || "Selected design preview"}
-                    className="h-full w-full object-contain"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-xs font-medium text-muted-foreground">
-                    Design preview
-                  </div>
-                )}
-              </div>
-            ) : (
-              <GeneralEditPage
-                previewOnly
-                previewSize={previewSizeCss}
-                previewFormData={livePreviewFormData}
-                previewMeetingData={isMeeting ? liveMeetingData : undefined}
-                previewAchievementForm={
-                  isAchievment ? liveAchievementForm : undefined
-                }
-                previewIncomeFormData={
-                  isIncome ? liveIncomeFormData : undefined
-                }
-                middaleImage={previewMiddleImage}
-                setmiddaleImage={setPreviewMiddleImage}
-              />
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Fixed 70% form area. Only this area scrolls; preview remains unchanged. */}
-      {/* Wait for child onChange handlers to save their values before starting
-          the preview. A state update during input capture can restore the old
-          controlled value before the first character reaches those handlers. */}
-      <div
-        ref={formScrollRef}
-        onChange={markEditingStarted}
-        className={`absolute inset-x-0 top-[30%] z-10 space-y-5 overflow-y-auto rounded-t-[16px] border-t border-white/70 bg-background/95 px-4 pt-4 shadow-[0_-10px_24px_rgba(15,23,42,0.10)] backdrop-blur-xl dark:border-white/10 dark:bg-[#0f1726]/95 ${isMeeting ? "bottom-0 pb-8" : "bottom-[84px] pb-6"}`}
-        style={{
-          WebkitOverflowScrolling: "touch",
-          touchAction: "pan-y",
-          overscrollBehaviorY: "contain",
-        }}
-      >
-        {/* ── Tabs ── */}
-        {isMeeting ? null : (
-          <div
-            className="flex gap-1.5 p-1 bg-muted/30 rounded-2xl border border-border/50"
+            className="flex flex-1 gap-1 p-0.5 bg-muted/30 rounded-xl border border-border/50"
             data-guide="design-audience"
           >
             {[
@@ -962,12 +393,12 @@ export default function SalesExecutiveForm() {
             ].map(({ key, label, icon }) => (
               <button
                 key={key}
+                aria-pressed={tab === key}
                 type="button"
                 onClick={() => {
-                  markEditingStarted();
                   setTab(key);
                 }}
-                className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[13px] font-bold transition-all duration-200 ${
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-[10px] text-[12px] font-bold transition-all duration-200 ${
                   tab === key
                     ? "bg-accent text-white shadow-md shadow-accent/20"
                     : "text-muted-foreground"
@@ -979,11 +410,52 @@ export default function SalesExecutiveForm() {
             ))}
           </div>
         )}
-
+        <button type="button" onClick={() => saveDetails(true)} disabled={busy || open || removeBgProcessing.active}>Close</button>
+      </div>
+      {(message || missing > 0) && <p role="alert" className="poster-alert">
+        {message || "Complete the highlighted fields to download."}
+      </p>}
+      <div ref={formScrollRef} className="poster-scroll space-y-2" onChange={()=>setMessage("")}>
+        {personal ? (
+          <div className="poster-profile-fields">
+            <div className="min-w-0 space-y-2">
+            <IconTextField label="Full name" placeholder="Your name" value={promoter.name || ""} maxLength={30}
+              onChange={v=>{setPromoter(p=>({...p,name:sanitizeName(v)}));}} error={errors.promoterName}/>
+            {thankYou && ranks.length > 0 ? (
+              <label className="block text-xs font-semibold">Designation
+                <select className="mt-1 block w-full rounded-xl border border-border p-3 bg-background text-sm"
+                  data-empty={!promoter.role} value={promoter.role || ""} onChange={event=>{
+                    setPromoter(p=>({...p,role:event.target.value}));
+                  }}>
+                  <option value="">Select rank</option>
+                  {promoter.role && !ranks.some(r=>r.name === promoter.role) && <option>{promoter.role}</option>}
+                  {ranks.map((row,i)=><option key={i} value={row.name}>{row.name}</option>)}
+                </select>
+                <InlineError message={errors.promoterRole}/>
+              </label>
+            ) : <IconTextField label="Designation" placeholder="Your designation" value={promoter.role || ""} maxLength={40}
+              onChange={v=>{setPromoter(p=>({...p,role:sanitizeFormValue(v,40)}));}} error={errors.promoterRole}/>}
+            {showMobile && <IconTextField label="Mobile" placeholder="10-digit number" type="tel" inputMode="tel"
+              value={promoter.mobile || ""} maxLength={10}
+              onChange={v=>{setPromoter(p=>({...p,mobile:sanitizePhone(v)}));}} error={errors.promoterMobile}/>}
+            </div>
+            <div className="min-w-0">
+              <p className="mb-1 text-xs font-semibold">Your photo</p>
+              <ImageUploadWithBgRemove guideTarget="design-photo"
+                onImageReady={image=>{setPromoter(p=>({...p,image}));}}
+                setEditingImage={setEditingImage} setOnImageDone={setOnImageDone}
+                setEnhanceEnabled={setEnhanceEnabled} onProcessingChange={setRemoveBgProcessing}
+                currentImage={promoter.image || profileImage}
+                trigger={<UploadZone label="Upload photo" hasError={!!errors.promoterImage}/>}
+                setOpen={setOpen} open={open} type="form" editingType={editingType} setEditingType={setEditingType}/>
+              <InlineError message={errors.promoterImage}/>
+            </div>
+          </div>
+        ) : <>
         {/* Top upline selection is intentionally hidden here; saved profile uplines are used automatically by the design. */}
 
         {isMeeting ? (
-          <MeetingForm onPreviewChange={setLiveMeetingData} />
+          <MeetingForm initial={initial.meeting} submitRef={submitRef} errors={errors} onPreviewChange={setLiveMeetingData} />
         ) : null}
 
         {isMeeting ? null : (
@@ -1007,8 +479,9 @@ export default function SalesExecutiveForm() {
                 }
               >
                 <div className="flex flex-row gap-2 w-full">
-                  <div className="w-[25%] mt-1.5 flex-shrink-0">
+                  <div className="poster-title-field">
                     <select
+                      aria-label="Title"
                       value={achiever.title ?? "Mr."}
                       onChange={(e) => {
                         const key = e.target.value;
@@ -1018,22 +491,8 @@ export default function SalesExecutiveForm() {
                           achieverName: `${key} ${p.name || ""}`.trim(),
                         }));
                       }}
-                      className="border border-border bg-[var(--field-background)] text-foreground"
-                      style={{
-                        width: "100%",
-                        height: 36,
-                        fontSize: 13,
-                        fontWeight: 600,
-                        border: "2px solid var(--border)",
-                        borderRadius: 10,
-
-                        // padding: "0 8px",
-                        background: "var(--field-background)",
-                        color: "var(--field-foreground)",
-                        appearance: "auto",
-                        cursor: "pointer",
-                        outline: "none",
-                      }}
+                      className="poster-title-select"
+                      style={{ background: "var(--field-background)", color: "var(--field-foreground)" }}
                     >
                       {ACHIEVER_TITLE_OPTIONS.map((opt) => (
                         <option key={opt} value={opt}>
@@ -1042,24 +501,11 @@ export default function SalesExecutiveForm() {
                       ))}
                     </select>
                   </div>
-                  <div className={`w-[70%] flex-1 min-w-0`}>
+                  <div className="flex-1 min-w-0">
                     <IconTextField
                       placeholder="Full Name"
                       icon={Person}
                       value={achiever.name || ""}
-                      style={{
-                        height: 36,
-                        fontSize: 13,
-                        fontWeight: 600,
-                        border: "1px solid var(--border)",
-                        borderRadius: 10,
-                        // padding: "0 8px",
-                        background: "var(--field-background)",
-                        color: "var(--field-foreground)",
-                        appearance: "auto",
-                        cursor: "pointer",
-                        outline: "none",
-                      }}
                       onChange={(v) => {
                         const sanitized = sanitizeName(v);
                         setAchiever((p) => ({
@@ -1068,7 +514,6 @@ export default function SalesExecutiveForm() {
                           achieverName:
                             `${p.title ?? "Mr."} ${sanitized}`.trim(),
                         }));
-                        clearError("achieverName");
                       }}
                       error={errors.achieverName}
                       maxLength={30}
@@ -1085,25 +530,11 @@ export default function SalesExecutiveForm() {
                     placeholder="City or Team Name"
                     icon={LocationArrow}
                     value={achiever.city || ""}
-                    style={{
-                      height: 36,
-                      fontSize: 13,
-                      fontWeight: 600,
-                      border: "1px solid var(--border)",
-                      borderRadius: 10,
-                      // padding: "0 8px",
-                      background: "var(--field-background)",
-                      color: "var(--field-foreground)",
-                      appearance: "auto",
-                      cursor: "pointer",
-                      outline: "none",
-                    }}
                     onChange={(v) => {
                       setAchiever((p) => ({
                         ...p,
                         city: sanitizeFormValue(v, 40),
                       }));
-                      clearError("achieverCity");
                     }}
                     error={errors.achieverCity}
                     maxLength={40}
@@ -1113,6 +544,7 @@ export default function SalesExecutiveForm() {
                     <div className="mt-3 space-y-3">
                       <p className="text-[11px] font-semibold text-foreground/60">
                         Training Dates (up to 4)
+                        {errors.date && !trainingDates.length && <span data-field-error="" className="text-danger"> {errors.date}</span>}
                       </p>
                       <div className="space-y-2">
                         <div className="relative">
@@ -1122,9 +554,8 @@ export default function SalesExecutiveForm() {
                             onChange={(e) =>
                               setTrainingDateInput(e.target.value)
                             }
-                            className="w-full rounded-xl border border-border bg-background px-3 py-2 pr-10 text-[12px] text-foreground"
+                            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-[12px] text-foreground"
                           />
-                          <Calendar className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                         </div>
                         <button
                           type="button"
@@ -1180,26 +611,12 @@ export default function SalesExecutiveForm() {
                       placeholder="XXXX"
                       type="number"
                       icon={CircleDollar}
-                      style={{
-                        height: 36,
-                        fontSize: 13,
-                        fontWeight: 600,
-                        border: "1px solid var(--border)",
-                        borderRadius: 10,
-                        // padding: "0 8px",
-                        background: "var(--field-background)",
-                        color: "var(--field-foreground)",
-                        appearance: "auto",
-                        cursor: "pointer",
-                        outline: "none",
-                      }}
                       value={achiever.amount || ""}
                       onChange={(v) => {
                         setAchiever((p) => ({
                           ...p,
                           amount: sanitizeAmount(v),
                         }));
-                        clearError("achieverAmount");
                       }}
                       error={errors.achieverAmount}
                       maxLength={7}
@@ -1215,7 +632,6 @@ export default function SalesExecutiveForm() {
                     guideTarget="design-photo"
                     onImageReady={(img) => {
                       setAchiever((p) => ({ ...p, image: img }));
-                      clearError("achieverImage");
                     }}
                     setEditingImage={setEditingImage}
                     setOnImageDone={setOnImageDone}
@@ -1244,8 +660,7 @@ export default function SalesExecutiveForm() {
                 <AchievementFilter rows={awards.rows} selected={selectedAward} loading={awards.loading}
                   onApply={awardId => {
                     setAchiever(previous => ({ ...previous, awardId, awardTemplateId: selll.id }));
-                    setHasStartedEditing(true);
-                    clearError("award");
+                    
                   }} />
                 {awards.error && <button type="button" onClick={awards.retry}>Retry loading achievements</button>}
                 <InlineError message={errors.award} />
@@ -1267,7 +682,7 @@ export default function SalesExecutiveForm() {
                     <Select.Value />
                     <Select.Indicator />
                   </Select.Trigger>
-                  <Select.Popover>
+                  <Select.Popover className="poster-form-options">
                     <ListBox>
                       {["SP", "BV", "SI", "PV"].map((k) => (
                         <ListBox.Item key={k} id={k} textValue={k}>
@@ -1284,7 +699,7 @@ export default function SalesExecutiveForm() {
         )}
         {isIncome ? (
           <IncomeForm
-            onSaved={() => setIncomeSaved(true)}
+            initial={initial.income} submitRef={submitRef} errors={errors}
             onPreviewChange={setLiveIncomeFormData}
           />
         ) : null}
@@ -1304,7 +719,7 @@ export default function SalesExecutiveForm() {
               <p className="text-[11px] font-semibold text-foreground/60 mb-2">
                 Days
               </p>
-              <div className="flex gap-2 flex-wrap">
+              <div className="poster-options grid grid-cols-2 gap-2">
                 {[
                   "None",
                   "1 Night/2 Day",
@@ -1315,7 +730,7 @@ export default function SalesExecutiveForm() {
                     key={opt}
                     type="button"
                     onClick={() => {
-                      markEditingStarted();
+                      
                       setBonanzaDays(opt);
                     }}
                     className={`px-3 py-2 rounded-xl text-[10px] font-semibold border transition-all active:scale-95 ${
@@ -1334,13 +749,13 @@ export default function SalesExecutiveForm() {
               <p className="text-[11px] font-semibold text-foreground/60 mb-2">
                 For Whom
               </p>
-              <div className="flex gap-2">
+              <div className="poster-options flex gap-2">
                 {["SELF", "FAMILY"].map((opt) => (
                   <button
                     key={opt}
                     type="button"
                     onClick={() => {
-                      markEditingStarted();
+                      
                       setBonanzaForWhom(opt);
                     }}
                     className={`flex-1 py-2.5 rounded-xl text-[13px] font-bold border transition-all active:scale-95 ${
@@ -1368,13 +783,13 @@ export default function SalesExecutiveForm() {
             <AchievementForm
               editingType={editingType}
               setEditingType={setEditingType}
-              onSaved={() => setAchievementSaved(true)}
+              initial={initial.achievement} submitRef={submitRef} errors={errors}
               onPreviewChange={setLiveAchievementForm}
             />
           </div>
         ) : null}
 
-        {!isMeeting && tab === "self" && company ? (
+        {!isMeeting && tab === "self" ? (
           <div className="rounded-2xl border border-border bg-background p-4 space-y-4">
             <div className="flex items-center gap-2">
               <div className="w-1 h-4 rounded-full bg-accent flex-shrink-0" />
@@ -1390,20 +805,18 @@ export default function SalesExecutiveForm() {
               value={promoter.name || ""}
               onChange={(v) => {
                 setPromoter((p) => ({ ...p, name: sanitizeName(v) }));
-                clearError("promoterName");
               }}
               error={errors.promoterName}
               maxLength={30}
             />
 
             <div>
-              <Select
+              {ranks.length ? <Select
                 placeholder="Select role"
                 isInvalid={!!errors.promoterRole}
                 selectedKey={promoter.role || null}
                 onSelectionChange={(key) => {
                   setPromoter((p) => ({ ...p, role: key }));
-                  clearError("promoterRole");
                 }}
                 className="w-full text-xs"
               >
@@ -1414,9 +827,9 @@ export default function SalesExecutiveForm() {
                   <Select.Value style={{ fontSize: 12 }} />
                   <Select.Indicator />
                 </Select.Trigger>
-                <Select.Popover>
+                <Select.Popover className="poster-form-options">
                   <ListBox>
-                    {(company.profile || []).map((p) => (
+                    {ranks.map((p) => (
                       <ListBox.Item
                         key={p.profilename}
                         id={p.profilename}
@@ -1429,7 +842,8 @@ export default function SalesExecutiveForm() {
                     ))}
                   </ListBox>
                 </Select.Popover>
-              </Select>
+              </Select> : <IconTextField label="Role" placeholder="Your designation" value={promoter.role || ""}
+                onChange={v=>{setPromoter(p=>({...p,role:sanitizeFormValue(v,40)}));}}/>}
               <InlineError message={errors.promoterRole} />
             </div>
 
@@ -1442,7 +856,6 @@ export default function SalesExecutiveForm() {
               value={promoter.mobile || ""}
               onChange={(v) => {
                 setPromoter((p) => ({ ...p, mobile: sanitizePhone(v) }));
-                clearError("promoterMobile");
               }}
               error={errors.promoterMobile}
               maxLength={10}
@@ -1456,7 +869,6 @@ export default function SalesExecutiveForm() {
                 guideTarget="design-photo"
                 onImageReady={(img) => {
                   setPromoter((p) => ({ ...p, image: img }));
-                  clearError("promoterImage");
                 }}
                 setEditingImage={setEditingImage}
                 setOnImageDone={setOnImageDone}
@@ -1476,48 +888,14 @@ export default function SalesExecutiveForm() {
             </div>
           </div>
         ) : null}
-        <div
-          className="  flex h-[30%] items-center justify-center overflow-hidden px-3 py-2"
-         
-          
-        ></div>
+        </>}
       </div>
-
-      {isMeeting ? null : (
-        <div className="absolute inset-x-0 bottom-0 z-20 border-t border-border bg-background/98 px-4 py-3 backdrop-blur-xl space-y-2">
-          {(() => {
-            const isLocked =
-              (isIncome && !incomeSaved) || (isAchievment && !achievementSaved);
-            return (
-              <button
-                type="button"
-                data-guide="design-submit"
-                onClick={isLocked ? undefined : handleSubmit}
-                disabled={isLocked}
-                className={
-                  "w-full py-4 rounded-2xl text-white font-bold text-[15px] transition-all shadow-xl shadow-accent/20" +
-                  (isLocked
-                    ? " opacity-40 blur-[1px] cursor-not-allowed"
-                    : " active:scale-[0.98]")
-                }
-                style={{
-                  background:
-                    "linear-gradient(135deg,#2F80EA 0%,#236FDE 48%,#1454C5 100%)",
-                }}
-              >
-                Save &amp; Create Design
-              </button>
-            );
-          })()}
-          {/* <button
-            type="button"
-            onClick={handleReset}
-            className="w-full py-2 text-[12px] font-medium text-muted-foreground hover:text-foreground transition-colors text-center"
-          >
-            Reset Form
-          </button> */}
-        </div>
-      )}
+      <div className="poster-actions">
+        <button type="button" data-guide="design-submit" onClick={() => saveDetails(false)}
+          disabled={busy || open || removeBgProcessing.active} aria-busy={busy}>
+          {busy ? "Applying…" : "Apply details"}
+        </button>
+      </div>
 
       {open && editingImage ? (
         <div className="fixed inset-0 z-[99998] h-[100dvh] w-full overflow-hidden bg-[#181818]">
