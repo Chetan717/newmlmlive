@@ -1,3 +1,4 @@
+import { linkPortraitDetail } from "../../../utils/portraitDetail";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Modal, toast } from "@heroui/react";
 import { validateUploadFile } from "../../../lib/fileValidation";
@@ -160,6 +161,7 @@ export default function MultiImagePicker({
         );
         if (controller.signal.aborted) return;
         toast.success("Background removed successfully! ✨");
+        linkPortraitDetail(blob, processed);
         setEditingImage(processed);
         setCropStage("final");
         toast("Adjust the final crop, then tap Done.");

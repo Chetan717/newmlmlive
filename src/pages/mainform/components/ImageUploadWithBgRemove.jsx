@@ -1,3 +1,4 @@
+import { linkPortraitDetail } from "../../../utils/portraitDetail";
 import { useRef, useState, useEffect } from "react";
 import { toast } from "@heroui/react";
 import { preloadBgModel, removeBg } from "../utils/removeBg";
@@ -170,6 +171,7 @@ export default function ImageUploadWithBgRemove({
           controller.signal.aborted ||
           processingId !== processingIdRef.current
         ) return;
+        linkPortraitDetail(croppedBlob, processed);
         finalImage = processed;
         completed = true;
         toast.success("Background removed successfully! ✨");

@@ -2,6 +2,7 @@ import CropEditorLayout from "../../../components/CropEditorLayout";
 import { getCropPixelRatio, observeCropWorkspace, releaseCropCanvas, loadCropImage } from "../../../utils/cropDeviceCompatibility";
 import { CROP_GUTTER, getCropViewportSize, getTopAlignedCropBox, hitCropHandle, resizeCropEdge, drawCropFrame, getCropExportSize } from "../../../utils/cropEditorGeometry";
 import { encodeCropCanvas } from "../../../utils/cropCanvasEncoder";
+import { encodePortrait, preparePortraitDetail, rememberPortraitCrop } from "../../../utils/portraitDetail";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { toast } from "@heroui/react";
 import { buildPhotoEnhanceFilter } from "../../../utils/photoEnhance";
@@ -191,6 +192,7 @@ export default function ImageEditorCanvas({
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const imgRef = useRef(null);
+  const detailRef = useRef(null);
   const offscreenRef = useRef(null); // cached image layer
   const offDirtyRef = useRef(true); // needs rebuild?
   const canvasSzRef = useRef({ w: 300, h: 340 });
@@ -439,6 +441,11 @@ export default function ImageEditorCanvas({
       setIsImageReady(true);
       const { w, h } = canvasSzRef.current;
       cropBoxRef.current = initialCropBox(loaded.image, w, h);
+      detailRef.current = preparePortraitDetail(currentSrc, controller.signal, () => ({
+        ...imgDims(loaded.image, w, h, 0, 100),
+        w, h, box: cropBoxRef.current, ratio: RATIO, image: loaded.image,
+        filter: buildPhotoEnhanceFilter(defaultEnhance, 0),
+      }));
       offDirtyRef.current = true;
       scheduleDraw();
       document.dispatchEvent(new Event("mlmlive:crop-image-ready"));
@@ -450,6 +457,7 @@ export default function ImageEditorCanvas({
     });
     return () => {
       controller.abort();
+      detailRef.current = null;
       resource?.dispose();
       imgRef.current = null;
       releaseCropCanvas(offscreenRef.current);
@@ -647,6 +655,12 @@ export default function ImageEditorCanvas({
       enhanceRef.current,
       skinToneRef.current,
     );
+    const crop = {
+      width: out.width, height: out.height, nativeLongestSide,
+      sourceWidth: img.naturalWidth || img.width, sourceHeight: img.naturalHeight || img.height,
+      cx: imgCX, cy: imgCY, dw: dw * scale, dh: dh * scale, rot, fH, fV,
+      filter: ctx.filter,
+    };
     ctx.drawImage(
       img,
       (-dw * scale) / 2,
@@ -662,11 +676,13 @@ export default function ImageEditorCanvas({
     // a white halo when the cutout is placed on a dark banner. Preserve that
     // edge losslessly as PNG; the initial photo crop can stay compact WebP.
     const exportType = enableEnhance ? "image/png" : "image/webp";
-    void encodeCropCanvas(
+    const detail = enableEnhance ? detailRef.current : null;
+    void encodePortrait(detail, crop, () => encodeCropCanvas(
       out,
       exportType,
       exportType === "image/webp" ? 0.92 : undefined,
-    ).then((blob) => {
+    )).then((blob) => {
+        if (detail?.signal.aborted) return;
         clearInterval(progressTimerRef.current);
         if (!blob) {
           // A few Android WebViews occasionally return null from canvas.toBlob.
@@ -702,6 +718,7 @@ export default function ImageEditorCanvas({
         setEncodeProgress(100);
         isDoingRef.current = false;
         try {
+          if (!enableEnhance) rememberPortraitCrop(currentSrc, blob, crop);
           const shouldClose = onDone?.(blob) !== false;
           if (shouldClose) setOpen(false);
         } catch (error) {

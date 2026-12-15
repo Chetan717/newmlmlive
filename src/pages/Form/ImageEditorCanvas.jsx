@@ -3,6 +3,7 @@ import CropEditorLayout from "../../components/CropEditorLayout";
 import { getCropPixelRatio, observeCropWorkspace, releaseCropCanvas, loadCropImage } from "../../utils/cropDeviceCompatibility";
 import { CROP_GUTTER, getCropViewportSize, getTopAlignedCropBox, hitCropHandle, resizeCropEdge, drawCropFrame, getCropExportSize } from "../../utils/cropEditorGeometry";
 import { encodeCropCanvas } from "../../utils/cropCanvasEncoder";
+import { encodePortrait, preparePortraitDetail, rememberPortraitCrop } from "../../utils/portraitDetail";
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import { buildPhotoEnhanceFilter } from "../../utils/photoEnhance";
@@ -189,6 +190,7 @@ export function ImageEditorCanvas({
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const imgRef = useRef(null);
+  const detailRef = useRef(null);
   const offscreenRef = useRef(null);
   const offDirtyRef = useRef(true);
 
@@ -503,6 +505,11 @@ export function ImageEditorCanvas({
       setIsImageReady(true);
       const { w, h } = canvasSzRef.current;
       cropBoxRef.current = initialCropBox(loaded.image, w, h);
+      detailRef.current = preparePortraitDetail(src, controller.signal, () => ({
+        ...imgDims(loaded.image, w, h, 0, 100),
+        w, h, box: cropBoxRef.current, ratio: RATIO, image: loaded.image,
+        filter: buildPhotoEnhanceFilter(defaultEnhance, 0),
+      }));
       offDirtyRef.current = true;
       scheduleDraw();
       document.dispatchEvent(new Event("mlmlive:crop-image-ready"));
@@ -514,6 +521,7 @@ export function ImageEditorCanvas({
     });
     return () => {
       controller.abort();
+      detailRef.current = null;
       resource?.dispose();
       imgRef.current = null;
       releaseCropCanvas(offscreenRef.current);
@@ -762,6 +770,12 @@ export function ImageEditorCanvas({
       skinToneRef.current,
     );
 
+    const crop = {
+      width: outputCanvas.width, height: outputCanvas.height, nativeLongestSide,
+      sourceWidth: img.naturalWidth || img.width, sourceHeight: img.naturalHeight || img.height,
+      cx: imageCenterX, cy: imageCenterY, dw: dw * scale, dh: dh * scale, rot, fH, fV,
+      filter: ctx.filter,
+    };
     ctx.drawImage(
       img,
       (-dw * scale) / 2,
@@ -776,11 +790,13 @@ export function ImageEditorCanvas({
     // A transparent cutout must stay lossless. Lossy WebP colour compression
     // can recreate a pale fringe even though the alpha channel is valid.
     const exportType = enableEnhance ? "image/png" : "image/webp";
-    void encodeCropCanvas(
+    const detail = enableEnhance ? detailRef.current : null;
+    void encodePortrait(detail, crop, () => encodeCropCanvas(
       outputCanvas,
       exportType,
       exportType === "image/webp" ? 0.92 : undefined,
-    ).then((blob) => {
+    )).then((blob) => {
+        if (detail?.signal.aborted) return;
         clearInterval(progressTimerRef.current);
 
         if (!blob) {
@@ -792,6 +808,7 @@ export function ImageEditorCanvas({
         // Avoid a second unnecessary delay after canvas encoding completes.
         setEncodeProgress(100);
         try {
+          if (!enableEnhance) rememberPortraitCrop(src, blob, crop);
           onDone(blob);
         } finally {
           setIsDoing(false);

@@ -16,6 +16,7 @@ import {
   ref as storageRef,
   deleteObject,
 } from "firebase/storage";
+import { isDetailedPortrait, linkPortraitDetail } from "../../utils/portraitDetail";
 import { convertToWebP } from "../../lib/convertToWebP";
 import {
   IMAGE_MAX_SIZE_BYTES,
@@ -946,7 +947,7 @@ export default function MLMProfilePage() {
   };
 
   const _addTopupBlob = (blob) => {
-    const file = new File([blob], "topup.png", { type: "image/png" });
+    const file = isDetailedPortrait(blob) ? blob : new File([blob], "topup.png", { type: "image/png" });
     setForm((f) => ({
       ...f,
       topupCustomFiles: [
@@ -990,6 +991,7 @@ export default function MLMProfilePage() {
       );
       if (controller.signal.aborted) return;
       toast.success("Background removed successfully! ✨");
+      linkPortraitDetail(file, blob, true);
       setEditorSrc(blob);
       setEditorContext("topup");
       setEditorStage("final");
@@ -1100,6 +1102,7 @@ export default function MLMProfilePage() {
       );
       if (controller.signal.aborted) return;
       toast.success("Background removed successfully! ✨");
+      linkPortraitDetail(file, blob);
       setEditorSrc(blob);
       setEditingProfileIndex("new");
       setForm((f) => ({ ...f, _pendingProfileBlobs: [] }));
@@ -1313,13 +1316,13 @@ export default function MLMProfilePage() {
   // through a short-lived signed PUT URL. Old Firebase URLs continue to work
   // during the migration window and are mapped to R2 for reads.
   const uploadFile = async (file, path) => {
-    const webpBlob = await convertToWebP(file);
+    const webpBlob = isDetailedPortrait(file) ? file : await convertToWebP(file);
     const fileName = String(path || "topup.webp").split("/").pop().replace(/\.png$/i, ".webp");
     return uploadProfileImageToR2(webpBlob, { scope: "topup", fileName });
   };
 
   const uploadBlob = async (blob, path) => {
-    const webpBlob = await convertToWebP(blob);
+    const webpBlob = isDetailedPortrait(blob) ? blob : await convertToWebP(blob);
     const fileName = String(path || "profile.webp").split("/").pop().replace(/\.png$/i, ".webp");
     return uploadProfileImageToR2(webpBlob, { scope: "profile", fileName });
   };
