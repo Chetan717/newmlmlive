@@ -19,7 +19,7 @@ export function getSupportMobile(couponCode) {
 }
 
 export function getSupportWhatsAppUrl(user) {
-  return `https://wa.me/91${getSupportMobile(user?.mteamCouponCode)}`;
+  return `https://wa.me/919341947815`;
 }
 
 export function readSupportCoupon(uid) {
