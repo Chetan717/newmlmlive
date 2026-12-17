@@ -1,0 +1,407 @@
+diff --git a/public/mlmlive-push-sw.js b/public/mlmlive-push-sw.js
+new file mode 100644
+index 0000000..b539881
+--- /dev/null
++++ b/public/mlmlive-push-sw.js
+@@ -0,0 +1,42 @@
++// Dedicated scope. Leave the offline worker and its caches untouched.
++self.addEventListener("push", event => {
++  let data;
++  try { data = event.data.json().data; } catch { return; }
++  if (data?.mlmlivePush !== "1") return;
++  event.waitUntil(self.registration.showNotification(data.title || "MLM LIVE", {
++    body: data.body || "", icon: "/mlmboo2.ico",
++    ...(data.imageUrl?.startsWith("https://") ? { image: data.imageUrl } : {}),
++    data: { url: data.url },
++  }));
++});
++self.addEventListener("notificationclick", event => {
++  event.notification.close();
++  const target = new URL("/", self.location.origin);
++  try {
++    const input = new URL(event.notification.data?.url);
++    const template = input.searchParams.get("pushTemplate"), graphic = input.searchParams.get("pushGraphic");
++    if (input.origin === target.origin && [template, graphic].every(v => v && /^[\w-]{1,128}$/.test(v))) {
++      target.searchParams.set("pushTemplate", template);
++      target.searchParams.set("pushGraphic", graphic);
++      const type = input.searchParams.get("pushType"), mainType = input.searchParams.get("pushMain");
++      if (type && /^[\w-]{1,128}$/.test(type) && ["General", "MLM"].includes(mainType)) {
++        target.searchParams.set("pushType", type);
++        target.searchParams.set("pushMain", mainType);
++      }
++    }
++  } catch { /* General notifications go home. */ }
++  event.waitUntil((async () => {
++    const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
++    const home = list.find(c => {
++      const url = new URL(c.url);
++      return url.origin === target.origin && url.pathname === "/" && !url.search;
++    });
++    if (home?.navigate) {
++      try {
++        const opened = await home.navigate(target.href);
++        if (opened) return opened.focus();
++      } catch { /* A tab may have closed. */ }
++    }
++    return self.clients.openWindow(target.href);
++  })());
++});
+diff --git a/src/App.jsx b/src/App.jsx
+index 72673ca..a3a3ca4 100644
+--- a/src/App.jsx
++++ b/src/App.jsx
+@@ -1,3 +1,4 @@
++import { useSmartNotifications } from "./hooks/useSmartNotifications";
+ import {
+   lazy,
+   Suspense,
+@@ -256,6 +257,7 @@
+   const location = useLocation();
+   const { pathname } = location;
+   const [splashDone, setSplashDone] = useState(skipInitialSplash);
++  const openingPushDesign = useSmartNotifications(splashDone);
+   useEffect(() => {
+     if (!authLoading) setSplashDone(true);
+   }, [authLoading]);
+@@ -319,6 +321,7 @@
+   if (!splashDone && authLoading) return <SplashScreen />;
+ 
+   if (showOnboarding) return <Onboarding />;
++  if (openingPushDesign && (companyLoading || selectedCompany?.id)) return <PageSpinner />;
+ 
+   return (
+     <>
+diff --git a/src/hooks/useSmartNotifications.js b/src/hooks/useSmartNotifications.js
+new file mode 100644
+index 0000000..c0e90f7
+--- /dev/null
++++ b/src/hooks/useSmartNotifications.js
+@@ -0,0 +1,123 @@
++import { useEffect, useLayoutEffect, useRef } from "react";
++import { useLocation, useNavigate } from "react-router";
++import { toast } from "@heroui/react";
++import { useGeneralData } from "../Context/GeneralContext";
++import { useAuth } from "../Auth/AuthContext";
++import { useSelectedCompany } from "../Context/SelectedCompanyContext";
++import { VERIFIED_USER_CHANGED_EVENT } from "../utils/authStorage";
++import { matchPushDesign, pushTarget } from "../utils/pushTarget";
++import { hasMlmProfileInStorage } from "../utils/companyStorage";
++import { rememberEditorBackTarget } from "../utils/editorNavigation";
++import { storeEditorTemplateSeed } from "../utils/editorTemplateSelection";
++import { fetchGeneralTypeCatalog, fetchMlmTypeCatalog, fetchTemplateCatalogById } from "../pages/Homepage/Component/Services/templateCdnService";
++import { refreshPushDevice, releasePushDevice } from "../services/pushDevice";
++
++const PENDING = "mlmlive.push.open";
++async function resolve(target, companyId) {
++  // Initial CDN sync publishes complete type buckets but individual detail files
++  // only for festivals. Reuse the editor bucket for all other design types.
++  let template;
++  if (target.type && target.type !== "Festival") {
++    const request = target.mainType === "MLM" ? fetchMlmTypeCatalog(companyId, target.type)
++      : fetchGeneralTypeCatalog(target.type);
++    const items = await request.catch(() => null);
++    template = items?.find(t => t.id === target.template);
++  } else {
++    template = await fetchTemplateCatalogById(target.template).catch(() => null);
++  }
++  const match = await matchPushDesign(template, target, companyId);
++  if (match) return match;
++  const [{ doc, getDoc }, { db }, { COLLECTIONS }] = await Promise.all([
++    import("firebase/firestore"), import("@firebase-config"), import("../collections"),
++  ]);
++  const ref = doc(db, COLLECTIONS.MLMTEMPLATE, target.template);
++  const record = await getDoc(ref);
++  return record.exists() ? matchPushDesign({ ...record.data(), id: record.id }, target, companyId) : null;
++}
++export function useSmartNotifications(ready) {
++  const { user, loading, sessionExpiresAt } = useAuth();
++  const { selectedCompany, loading: companyLoading } = useSelectedCompany();
++  const { setSelType } = useGeneralData();
++  const companyId = selectedCompany?.id || "";
++  const { pathname, search } = useLocation();
++  const navigate = useNavigate();
++  const uid = user?.uid;
++  const waiting = useRef(null);
++  useLayoutEffect(() => {
++    if (pathname === "/logout") {
++      sessionStorage.removeItem(PENDING); waiting.current = null; return;
++    }
++    if (pathname !== "/") return;
++    const target = pushTarget(search);
++    if (target) {
++      waiting.current = { ...target, until: Date.now() + 1800000 };
++      try { sessionStorage.setItem(PENDING, JSON.stringify(waiting.current)); } catch { /* Memory fallback */ }
++    } else {
++      try { waiting.current = JSON.parse(sessionStorage.getItem(PENDING)); } catch { /* Memory fallback */ }
++    }
++  }, [pathname, search]);
++
++  useEffect(() => {
++    if (loading || companyLoading) return;
++    let retry, disposed = false;
++    const bind = () => {
++      clearTimeout(retry);
++      const work = () => uid ? refreshPushDevice(companyId, sessionExpiresAt) : releasePushDevice();
++      work().catch(() => { if (!disposed) retry = setTimeout(() => work().catch(() => {}), 15000); });
++    };
++    bind();
++    window.addEventListener("mlmlive:push-device", bind);
++    window.addEventListener(VERIFIED_USER_CHANGED_EVENT, bind);
++    window.addEventListener("online", bind);
++    return () => {
++      disposed = true;
++      clearTimeout(retry);
++      window.removeEventListener("mlmlive:push-device", bind);
++      window.removeEventListener(VERIFIED_USER_CHANGED_EVENT, bind);
++      window.removeEventListener("online", bind);
++    };
++  }, [uid, loading, companyLoading, companyId, sessionExpiresAt]);
++
++  useEffect(() => {
++    const target = waiting.current;
++    if (!target || pathname !== "/" || !ready || loading || companyLoading || !uid) return;
++    const clear = () => {
++      waiting.current = null;
++      try { sessionStorage.removeItem(PENDING); } catch { /* No persistent copy */ }
++    };
++    if (!(target.until > Date.now()) || !pushTarget(new URLSearchParams({
++      pushTemplate: target.template || "", pushGraphic: target.graphic || "",
++    }))) { clear(); return; }
++    // Normal login and company/profile guards run first. Resume on return to Home.
++    if (!companyId) return;
++    if (!hasMlmProfileInStorage()) {
++      navigate("/mlmprofile", { replace: true });
++      return;
++    }
++    let cancelled = false;
++    resolve(target, companyId).then(selection => {
++      if (cancelled) return;
++      if (!selection) throw Error("unavailable");
++      const { template, selectedGraphic } = selection;
++      const seed = storeEditorTemplateSeed(selection);
++      const selected = {
++        id: template.id, MainType: template.MainType, type: template.SelectType,
++        Subtype: template.Subtype || "", serial: template.serial || 0,
++        ShowCaseForm: template.ShowCaseForm, suggestionImage: selectedGraphic.suggestionImage || "",
++        selectedGraphicKey: seed.selectedGraphicKey, templateFlowReturnTarget: "/",
++      };
++      localStorage.setItem("selType", JSON.stringify(selected));
++      setSelType(selected);
++      rememberEditorBackTarget("/", selected);
++      clear();
++      navigate("/editor", { replace: true, state: { editorBackTarget: "/" } });
++    }).catch(() => {
++      if (cancelled) return;
++      clear();
++      toast.danger("This design is unavailable. Please choose another design.");
++      navigate("/", { replace: true });
++    });
++    return () => { cancelled = true; };
++  }, [uid, loading, companyLoading, companyId, pathname, search, ready, navigate, setSelType]);
++  return !!(ready && uid && !loading && pathname === "/" && pushTarget(search));
++}
+diff --git a/src/pages/Profile/Myprofile.jsx b/src/pages/Profile/Myprofile.jsx
+index 8321d17..acff22f 100644
+--- a/src/pages/Profile/Myprofile.jsx
++++ b/src/pages/Profile/Myprofile.jsx
+@@ -1,3 +1,5 @@
++import { Bell } from "lucide-react";
++import { supportsWebPush, webPushEnabled, toggleWebPush } from "../../services/pushDevice";
+ import React, { useEffect, useState } from "react";
+ import { Navigate, useLocation, useNavigate } from "react-router";
+ import {
+@@ -73,6 +75,27 @@ const formatMobile = (value) => {
+   return raw;
+ };
+ 
++function BrowserAlerts() {
++  const { sessionExpiresAt } = useAuth();
++  const { selectedCompany } = useSelectedCompany();
++  const [enabled, setEnabled] = useState(() => supportsWebPush() && webPushEnabled());
++  const [busy, setBusy] = useState(false);
++  if (!supportsWebPush()) return null;
++  const change = async () => {
++    if (busy) return;
++    setBusy(true);
++    try { setEnabled(await toggleWebPush(selectedCompany?.id || "", sessionExpiresAt)); }
++    catch (error) { toast.danger(error.message || "Could not update notifications."); }
++    finally { setBusy(false); }
++  };
++  return <>
++    <MainRow icon={Bell} label="Design notifications" onClick={change}
++      description={busy ? "Updating…" : "Receive new designs and updates in this browser"}
++      rightContent={<Toggle checked={enabled} onChange={change} />} />
++    <div className="ml-12 h-px bg-[#e7eaf0]" />
++  </>;
++}
++
+ function Toggle({ checked, onChange }) {
+   return (
+     <span
+@@ -307,6 +330,7 @@ function MainProfileView({
+               }
+             />
+             <div className="ml-12 h-px bg-[#e7eaf0]" />
++            <BrowserAlerts />
+             <MainRow
+               icon={Globe2}
+               label={t("Language")}
+diff --git a/src/services/pushDevice.js b/src/services/pushDevice.js
+new file mode 100644
+index 0000000..368df66
+--- /dev/null
++++ b/src/services/pushDevice.js
+@@ -0,0 +1,83 @@
++import { app, auth } from "@firebase-config";
++import { getUser } from "../utils/authStorage";
++import { isAppWebView } from "./membershipMode.mjs";
++
++const KEY = "mlmlive.push.v1";
++const WEB = "mlmlive.push.browser";
++const VAPID = import.meta.env.VITE_VAPID_KEY;
++export const webPushEnabled = () => localStorage.getItem(WEB) === "yes";
++export const supportsWebPush = () => !!(VAPID && !isAppWebView() && window.isSecureContext &&
++  "Notification" in window && "PushManager" in window && "serviceWorker" in navigator);
++let pending = Promise.resolve();
++function serialize(work) {
++  pending = pending.catch(() => {}).then(work);
++  return pending;
++}
++function read() {
++  try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; }
++}
++async function call(data) {
++  const { getFunctions, httpsCallable } = await import("firebase/functions");
++  return httpsCallable(getFunctions(app, "asia-south1"), "syncCustomerPushDevice", { timeout: 20000 })(data);
++}
++async function unbind(previous) {
++  if (!previous?.binding) return;
++  const { binding, token, platform } = previous;
++  await call({ remove: true, binding, token, platform });
++  if (read()?.binding === binding) localStorage.removeItem(KEY);
++}
++export function releasePushDevice() {
++  return serialize(() => unbind(read()));
++}
++async function browserToken() {
++  const { getMessaging, getToken, isSupported } = await import("firebase/messaging");
++  if (!await isSupported()) throw Error("This browser does not support push notifications.");
++  const reg = await navigator.serviceWorker.register("/mlmlive-push-sw.js", { scope: "/mlmlive-push/" });
++  return getToken(getMessaging(app), { vapidKey: VAPID, serviceWorkerRegistration: reg });
++}
++async function signature(user, companyId, deadline) {
++  const data = JSON.stringify([user.uid, companyId, deadline, getUser()?.name || ""]);
++  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data));
++  return Array.from(new Uint8Array(digest)).join("-");
++}
++export function refreshPushDevice(companyId, deadline, force = false) {
++  return serialize(async () => {
++    const user = auth.currentUser;
++    let previous = read();
++    if (!user) return unbind(previous);
++    let device = window.MLMLIVE_PUSH_DEVICE;
++    if (!device && !isAppWebView()) {
++      if (!supportsWebPush() || !webPushEnabled() || Notification.permission !== "granted") {
++        if (previous?.platform === "web") await unbind(previous);
++        return;
++      }
++      if (!force && previous?.platform === "web" && previous.synced > Date.now() - 86400000)
++        device = previous;
++      else device = { platform: "web", token: await browserToken() };
++    }
++    if (!device?.token || !crypto.subtle) return;
++    const { token, platform } = device;
++    const identity = await signature(user, companyId, deadline);
++    if (auth.currentUser?.uid !== user.uid) return;
++    if (!force && previous?.identity === identity && previous?.token === token &&
++        previous.synced > Date.now() - 86400000) return;
++    if (previous?.token && previous.token !== token) await unbind(previous);
++    const binding = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, "0")).join("");
++    await call({ token, platform, binding, companyId });
++    const next = { token, platform, binding, identity, synced: Date.now() };
++    localStorage.setItem(KEY, JSON.stringify(next));
++    if (auth.currentUser?.uid !== user.uid) await unbind(next);
++  });
++}
++export async function toggleWebPush(companyId, deadline) {
++  if (webPushEnabled()) {
++    await releasePushDevice();
++    localStorage.removeItem(WEB);
++    return false;
++  }
++  if (await Notification.requestPermission() !== "granted") throw Error("Allow notifications in browser settings first.");
++  localStorage.setItem(WEB, "yes");
++  try { await refreshPushDevice(companyId, deadline, true); }
++  catch (error) { localStorage.removeItem(WEB); throw error; }
++  return true;
++}
+diff --git a/src/utils/pushTarget.js b/src/utils/pushTarget.js
+new file mode 100644
+index 0000000..b6af32c
+--- /dev/null
++++ b/src/utils/pushTarget.js
+@@ -0,0 +1,29 @@
++const id = s => typeof s === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(s);
++export function pushTarget(search) {
++  const query = new URLSearchParams(search);
++  const template = query.get("pushTemplate"), graphic = query.get("pushGraphic");
++  if (!id(template) || !id(graphic)) return null;
++  const type = query.get("pushType"), mainType = query.get("pushMain");
++  return id(type) && ["General", "MLM"].includes(mainType) ? { template, graphic, type, mainType } : { template, graphic };
++}
++export async function matchPushDesign(template, target, companyId) {
++  if (!template || template.id !== target.template || template.Active !== true ||
++      template.Launched !== true || !["General", "MLM"].includes(template.MainType) ||
++      !template.SelectType || !Array.isArray(template.GraphicsLink)) return null;
++  if (target.type && (template.SelectType !== target.type || template.MainType !== target.mainType)) return null;
++  if (template.MainType === "MLM" && (!companyId || template.Company !== companyId)) return null;
++  const valid = template.GraphicsLink.filter(g => g && String(g.active).toLowerCase() !== "false" &&
++    (g.url || g.backgroundVideoUrl));
++  for (const graphic of valid) {
++    let key = String(graphic.qualityId || graphic.id || "");
++    if (!id(key)) {
++      const bytes = new TextEncoder().encode(graphic.url || graphic.backgroundVideoUrl);
++      const digest = await crypto.subtle.digest("SHA-256", bytes);
++      key = Array.from(new Uint8Array(digest).slice(0, 12), b => b.toString(16).padStart(2, "0")).join("");
++    }
++    if (key !== target.graphic) continue;
++    return { template: { ...template, GraphicsLink: valid, type: template.SelectType },
++      selectedGraphic: graphic, companyId };
++  }
++  return null;
++}
+diff --git a/tests/pushTarget.test.mjs b/tests/pushTarget.test.mjs
+new file mode 100644
+index 0000000..7f3504d
+--- /dev/null
++++ b/tests/pushTarget.test.mjs
+@@ -0,0 +1,29 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import { matchPushDesign, pushTarget } from "../src/utils/pushTarget.js";
++import { buildEditorTemplateSeed } from "../src/utils/editorTemplateSelection.js";
++const t = { id:"T", SelectType:"Good_Morning", Active:true, Launched:true, MainType:"General",
++  GraphicsLink: [{id:1, url:"one"}, {id:2,url:"two",qualityId:"Q"},{id:3,url:"three",active:"false"}] };
++const target = pushTarget("?pushTemplate=T&pushGraphic=Q");
++test("tap selects the exact graphic even when it is second in the editor",async () => {
++  const selection=await matchPushDesign(t,target,"c");
++  const seed=buildEditorTemplateSeed(selection);
++  assert.equal(seed.items[0].id,2);
++  assert.equal(seed.items.length,2);
++  assert.equal(seed.type,"Good_Morning");
++  assert.equal(seed.companyId,"c");
++});
++test("invalid paths, general pushes and external destinations never seed a design", () => {
++  for(const bad of ["", "?pushTemplate=../T&pushGraphic=Q","?pushTemplate=T","?url=https://elsewhere.example"]) assert.equal(pushTarget(bad),null);
++});
++test("company isolation and disabled template or graphic", async () => {
++  for(const v of [{MainType:"MLM",Company:"C"},{Active:false},{Launched:false},{id:"other"}])
++    assert.equal(await matchPushDesign({...t,...v},target,"c"),null);
++  assert.equal(await matchPushDesign(t,{...target,graphic:"3"},"c"),null);
++  assert.equal((await matchPushDesign({...t,MainType:"MLM",Company:"c"},target,"c")).selectedGraphic.id,2);
++});
++test("CDN type hints cannot switch the source or the template type",async()=>{
++  const query="?pushTemplate=T&pushGraphic=Q&pushType=Good_Morning&pushMain=General";
++  assert.equal((await matchPushDesign(t,pushTarget(query),"c")).selectedGraphic.id,2);
++  assert.equal(await matchPushDesign(t,pushTarget(query.replace("Good_Morning","Festival")),"c"),null);
++});

@@ -1,3 +1,5 @@
+import { Bell } from "lucide-react";
+import { supportsWebPush, webPushEnabled, toggleWebPush } from "../../services/pushDevice";
 import React, { useEffect, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import {
@@ -72,6 +74,27 @@ const formatMobile = (value) => {
   }
   return raw;
 };
+
+function BrowserAlerts() {
+  const { sessionExpiresAt } = useAuth();
+  const { selectedCompany } = useSelectedCompany();
+  const [enabled, setEnabled] = useState(() => supportsWebPush() && webPushEnabled());
+  const [busy, setBusy] = useState(false);
+  if (!supportsWebPush()) return null;
+  const change = async () => {
+    if (busy) return;
+    setBusy(true);
+    try { setEnabled(await toggleWebPush(selectedCompany?.id || "", sessionExpiresAt)); }
+    catch (error) { toast.danger(error.message || "Could not update notifications."); }
+    finally { setBusy(false); }
+  };
+  return <>
+    <MainRow icon={Bell} label="Design notifications" onClick={change}
+      description={busy ? "Updating…" : "Receive new designs and updates in this browser"}
+      rightContent={<Toggle checked={enabled} onChange={change} />} />
+    <div className="ml-12 h-px bg-[#e7eaf0]" />
+  </>;
+}
 
 function Toggle({ checked, onChange }) {
   return (
@@ -307,6 +330,7 @@ function MainProfileView({
               }
             />
             <div className="ml-12 h-px bg-[#e7eaf0]" />
+            <BrowserAlerts />
             <MainRow
               icon={Globe2}
               label={t("Language")}

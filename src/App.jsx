@@ -1,3 +1,4 @@
+import { useSmartNotifications } from "./hooks/useSmartNotifications";
 import {
   lazy,
   Suspense,
@@ -256,6 +257,7 @@ function App({ skipInitialSplash = false } = {}) {
   const location = useLocation();
   const { pathname } = location;
   const [splashDone, setSplashDone] = useState(skipInitialSplash);
+  const openingPushDesign = useSmartNotifications(splashDone);
   useEffect(() => {
     if (!authLoading) setSplashDone(true);
   }, [authLoading]);
@@ -319,6 +321,7 @@ function App({ skipInitialSplash = false } = {}) {
   if (!splashDone && authLoading) return <SplashScreen />;
 
   if (showOnboarding) return <Onboarding />;
+  if (openingPushDesign && (companyLoading || selectedCompany?.id)) return <PageSpinner />;
 
   return (
     <>
