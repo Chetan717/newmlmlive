@@ -1,66 +1,90 @@
-import { useEffect, useRef, useState } from "react";
-import { MessageCircle } from "lucide-react";
+import { useEffect, useRef, useState, Fragment } from "react";
+import { MessageCircle, Images } from "lucide-react";
 import { toast } from "@heroui/react";
-import { whatsAppPreference } from "../../services/whatsAppPreference";
+import {
+  whatsAppPreference,
+  loadWhatsAppPreferences,
+  setDesignPreference,
+} from "../../services/whatsAppPreference";
 
+const rows = [
+  {
+    key: "enabled",
+    icon: MessageCircle,
+    title: "WhatsApp updates",
+    text: "Get MLMLIVE account, company profile, membership and expiry messages on your registered number.",
+  },
+  {
+    key: "designs",
+    icon: Images,
+    title: "New templates on WhatsApp",
+    text: "Get MLMLIVE promotional alerts about new designs on your registered WhatsApp number. Turn off here or reply STOP to stop all WhatsApp updates.",
+  },
+];
 export default function WhatsAppPreference({ Row, Switch }) {
   const [value, setValue] = useState(null);
-  const [pending, setPending] = useState(true);
+  const [pending, setPending] = useState("load");
   const lock = useRef(false);
   useEffect(() => {
     let here = true;
-    whatsAppPreference("get")
+    loadWhatsAppPreferences()
       .then((v) => {
         if (here) setValue(v);
       })
       .catch(() => {})
       .finally(() => {
-        if (here) setPending(false);
+        if (here) setPending("");
       });
     return () => {
       here = false;
     };
   }, []);
-  async function toggle() {
+  async function toggle(key, title) {
     if (lock.current || pending) return;
     lock.current = true;
-    setPending(true);
+    setPending(key);
     try {
+      if (!value) {
+        setValue(await loadWhatsAppPreferences());
+        return;
+      }
       const next =
-        value === null
-          ? await whatsAppPreference("get")
-          : await whatsAppPreference("set", { enabled: !value });
-      setValue(next);
-      if (value !== null)
-        toast.success(next ? "WhatsApp updates enabled." : "WhatsApp updates stopped.");
+        key === "designs"
+          ? await setDesignPreference(!value.designs)
+          : await whatsAppPreference("set", { enabled: !value.enabled });
+      setValue({ ...value, [key]: next });
+      toast.success(title + (next ? " enabled." : " stopped."));
     } catch {
       setValue(null);
       toast.danger("Could not confirm WhatsApp preference. Tap to retry.");
     } finally {
-      setPending(false);
+      setPending("");
       lock.current = false;
     }
   }
-  return (
-    <>
-      <Row
-        icon={MessageCircle}
-        label="WhatsApp updates"
-        onClick={toggle}
-        description="Get MLMLIVE account, company profile, membership and expiry messages on your registered number. Turn off here or reply STOP."
-        rightContent={
-          pending ? (
-            <span role="status" className="text-xs">
-              Loading…
-            </span>
-          ) : value === null ? (
-            <span className="text-sm text-blue-600">Retry</span>
-          ) : (
-            <Switch checked={value} onChange={toggle} />
-          )
-        }
-      />
-      <div className="ml-12 h-px bg-[#e7eaf0]" />
-    </>
-  );
+  return rows.map(({ key, icon, title, text }) => {
+    const change = () => toggle(key, title);
+    return (
+      <Fragment key={key}>
+        <Row
+          icon={icon}
+          label={title}
+          description={text}
+          onClick={change}
+          rightContent={
+            pending === "load" || pending === key ? (
+              <span role="status" className="text-xs">
+                Loading…
+              </span>
+            ) : !value ? (
+              <span className="text-sm text-blue-600">Retry</span>
+            ) : (
+              <Switch checked={value[key]} onChange={change} />
+            )
+          }
+        />
+        <div className="ml-12 h-px bg-[#e7eaf0]" />
+      </Fragment>
+    );
+  });
 }
