@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { InputOTP, toast } from "@heroui/react";
+import { whatsAppPreference } from "../services/whatsAppPreference";
 import { useNavigate, useLocation } from "react-router";
 import logo from "/mlmboo2.ico";
 import { Eye, EyeOff } from "lucide-react";
@@ -55,6 +56,7 @@ export function Signup() {
   const [formError, setFormError] = useState("");
   const [enteredOtp, setEnteredOtp] = useState("");
   const [otpError, setOtpError] = useState("");
+  const [waOptIn, setWaOptIn] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
   const [referInput, setReferInput] = useState(() => {
@@ -195,6 +197,11 @@ export function Signup() {
         result = await verifyUser(sessionId, enteredOtp);
       } else {
         result = await signupVerify(sessionId, enteredOtp);
+        if (waOptIn) {
+          void whatsAppPreference("signup", { userId: result.user.id }).catch(() => {
+            toast.danger("WhatsApp preference could not be confirmed. Check Profile to try again.");
+          });
+        }
       }
 
       // A normal login-verification flow must not change marketing attribution.
@@ -377,6 +384,14 @@ export function Signup() {
                 Resend OTP
               </button>
             </div>
+
+            {!verifyState && (
+              <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-xl border border-default-200 p-3 text-[13px] leading-5">
+                <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#2877e9]"
+                  disabled={loading} checked={waOptIn} onChange={e => setWaOptIn(e.target.checked)} />
+                <span>Send me my MLMLIVE welcome, company profile confirmation, membership activation and expiry reminders on WhatsApp. Optional. Reply STOP anytime.</span>
+              </label>
+            )}
 
             {otpError && (
               <div className="mt-5 rounded-[14px] border border-danger/25 bg-danger/10 px-4 py-3 text-center text-[13px] font-medium text-danger">
