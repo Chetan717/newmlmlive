@@ -1,0 +1,102 @@
+diff --git a/src/Auth/Signup.jsx b/src/Auth/Signup.jsx
+--- a/src/Auth/Signup.jsx
++++ b/src/Auth/Signup.jsx
+@@ -6,7 +6,7 @@
+ import { useNavigate, useLocation } from "react-router";
+ import logo from "/mlmboo2.ico";
+ import { Eye, EyeOff } from "lucide-react";
+-import { ChevronLeft } from "lucide-react";
++import { Check, ChevronLeft } from "lucide-react";
+ 
+ import {
+   signupInit,
+@@ -56,7 +56,6 @@
+   const [formError, setFormError] = useState("");
+   const [enteredOtp, setEnteredOtp] = useState("");
+   const [otpError, setOtpError] = useState("");
+-  const [waOptIn, setWaOptIn] = useState(false);
+   const [showPassword, setShowPassword] = useState(false);
+ 
+   const [referInput, setReferInput] = useState(() => {
+@@ -180,7 +179,8 @@
+   };
+ 
+   // STEP 2: Verify OTP
+-  const onVerifyOtp = async () => {
++  const onVerifyOtp = async (enableWhatsApp = false) => {
++    if (loading) return;
+     if (enteredOtp.length < 4) {
+       setOtpError("Please enter the 4-digit OTP");
+       return;
+@@ -197,7 +197,7 @@
+         result = await verifyUser(sessionId, enteredOtp);
+       } else {
+         result = await signupVerify(sessionId, enteredOtp);
+-        if (waOptIn) {
++        if (enableWhatsApp === true) {
+           void whatsAppPreference("signup", { userId: result.user.id }).catch(() => {
+             toast.danger("WhatsApp preference could not be confirmed. Check Profile to try again.");
+           });
+@@ -386,11 +386,21 @@
+             </div>
+ 
+             {!verifyState && (
+-              <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-xl border border-default-200 p-3 text-[13px] leading-5">
+-                <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#2877e9]"
+-                  disabled={loading} checked={waOptIn} onChange={e => setWaOptIn(e.target.checked)} />
+-                <span>Send me my MLMLIVE welcome, company profile confirmation, membership activation and expiry reminders on WhatsApp. Optional. Reply STOP anytime.</span>
+-              </label>
++              <div
++                id="signup-whatsapp-info"
++                className="pointer-events-none mt-5 flex items-start gap-3 rounded-2xl border border-border bg-background p-3.5"
++              >
++                <span aria-hidden="true" className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-emerald-600 text-white">
++                  <Check className="size-3.5" strokeWidth={3} />
++                </span>
++                <div>
++                  <p className="text-[14px] font-semibold leading-5">WhatsApp updates</p>
++                  <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
++                    Get a welcome message, company profile confirmation and membership
++                    activation and expiry reminders from MLMLIVE. Reply STOP anytime.
++                  </p>
++                </div>
++              </div>
+             )}
+ 
+             {otpError && (
+@@ -401,9 +411,12 @@
+ 
+             <button
+               type="button"
+-              onClick={onVerifyOtp}
++              onClick={() => onVerifyOtp(!verifyState)}
++              aria-describedby={verifyState ? undefined : "signup-whatsapp-info"}
+               disabled={loading}
+-              className="mt-7 flex h-[56px] w-full items-center justify-center rounded-[14px] bg-accent text-[16px] font-semibold text-white shadow-[0_8px_18px_rgba(40,119,233,0.2)] disabled:opacity-65"
++              className={`flex w-full items-center justify-center rounded-[14px] bg-accent font-semibold text-white shadow-[0_8px_18px_rgba(40,119,233,0.2)] disabled:opacity-65 ${
++                verifyState ? "mt-7 h-[56px] text-[16px]" : "mt-5 min-h-[56px] px-3 py-3 text-[15px] leading-5"
++              }`}
+             >
+               {loading ? (
+                 <span className="flex items-center gap-2.5">
+@@ -411,9 +424,19 @@
+                   Verifying...
+                 </span>
+               ) : (
+-                "Verify"
++                verifyState ? "Verify" : "Verify & get WhatsApp updates"
+               )}
+             </button>
++            {!verifyState && (
++              <button
++                type="button"
++                onClick={() => onVerifyOtp(false)}
++                disabled={loading}
++                className="mt-2 min-h-[46px] w-full rounded-[14px] border border-border text-[14px] font-semibold text-foreground disabled:opacity-60"
++              >
++                Verify only
++              </button>
++            )}
+           </main>
+         </div>
+       </div>
