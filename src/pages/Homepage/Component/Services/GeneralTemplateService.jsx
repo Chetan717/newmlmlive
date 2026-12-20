@@ -1,3 +1,4 @@
+import { sharedTemplateDocs as getDocs } from "./sharedTemplateDocs";
 import { loadInWindows, mergeRows, readWithDeadline } from "./catalogWindow.mjs";
 import { db } from "@firebase-config";
 import {
@@ -5,7 +6,6 @@ import {
   query,
   where,
   orderBy,
-  getDocs,
   limit,
 } from "firebase/firestore";
 import { COLLECTIONS } from "../../../../collections";

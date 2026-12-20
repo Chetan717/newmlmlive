@@ -1,7 +1,7 @@
-import { getFunctions, httpsCallable } from "firebase/functions";
-import { app } from "@firebase-config";
+import {alerts} from "./cloudAlerts";
 
-const api = httpsCallable(getFunctions(app, "asia-south1"), "customerWhatsApp", { timeout: 15000 });
+
+const api = alerts("customerWhatsApp", { timeout: 15000 });
 export async function whatsAppPreference(action, options = {}) {
   const { data } = await api({ action, ...options });
   return data.enabled === true;

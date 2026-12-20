@@ -1,3 +1,4 @@
+import { sharedTemplateDocs as getDocs } from "./sharedTemplateDocs";
 import { readWithDeadline } from "./catalogWindow.mjs";
 import { db } from "@firebase-config";
 import { COLLECTIONS } from "../../../../collections";
@@ -5,7 +6,6 @@ import {
   collection,
   query,
   where,
-  getDocs,
   orderBy,
   limit,
   startAfter,
@@ -239,8 +239,8 @@ export const Alltemplateservice = async (
     if (companyName) {
       const cdnItems = await fetchMlmTypeCatalog(companyName, Selected_type);
       if (cdnItems !== null) {
-        const normalized = cdnItems.map(normalizeRaw);
-        mlmTemplates = normalized.slice(mlmOffset, mlmOffset + pageSize);
+        const normalized = cdnItems;
+        mlmTemplates = normalized.slice(mlmOffset, mlmOffset + pageSize).map(normalizeRaw);
         mlmOffset += mlmTemplates.length;
         mlmHasMore = mlmOffset < normalized.length;
       } else {

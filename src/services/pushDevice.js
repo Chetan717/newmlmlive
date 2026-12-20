@@ -1,3 +1,4 @@
+import {alerts} from "./cloudAlerts";
 import { app, auth } from "@firebase-config";
 import { getUser } from "../utils/authStorage";
 import { isAppWebView } from "./membershipMode.mjs";
@@ -17,8 +18,7 @@ function read() {
   try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; }
 }
 async function call(data) {
-  const { getFunctions, httpsCallable } = await import("firebase/functions");
-  return httpsCallable(getFunctions(app, "asia-south1"), "syncCustomerPushDevice", { timeout: 20000 })(data);
+  return alerts("syncCustomerPushDevice", { timeout: 20000 })(data);
 }
 async function unbind(previous) {
   if (!previous?.binding) return;

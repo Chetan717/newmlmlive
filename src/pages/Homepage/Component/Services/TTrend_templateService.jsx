@@ -1,5 +1,6 @@
+import { sharedTemplateDocs as getDocs } from "./sharedTemplateDocs";
 import { db } from "@firebase-config";
-import { collection, query, where, getDocs, limit } from "firebase/firestore";
+import { collection, query, where, limit } from "firebase/firestore";
 import { COLLECTIONS } from "../../../../collections";
 import { fetchMlmTypeCatalog, fetchTrendingGeneralCatalog } from "./templateCdnService";
 
@@ -122,7 +123,7 @@ export const TTrend_templateService = async (companyName) => {
       limit(10),
     );
 
-    const fetchList = [getDocs(q1)];
+    const fetchList = [cdnGeneral === null ? getDocs(q1).then(s => s.docs.map(mapDoc)) : cdnGeneral.map(mapRaw)];
 
     if (requestedCompany) {
       const q2 = query(
@@ -134,14 +135,14 @@ export const TTrend_templateService = async (companyName) => {
         where("Company", "==", requestedCompany),
         limit(10),
       );
-      fetchList.push(getDocs(q2));
+      fetchList.push(cdnMlm === null ? getDocs(q2).then(s => s.docs.map(mapDoc)) : cdnMlm.map(mapRaw));
     }
 
     const results = await Promise.all(fetchList);
 
     const seen = new Set();
     const templates = results
-      .flatMap((snapshot) => snapshot.docs.map(mapDoc))
+      .flat()
       .filter((item) => {
         if (seen.has(item.id)) return false;
         seen.add(item.id);

@@ -1,3 +1,4 @@
+import { countTeamWork } from "./countTeamWork.mjs";
 import { useState, useCallback } from "react";
 import { db } from "../../../Firebase";
 import { collection, query, where, getDocs } from "firebase/firestore";
@@ -61,33 +62,19 @@ export default function TeamWeeklyReport({ managerProfile }) {
         return;
       }
 
-      /* 2 — For each member, count entries in each work collection */
-      const result = await Promise.all(
-        members.map(async (m) => {
-          const mid = getMemberId(m);
-          if (!mid) return { name: m.name || "—", plan: 0, follow: 0, kit: 0, sp: 0, nac: 0 };
-
-          const counts = await Promise.all(
-            Object.entries(WORK_COLS).map(async ([key, col]) => {
-              try {
-                const snap = await getDocs(
-                  query(collection(db, col), where("memberId", "==", mid))
-                );
-                const cnt = snap.docs.filter((d) => {
-                  const ds = normDate(d.data().date);
-                  return ds && ds >= dateFrom && ds <= dateTo;
-                }).length;
-                return [key, cnt];
-              } catch {
-                return [key, 0];
-              }
-            })
-          );
-
-          const c = Object.fromEntries(counts);
-          return { name: m.name || mid, plan: c.plan, follow: c.follow, kit: c.kit, sp: c.sp, nac: c.nac };
-        })
-      );
+      // Preserve mixed timestamp / ISO date handling. Query only this manager's IDs.
+      const counts = await countTeamWork(members.map(getMemberId), WORK_COLS, async (col, ids) => {
+        const condition = ids.length === 1 ? where("memberId", "==", ids[0]) : where("memberId", "in", ids);
+        const snap = await getDocs(query(collection(db, col), condition));
+        return snap.docs.map(doc => doc.data());
+      }, row => {
+        const date = normDate(row.date);
+        return date && date >= dateFrom && date <= dateTo;
+      });
+      const result = members.map(m => {
+        const mid = getMemberId(m);
+        return {name: m.name || mid || "—", plan: 0, follow: 0, kit: 0, sp: 0, nac: 0, ...counts.get(mid)};
+      });
 
       result.sort((a, b) => a.name.localeCompare(b.name));
       setRows(result);

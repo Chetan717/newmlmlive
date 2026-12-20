@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { db } from "@firebase-config";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { useLocation, useNavigate } from "react-router";
 import { RefreshCw, Search, X } from "lucide-react";
 import { COLLECTIONS } from "../../collections";
@@ -72,7 +72,12 @@ async function fetchCompanyDirectory({ force = false } = {}) {
   // React StrictMode and quick remounts share one Firestore request.
   if (companyDirectoryRequest) return companyDirectoryRequest;
 
-  const request = getDocs(collection(db, COLLECTIONS.MLMCOMP))
+  const ref = collection(db, COLLECTIONS.MLMCOMP);
+  const request = getDocs(query(ref, where("active", "==", true), where("launched", "==", true)))
+    .catch(error => {
+      if (error?.code === "failed-precondition") return getDocs(ref);
+      throw error;
+    })
     .then((snapshot) => {
       const companies = snapshot.docs
         .map(normalizeCompany)

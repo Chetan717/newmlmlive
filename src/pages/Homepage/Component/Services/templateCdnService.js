@@ -12,12 +12,39 @@ let retryVersionAfter = 0;
 
 function rememberPayload(key, value, owner) {
   if (generation !== owner) return;
+  const base = key.split("?")[0];
+  for (const old of memory.keys()) if (old !== key && old.split("?")[0] === base) memory.delete(old);
   if (memory.size >= 64 && !memory.has(key)) memory.delete(memory.keys().next().value);
   memory.set(key, value);
 }
 const pending = new Map();
 let versionState = { value: "", ts: 0 };
 let versionPending = null;
+
+function slot(path) {
+  let h = 0;
+  for (let i = 0; i < path.length; i++) h = (Math.imul(31, h) + path.charCodeAt(i)) >>> 0;
+  return h % 64;
+}
+
+function payloadVersion(path, globalVersion) {
+  const groups = versionState.groups;
+  if (globalVersion !== versionState.value || !Array.isArray(groups) || groups.length !== 64) return globalVersion;
+  const token = groups[slot(path)];
+  return typeof token === "string" && /^[0-9]{10,16}$/.test(token) ? token : globalVersion;
+}
+
+// Keep the last offline copy until its replacement is durably stored.
+async function persistCatalog(cache, path, url, response, owner, token) {
+  const current = () => owner === generation && payloadVersion(path, versionState.value) === token;
+  if (!current()) return;
+  await cache.put(url, response);
+  if (!current()) return;
+  const previous = readLastUrl(path);
+  rememberLastUrl(path, url);
+  if (previous && previous !== url && previous.split("?")[0] === url.split("?")[0] &&
+      readLastUrl(path) === url) await cache.delete(previous);
+}
 
 function catalogSegment(value) {
   const clean = String(value || "").trim().replace(/[^A-Za-z0-9._-]+/g, "_");
@@ -87,7 +114,7 @@ export async function getTemplateCatalogVersion({ force = false } = {}) {
       if (!value) throw new Error("catalog version missing");
       if (owner !== generation) return "";
       retryVersionAfter = 0;
-      versionState = { value, ts: Date.now() };
+      versionState = { value, groups: payload.groups, ts: Date.now() };
       writeStoredVersion(value);
       return value;
     } catch {
@@ -114,7 +141,8 @@ async function fetchCatalogPayload(path) {
   const version = await getTemplateCatalogVersion();
   if (!version || owner !== generation) return null;
 
-  const url = `${TEMPLATE_CDN_BASE_URL}/catalog/v1/${path}?v=${encodeURIComponent(version)}`;
+  const token = payloadVersion(path, version);
+  const url = `${TEMPLATE_CDN_BASE_URL}/catalog/v1/${path}?v=${encodeURIComponent(token)}`;
   if (memory.has(url)) return memory.get(url);
   if (pending.has(url)) return pending.get(url);
 
@@ -147,10 +175,9 @@ async function fetchCatalogPayload(path) {
       if (!response.ok) throw new Error(`catalog ${response.status}`);
       const payload = await response.clone().json();
       rememberPayload(url, payload, owner);
-      if (owner === generation) rememberLastUrl(path, url);
       // CacheStorage persistence can take seconds on mobile WebViews. The
       // payload is already in memory; it must not block editor navigation.
-      if (cache) void cache.put(url, response).catch(() => null);
+      if (cache) void persistCatalog(cache, path, url, response, owner, token).catch(() => null);
       return payload;
     } catch {
       // Offline/transient CDN issue: use the last successfully cached version

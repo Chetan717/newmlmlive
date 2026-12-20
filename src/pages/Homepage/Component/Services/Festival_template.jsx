@@ -1,6 +1,7 @@
+import { sharedTemplateDocs as getDocs } from "./sharedTemplateDocs";
 import { readWithDeadline } from "./catalogWindow.mjs";
 import { db } from "@firebase-config";
-import { collection, query, where, getDocs, limit } from "firebase/firestore";
+import { collection, query, where, limit } from "firebase/firestore";
 import { COLLECTIONS } from "../../../../collections";
 import { fetchFestivalCatalog } from "./templateCdnService";
 

@@ -14,7 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { db } from "@firebase-config";
+import { auth, db } from "@firebase-config";
 import { useAuth } from "../Auth/AuthContext";
 import { COLLECTIONS } from "../collections";
 import {
@@ -53,9 +53,22 @@ const SelectedCompanyContext = createContext({
   deleteProfileAndCompanySelection: async () => {},
 });
 
+const pendingCompanyReads = new WeakMap();
+function companyRead(companyId) {
+  const user = auth.currentUser;
+  const read = () => getDoc(doc(db, COLLECTIONS.MLMCOMP, companyId));
+  if (!user) return read();
+  if (!pendingCompanyReads.has(user)) pendingCompanyReads.set(user, new Map());
+  const reads = pendingCompanyReads.get(user);
+  if (reads.has(companyId)) return reads.get(companyId);
+  const result = read().finally(() => reads.delete(companyId));
+  reads.set(companyId, result);
+  return result;
+}
+
 async function readCompany(companyId, fallbackCompanyName = "") {
   if (!companyId) return null;
-  const snapshot = await getDoc(doc(db, COLLECTIONS.MLMCOMP, companyId));
+  const snapshot = await companyRead(companyId);
   if (!snapshot.exists()) return null;
 
   const data = snapshot.data() || {};

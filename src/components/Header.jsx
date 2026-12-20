@@ -26,7 +26,7 @@ import {
   PencilLine,
 } from "lucide-react";
 import { db } from "../Firebase";
-import { collection, query, where, getDocs } from "firebase/firestore";
+import { collection, query, where, getCountFromServer, getDocs } from "firebase/firestore";
 import { COLLECTIONS } from "../collections";
 import { getCompanyLogoUrl } from "../utils/getCompanyLogo";
 import {
@@ -151,15 +151,18 @@ export default function Header({
       );
       const profileId = profile.profileId;
       if (!profileId || !COLLECTIONS.TEAMREQUESTS) return;
-      getDocs(
-        query(
-          collection(db, COLLECTIONS.TEAMREQUESTS),
-          where("toId", "==", profileId),
-          where("status", "==", "pending"),
-        ),
-      )
-        .then((snap) => setPendingInviteCount(snap.size))
+      const pending = query(
+        collection(db, COLLECTIONS.TEAMREQUESTS),
+        where("toId", "==", profileId),
+        where("status", "==", "pending"),
+      );
+      let live = true;
+      getCountFromServer(pending)
+        .then(snap => snap.data().count)
+        .catch(() => getDocs(pending).then(snap => snap.size))
+        .then(count => { if (live) setPendingInviteCount(count); })
         .catch(() => {});
+      return () => { live = false; };
     } catch {
       /* ignore */
     }
