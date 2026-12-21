@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { reportAppUse } from "../services/whatsAppPreference";
 import { toast } from "@heroui/react";
 import { useGeneralData } from "../Context/GeneralContext";
 import { useAuth } from "../Auth/AuthContext";
@@ -43,6 +44,14 @@ export function useSmartNotifications(ready) {
   const navigate = useNavigate();
   const uid = user?.uid;
   const waiting = useRef(null);
+  useEffect(()=>{
+    if(!uid||loading||!ready)return;
+    const note=()=>reportAppUse(uid);
+    note();
+    window.addEventListener("mlmlive-membership-resume",note);
+    document.addEventListener("visibilitychange",note);
+    return ()=>{window.removeEventListener("mlmlive-membership-resume",note);document.removeEventListener("visibilitychange",note)};
+  },[ready,uid,loading,pathname]);
   useLayoutEffect(() => {
     if (pathname === "/logout") {
       sessionStorage.removeItem(PENDING); waiting.current = null; return;

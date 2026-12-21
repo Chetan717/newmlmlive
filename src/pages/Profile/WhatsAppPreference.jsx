@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, Fragment } from "react";
 import { MessageCircle, Images } from "lucide-react";
 import { toast } from "@heroui/react";
 import {
+  setReminder,
   whatsAppPreference,
   loadWhatsAppPreferences,
   setDesignPreference,
@@ -9,10 +10,16 @@ import {
 
 const rows = [
   {
+    key: "reminders",
+    icon: MessageCircle,
+    title: "Optional WhatsApp reminders",
+    text: "Let MLMLIVE send me return-to-app reminders on WhatsApp after inactivity. Turn off here or reply STOP.",
+  },
+  {
     key: "enabled",
     icon: MessageCircle,
     title: "WhatsApp updates",
-    text: "Get MLMLIVE account, company profile, membership and expiry messages on your registered number.",
+    text: "Get MLMLIVE account, profile, video-ready, payment, membership and expiry messages on your registered number.",
   },
   {
     key: "designs",
@@ -49,9 +56,11 @@ export default function WhatsAppPreference({ Row, Switch }) {
         return;
       }
       const next =
-        key === "designs"
-          ? await setDesignPreference(!value.designs)
-          : await whatsAppPreference("set", { enabled: !value.enabled });
+        key === "reminders"
+          ? await setReminder(!value.reminders)
+          : key === "designs"
+            ? await setDesignPreference(!value.designs)
+            : await whatsAppPreference("set", { enabled: !value.enabled });
       setValue({ ...value, [key]: next });
       toast.success(title + (next ? " enabled." : " stopped."));
     } catch {

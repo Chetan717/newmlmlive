@@ -396,8 +396,8 @@ export function Signup() {
                 <div>
                   <p className="text-[14px] font-semibold leading-5">WhatsApp updates</p>
                   <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
-                    Get a welcome message, company profile confirmation and membership
-                    activation and expiry reminders from MLMLIVE. Reply STOP anytime.
+                    Get MLMLIVE WhatsApp updates about signup, profile setup, payments, video readiness,
+                    membership activation and expiry. Reply STOP anytime.
                   </p>
                 </div>
               </div>
