@@ -11,7 +11,6 @@ import {
   where,
 } from "firebase/firestore";
 import { Modal, toast } from "@heroui/react";
-import WhatsAppPreference from "./WhatsAppPreference";
 import {
   PencilLine,
   Check,
@@ -332,7 +331,6 @@ function MainProfileView({
             />
             <div className="ml-12 h-px bg-[#e7eaf0]" />
             <BrowserAlerts />
-            <WhatsAppPreference Row={MainRow} Switch={Toggle} />
             <MainRow
               icon={Globe2}
               label={t("Language")}

@@ -198,8 +198,13 @@ export function Signup() {
       } else {
         result = await signupVerify(sessionId, enteredOtp);
         if (enableWhatsApp === true) {
-          void whatsAppPreference("signup", { userId: result.user.id }).catch(() => {
-            toast.danger("WhatsApp preference could not be confirmed. Check Profile to try again.");
+          void whatsAppPreference("signup", {
+            userId: result.user.id,
+            consentVersion: "mlmlive-signup-updates-v2",
+          }).then((enabled) => {
+            if (!enabled) toast.danger("Your WhatsApp preferences were left unchanged.");
+          }).catch(() => {
+            toast.danger("WhatsApp updates could not be confirmed. Please contact support.");
           });
         }
       }
@@ -396,8 +401,9 @@ export function Signup() {
                 <div>
                   <p className="text-[14px] font-semibold leading-5">WhatsApp updates</p>
                   <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
-                    Get MLMLIVE WhatsApp updates about signup, profile setup, payments, video readiness,
-                    membership activation and expiry. Reply STOP anytime.
+                    Choose “Verify &amp; get WhatsApp updates” to receive account, profile, payment,
+                    membership and video updates from MLMLIVE, plus new design alerts and
+                    reminders to return to the app. Reply STOP anytime.
                   </p>
                 </div>
               </div>
