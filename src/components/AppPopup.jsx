@@ -1,5 +1,6 @@
 import PremiumTemplateBadge from "./PremiumTemplateBadge";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { popupVisit } from "../services/popupVisit";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
 import { X } from "lucide-react";
@@ -151,35 +152,38 @@ export default function AppPopup({ onTemplateSelect, blocked = false }) {
   const navigate = useNavigate();
   const [feed, setFeed] = useState(null);
   const [, setSeenVersion] = useState(0);
-  const [actionTaken, setActionTaken] = useState(false);
+  const [actionTaken, setActionTaken] = useState(null);
+  const visit = useSyncExternalStore(popupVisit.subscribe, popupVisit.current, popupVisit.current);
   const uid = user?.uid || "";
   const companyId = selectedCompany?.id || "";
+  const scope = JSON.stringify([uid, companyId, visit]);
   const active =
     pathname === "/" && Boolean(uid) && !authLoading && !companyLoading;
 
   useEffect(() => {
     if (!active) {
-      setActionTaken(false);
+      setActionTaken(null);
       return;
     }
     let cancelled = false;
     loadFeed().then((value) => {
-      if (!cancelled) setFeed(value);
+      if (!cancelled) setFeed({ scope, value });
     });
     return () => {
       cancelled = true;
     };
-  }, [active, uid, companyId]);
+  }, [active, scope]);
 
   const popup =
-    active && !blocked && !actionTaken
-      ? eligiblePopups(feed, companyId, seenStore.read(uid))[0]
+    active && !blocked && actionTaken !== scope && feed?.scope === scope
+      ? eligiblePopups(feed.value, companyId, seenStore.read(uid), Date.now(), popupVisit.read(uid))[0]
       : null;
   const acknowledge = useCallback(() => {
-    if (!popup) return;
-    seenStore.mark(uid, popup.id);
+    if (!popup || !popupVisit.dismiss(visit, uid, popup.id)) return false;
+    if (popup.displayFrequency !== "every_open") seenStore.mark(uid, popup.id);
     setSeenVersion((version) => version + 1);
-  }, [popup, uid]);
+    return true;
+  }, [popup, uid, visit]);
 
   if (!popup) return null;
   return (
@@ -189,8 +193,8 @@ export default function AppPopup({ onTemplateSelect, blocked = false }) {
       onDismiss={acknowledge}
       onAction={() => {
         // Persist before routing, opening a profile/rank picker or leaving Home.
-        acknowledge();
-        setActionTaken(true);
+        if (!acknowledge()) return;
+        setActionTaken(scope);
         if (popup.kind === "template")
           onTemplateSelect({
             ...popup.template,

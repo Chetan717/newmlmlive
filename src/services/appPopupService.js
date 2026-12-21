@@ -53,13 +53,15 @@ export function eligiblePopups(
   companyId,
   seen = new Set(),
   now = Date.now(),
+  seenThisOpen = new Set(),
 ) {
   if (feed?.schemaVersion !== 1 || !Array.isArray(feed.items)) return [];
   return feed.items
     .filter((item) => {
       if (
         !/^[A-Za-z0-9_-]{1,100}$/.test(item?.id || "") ||
-        seen.has(item.id) ||
+        seenThisOpen.has(item.id) ||
+        (item.displayFrequency !== "every_open" && seen.has(item.id)) ||
         !popupPreview(item).url
       )
         return false;
