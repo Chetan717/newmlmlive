@@ -1,4 +1,4 @@
-import {alerts} from "./cloudAlerts";
+import {getFunctions, httpsCallable} from "firebase/functions";
 import { app, auth } from "@firebase-config";
 import { getUser } from "../utils/authStorage";
 import { isAppWebView } from "./membershipMode.mjs";
@@ -31,7 +31,7 @@ function checkBridge(user) {
   },12000);
 }
 async function call(data) {
-  return alerts("syncCustomerPushDevice", { timeout: 20000 })(data);
+  return httpsCallable(getFunctions(app, "asia-south1"),"syncCustomerPushDevice", { timeout: 40000 })(data);
 }
 async function unbind(previous) {
   if (!previous?.binding) return;
@@ -49,7 +49,7 @@ async function browserToken() {
   return getToken(getMessaging(app), { vapidKey: VAPID, serviceWorkerRegistration: reg });
 }
 async function signature(user, companyId, deadline) {
-  const data = JSON.stringify([user.uid, companyId, deadline, getUser()?.name || "", "bind-v32", import.meta.env.VITE_ALERTS_URL]);
+  const data = JSON.stringify([user.uid, companyId, deadline, getUser()?.name || "", "firebase-v4", app.options.projectId]);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data));
   return Array.from(new Uint8Array(digest)).join("-");
 }
