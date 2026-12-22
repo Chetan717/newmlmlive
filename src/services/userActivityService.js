@@ -1,6 +1,6 @@
 import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { getFunctions, httpsCallable } from "firebase/functions";
-import { app, db } from "@firebase-config";
+import { app, db, auth } from "@firebase-config";
 import { COLLECTIONS } from "../collections";
 
 export const LAST_DOWNLOAD_FIELD = "lastDownloadAt";
@@ -15,12 +15,28 @@ function safeDocumentId(value) {
   return /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : "";
 }
 
+// Share only an in-flight timestamp update for this exact account and document.
+// Do not persist IDs or queue work across logouts. No new telemetry requests.
+const pending = new WeakMap();
+export async function recordImageDownload({ userDocumentId } = {}) {
+  const safeId = safeDocumentId(userDocumentId);
+  const owner = auth.currentUser;
+  if (!owner || !safeId) return saveTimestamp(safeId, owner);
+  let saves = pending.get(owner);
+  if (!saves) {
+    saves = new Map();
+    pending.set(owner, saves);
+  }
+  if (saves.has(safeId)) return saves.get(safeId);
+  const write = saveTimestamp(safeId, owner).finally(() => saves.delete(safeId));
+  saves.set(safeId, write);
+  return write;
+}
+
 // Use the zero-read client write first. If production rules reject that write,
 // the authenticated callable verifies the signed-in mobile and updates only
 // that user's existing document.
-export async function recordImageDownload({ userDocumentId } = {}) {
-  const safeId = safeDocumentId(userDocumentId);
-
+async function saveTimestamp(safeId, owner) {
   if (safeId) {
     try {
       await updateDoc(doc(db, COLLECTIONS.USERS, safeId), {
@@ -32,6 +48,7 @@ export async function recordImageDownload({ userDocumentId } = {}) {
     }
   }
 
+  if (auth.currentUser !== owner) throw new Error("Download session changed.");
   const result = await recordUserDownload({
     userDocumentId: safeId || null,
   });
