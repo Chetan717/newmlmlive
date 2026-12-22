@@ -1,3 +1,5 @@
+// MLMLIVE monitoring v2
+import { observeApp as monObserve } from './services/monitorQueue.mjs';
 import { useSmartNotifications } from "./hooks/useSmartNotifications";
 import {
   lazy,
@@ -256,6 +258,8 @@ function App({ skipInitialSplash = false } = {}) {
   const navigate = useNavigate();
   const location = useLocation();
   const { pathname } = location;
+  const monCompany=selectedCompany?.name||selectedCompany?.companyName||selectedCompany?.CompanyName||"";
+  useEffect(()=>monObserve(pathname,monCompany,firebaseUser),[pathname,monCompany,firebaseUser]);
   const [splashDone, setSplashDone] = useState(skipInitialSplash);
   const openingPushDesign = useSmartNotifications(splashDone);
   useEffect(() => {

@@ -1,3 +1,5 @@
+// MLMLIVE monitoring v2
+import { note as monSearch } from '../../services/monitorQueue.mjs';
 import PremiumTemplateBadge from "../../components/PremiumTemplateBadge";
 import Carosel from "./Component/Carosel";
 import Festival from "./Component/Festival";
@@ -388,6 +390,12 @@ function Homepage() {
       })
     );
   }, [filteredTemplates, searchQuery]);
+  useEffect(()=>{
+    const text=searchQuery.trim().toLowerCase();
+    if(loading||refreshing||!/^[\p{L}\p{M} _-]{2,40}$/u.test(text))return;
+    const timer=setTimeout(()=>monSearch(searchResults.length?'search':'missing','home',text),1200);
+    return ()=>clearTimeout(timer);
+  },[loading,refreshing,searchQuery,searchResults.length]);
 
   // ── Navigation helper for search selection ─────────────────────────────────
   const handleSearchSelect = useCallback(

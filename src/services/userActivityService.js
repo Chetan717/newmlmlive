@@ -1,3 +1,5 @@
+// MLMLIVE monitoring v2
+import { monPoster } from './monitorQueue.mjs';
 import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { app, db, auth } from "@firebase-config";
@@ -18,7 +20,8 @@ function safeDocumentId(value) {
 // Share only an in-flight timestamp update for this exact account and document.
 // Do not persist IDs or queue work across logouts. No new telemetry requests.
 const pending = new WeakMap();
-export async function recordImageDownload({ userDocumentId } = {}) {
+export async function recordImageDownload({ userDocumentId, graphic, templateType, subType } = {}) {
+  void monPoster("download",graphic,templateType,subType);
   const safeId = safeDocumentId(userDocumentId);
   const owner = auth.currentUser;
   if (!owner || !safeId) return saveTimestamp(safeId, owner);

@@ -1,3 +1,5 @@
+// MLMLIVE monitoring v2
+import { note as monNote, monPoster as monGraphic } from '../../services/monitorQueue.mjs';
 import { normalizeCompanyDesignations } from "../../utils/designFlow";
 import { usePosterDetails, PosterHints, DetailsForm } from "./PosterDetails";
 import samplePortrait from "../../assets/poster-default-portrait.webp";
@@ -784,6 +786,10 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     selected?.url || "",
   );
   if (bgStatus === "loaded" || bgImage) bgFirstLoadDoneRef.current = true;
+  useEffect(()=>{
+    if(bgStatus==="failed" && selected?.url) monNote('issue','render');
+    else if(bgImage && selected?.url && bgStatus==="loaded") void monGraphic("create",selected,Template_Type,selll?.Subtype);
+  },[bgImage,bgStatus,selected?.url,Template_Type,selll?.Subtype]);
   const selectedVideoUrl =
     selected?.backgroundVideoUrl || selected?.videoUrl || null;
   const isVideoUnavailable =
@@ -1161,6 +1167,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
       // The existing user document id is already loaded by this Editor, so
       // this adds one write and no additional Firestore read/query.
       void recordImageDownload({
+        graphic:selected, templateType:Template_Type, subType:selll?.Subtype,
         userDocumentId: userData?._documentId || userData?.id,
       }).catch((activityError) => {
         console.warn(
@@ -1173,6 +1180,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
       downloadCompleted = true;
       celebrateDownload();
     } catch (err) {
+      monNote("issue","export");
       showToast("Export failed. Please try again.", "error");
     } finally {
       if (!downloadCompleted) void releaseDailyDownload(dailyReservation);

@@ -1,3 +1,5 @@
+// MLMLIVE monitoring v2
+import { note as monSignup } from './monitorQueue.mjs';
 import { getFunctions, httpsCallable } from "firebase/functions";
 import {
   browserLocalPersistence,
@@ -67,6 +69,7 @@ export async function signupVerify(sessionId, otp) {
   const data   = result.data;
   if (data.customToken) {
     await signInWithPersistentSession(data.customToken);
+    monSignup('signup');
   }
   return data;
 }
