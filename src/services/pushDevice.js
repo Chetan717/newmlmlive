@@ -17,6 +17,19 @@ function serialize(work) {
 function read() {
   try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; }
 }
+let bridgeCheck, lastAuthRetry = 0;
+function checkBridge(user) {
+  clearTimeout(bridgeCheck);
+  bridgeCheck=setTimeout(async()=>{
+    if(auth.currentUser?.uid!==user.uid || window.MLMLIVE_PUSH_DEVICE?.token || !isAppWebView() || !navigator.onLine) return;
+    try {
+      const key="mlmlive.push.missing.v32";
+      if(Number(sessionStorage.getItem(key))>Date.now()-900000) return;
+      await call({noBridge:true});
+      sessionStorage.setItem(key,String(Date.now()));
+    } catch { /* Retry on next session. */ }
+  },12000);
+}
 async function call(data) {
   return alerts("syncCustomerPushDevice", { timeout: 20000 })(data);
 }
@@ -36,7 +49,7 @@ async function browserToken() {
   return getToken(getMessaging(app), { vapidKey: VAPID, serviceWorkerRegistration: reg });
 }
 async function signature(user, companyId, deadline) {
-  const data = JSON.stringify([user.uid, companyId, deadline, getUser()?.name || ""]);
+  const data = JSON.stringify([user.uid, companyId, deadline, getUser()?.name || "", "bind-v32", import.meta.env.VITE_ALERTS_URL]);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data));
   return Array.from(new Uint8Array(digest)).join("-");
 }
@@ -45,7 +58,12 @@ export function refreshPushDevice(companyId, deadline, force = false) {
     const user = auth.currentUser;
     let previous = read();
     if (!user) return unbind(previous);
+    clearTimeout(bridgeCheck);
     let device = window.MLMLIVE_PUSH_DEVICE;
+    if (!device?.token && isAppWebView()) {
+      checkBridge(user);
+      return;
+    }
     if (!device && !isAppWebView()) {
       if (!supportsWebPush() || !webPushEnabled() || Notification.permission !== "granted") {
         if (previous?.platform === "web") await unbind(previous);
@@ -61,9 +79,23 @@ export function refreshPushDevice(companyId, deadline, force = false) {
     if (auth.currentUser?.uid !== user.uid) return;
     if (!force && previous?.identity === identity && previous?.token === token &&
         previous.synced > Date.now() - 86400000) return;
-    if (previous?.token && previous.token !== token) await unbind(previous);
+    if (previous?.token && previous.token !== token) {
+      try { await unbind(previous); }
+      catch (err) {
+        if (err?.code!=="functions/invalid-argument") throw err;
+      }
+    }
+    if (auth.currentUser?.uid !== user.uid) return;
     const binding = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, "0")).join("");
-    await call({ token, platform, binding, companyId });
+    try {
+      await call({ token, platform, binding, companyId });
+    } catch (err) {
+      if (err?.code!=="functions/unauthenticated" || auth.currentUser?.uid!==user.uid || Date.now()-lastAuthRetry<60000) throw err;
+      lastAuthRetry = Date.now();
+      await user.getIdToken(true);
+      if (auth.currentUser?.uid!==user.uid) return;
+      await call({ token, platform, binding, companyId });
+    }
     const next = { token, platform, binding, identity, synced: Date.now() };
     localStorage.setItem(KEY, JSON.stringify(next));
     if (auth.currentUser?.uid !== user.uid) await unbind(next);
