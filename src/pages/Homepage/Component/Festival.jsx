@@ -240,6 +240,7 @@ export default function Festival() {
       ) : visibleDates.length > 0 ? (
         <div
           ref={sliderRef}
+          data-home-deck={visibleDates.reduce((sum, d) => sum + (loadingDates[d.iso] ? 0 : allFestivalData[d.iso].length), 0) >= 3 ? "festival" : undefined}
           className="flex gap-3 overflow-x-auto scroll-smooth snap-x snap-mandatory hide-scrollbar px-1 pb-2"
         >
           {visibleDates.map((d) => {

@@ -345,7 +345,7 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
     const isWideCard = items.length === 1;
 
     return (
-      <div className="-mx-1.5 overflow-x-auto scroll-smooth snap-x snap-mandatory px-1.5 pb-2 hide-scrollbar scroll-gpu md:-mx-3 md:px-3">
+      <div data-home-deck={fillRow ? undefined : "templates"} className="-mx-1.5 overflow-x-auto scroll-smooth snap-x snap-mandatory px-1.5 pb-2 hide-scrollbar scroll-gpu md:-mx-3 md:px-3">
         <div
           className={
             fillRow

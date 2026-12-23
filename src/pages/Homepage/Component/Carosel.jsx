@@ -1,3 +1,5 @@
+import WinterRide from "./WinterRide";
+import "./homeMotion.css";
 import PremiumTemplateBadge from "../../../components/PremiumTemplateBadge";
 import React, { useEffect, useRef, useState } from "react";
 import { TTrend_templateService } from "./Services/TTrend_templateService";
@@ -125,7 +127,7 @@ export default function Carosel() {
   }, [renderSlides.length]);
 
   useEffect(() => {
-    if (!visible || pathname !== "/" || loading || renderSlides.length <= 1) return undefined;
+    if (!visible || pathname !== "/" || loading || renderSlides.length < 3 || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return undefined;
 
     const timer = window.setInterval(() => {
       if (interactionRef.current) return;
@@ -149,6 +151,7 @@ export default function Carosel() {
 
   return (
     <div className="w-full">
+      <WinterRide />
       <div
         ref={sliderRef}
         onScroll={handleScroll}
@@ -195,6 +198,7 @@ export default function Carosel() {
                 key={item.id || `${item.type}-${index}`}
                 type="button"
                 onClick={() => handleImagePress(item)}
+                data-home-hero={renderSlides.length >= 3 ? "slide" : undefined}
                 className={`${slideClassName} active:scale-[0.995]`}
               >
                 {image}
