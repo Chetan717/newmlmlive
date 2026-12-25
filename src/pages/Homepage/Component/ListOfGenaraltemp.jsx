@@ -1,3 +1,5 @@
+import { observeHomeRows } from "./homeRows";
+import "./homeMotion.css";
 import WinterRide from "./WinterRide";
 import TemplatePreview from "../../../components/TemplatePreview";
 import PremiumTemplateBadge from "../../../components/PremiumTemplateBadge";
@@ -151,57 +153,17 @@ function TemplateSectionHeading({ type, label }) {
   );
 }
 
-function AutoScrollCardLabel({ label }) {
-  const viewportRef = React.useRef(null);
-  const measureRef = React.useRef(null);
-  const [shouldScroll, setShouldScroll] = useState(false);
-
-  useEffect(() => {
-    const measure = () => {
-      const viewport = viewportRef.current;
-      const text = measureRef.current;
-      if (!viewport || !text) return;
-      setShouldScroll(text.scrollWidth > viewport.clientWidth + 1);
-    };
-
-    measure();
-    if (typeof ResizeObserver === "undefined") {
-      window.addEventListener("resize", measure);
-      return () => window.removeEventListener("resize", measure);
-    }
-
-    const observer = new ResizeObserver(measure);
-    if (viewportRef.current) observer.observe(viewportRef.current);
-    if (measureRef.current) observer.observe(measureRef.current);
-    return () => observer.disconnect();
-  }, [label]);
-
+const AutoScrollCardLabel = memo(function AutoScrollCardLabel({ label }) {
   return (
-    <div
-      ref={viewportRef}
-      className="relative w-full overflow-hidden whitespace-nowrap text-[9px] font-semibold leading-none text-[#20283A] dark:text-[#E4EAF4]"
-      title={label}
-    >
-      <span
-        ref={measureRef}
-        className="pointer-events-none absolute left-0 top-0 w-max whitespace-nowrap opacity-0"
-        aria-hidden="true"
-      >
-        {label}
+    <div data-ml-label="" title={label}
+      className="relative w-full overflow-hidden whitespace-nowrap text-[9px] font-semibold leading-none text-[#20283A] dark:text-[#E4EAF4]">
+      <span className="template-card-news-ticker">
+        <span>{label}</span>
+        <span className="ml-label-copy" aria-hidden="true">{label}</span>
       </span>
-      {shouldScroll ? (
-        <span className="template-card-news-ticker inline-flex w-max items-center whitespace-nowrap">
-          <span className="shrink-0 pr-5">{label}</span>
-          <span className="shrink-0 pr-5" aria-hidden="true">
-            {label}
-          </span>
-        </span>
-      ) : (
-        <span className="block truncate text-center">{label}</span>
-      )}
     </div>
   );
-}
+});
 
 const SkeletonCard = React.memo(() => (
   <div className="rounded-2xl overflow-hidden bg-muted aspect-square w-full relative border border-border">
@@ -240,6 +202,218 @@ const NewBadge = ({ lower = false }) => (
     </span>
   </div>
 );
+
+const TemplateRows = memo(function TemplateRows({ templates, selectedTemp, searchQuery, actions }) {
+  const listRef = React.useRef(null);
+  useEffect(() => observeHomeRows(listRef.current), [templates, searchQuery]);
+
+  const renderViewAllButton = (group) => (
+    <button
+      onClick={() => actions.current.handleViewAll(group)}
+      className="flex h-8 min-w-[78px] shrink-0 min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-accent/10 px-3 text-xs font-bold text-accent dark:bg-white/10 dark:text-white"
+    >
+      View All
+      <ArrowUpRight className="h-3 w-3 shrink-0" />
+    </button>
+  );
+
+  const renderGroupTemplates = (group, displayName) => {
+    const isCapping = group?.type === "Capping";
+    const isTrending = group?.type === "Today_Trending";
+    const items = isCapping
+      ? (group.templates || []).slice(0, 1)
+      : group.templates || [];
+    const fillRow = items.length <= 2;
+    const isWideCard = items.length === 1;
+
+    return (
+      <div data-home-deck={fillRow ? undefined : "templates"} className="-mx-1.5 overflow-x-auto scroll-smooth snap-x snap-mandatory px-1.5 pb-2 hide-scrollbar scroll-gpu md:-mx-3 md:px-3">
+        <div
+          className={
+            fillRow
+              ? `grid w-full min-w-0 gap-3 ${isWideCard ? "grid-cols-1" : "grid-cols-2"}`
+              : "flex w-max min-w-full gap-3 pr-1.5"
+          }
+        >
+          {items.map((item) => {
+            const cardLabel = item?.Subtype || displayName;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => actions.current.handleImagePress(item)}
+                className={`${fillRow ? "w-full min-w-0" : "w-[118px]"} 
+                  shrink-0 snap-start overflow-hidden rounded-[15px] border bg-white text-center shadow-[0_4px_14px_rgba(28,54,92,0.08)] transition-transform duration-150 active:scale-[0.985] dark:bg-[#111827] ${
+                    selectedTemp?.id === item?.id
+                      ? "border-[#2F80EA] ring-2 ring-[#2F80EA]/20"
+                      : "border-[#E4EAF3] dark:border-[#263146]"
+                  }`}
+              >
+                <div
+                  className={`relative w-full overflow-hidden bg-[#EAF1FB] dark:bg-[#172235] ${
+                    isWideCard ? "aspect-[14/7]" : "aspect-square"
+                  }`}
+                >
+                  {item?.image ? (
+                    <ImageWithSkeleton
+                      src={isTrending ? item?.ShowCaseForm : item.image}
+                      // src={item.image}
+                      className={`${
+                        isWideCard
+                          ? "h-full w-full object-cover"
+                          : "h-full w-full object-cover"
+                      }`}
+                      alt={cardLabel}
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-[#8ABAF2] dark:text-[#5F86B4]">
+                      <ImageIcon className="h-4 w-4" strokeWidth={1.6} />
+                    </div>
+                  )}
+                  <PremiumTemplateBadge template={item} />
+                  {isNewSubtype(item) ? <NewBadge lower={isPremiumTemplate(item)} /> : null}
+                </div>
+
+                <div
+                  className={`flex items-center ${isWideCard ? "h-[30px] px-3" : "h-[27px] px-2"}`}
+                >
+                  <AutoScrollCardLabel label={cardLabel} />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const visibleGroups = (Array.isArray(templates) ? templates : []).filter(
+    (group) => Array.isArray(group?.templates) && group.templates.length > 0,
+  );
+
+  const everydayMomentCards = EVERYDAY_MOMENT_ENTRIES.map((entry) => {
+    const group = visibleGroups.find(
+      (candidate) => candidate?.type === entry.type,
+    );
+    const item = group?.templates?.[0] || null;
+    const label =
+      !searchQuery && entry.type === "Greeting_Wishes" ? "Good Night" : entry.label;
+    return item ? { ...entry, label, group, item } : null;
+  }).filter(Boolean);
+
+  const regularGroups = visibleGroups.filter(
+    (group) => !isEverydayMomentType(group?.type),
+  );
+  const noResults = Boolean(
+    searchQuery &&
+    regularGroups.length === 0 &&
+    everydayMomentCards.length === 0,
+  );
+
+  return (
+    <>
+      {noResults ? (
+        <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#EAF1FB] text-[#8ABAF2] dark:bg-[#172235] dark:text-[#5F86B4]">
+            <ImageIcon className="h-5 w-5" strokeWidth={1.6} />
+          </div>
+          <p className="text-[13px] font-semibold text-[#1C2433] dark:text-white">
+            No templates found
+          </p>
+          <p className="mt-1 text-[10px] text-[#8A94A8] dark:text-[#8F9AAE]">
+            Try a different keyword
+          </p>
+        </div>
+      ) : (
+        <div ref={listRef} data-ml-rows="" className="space-y-[18px]">
+          {regularGroups.map((group) => {
+            const displayName = getTemplateTypeDisplayName(group.type);
+            return (
+              <section key={group.type} className="min-w-0">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <TemplateSectionHeading
+                    type={group.type}
+                    label={
+                      displayName === "Today Trending"
+                        ? "Company Trending"
+                        : displayName === "Training"
+                          ? "Seat Booking"
+                          : displayName
+                    }
+                  />
+                  {renderViewAllButton(group)}
+                </div>
+                {renderGroupTemplates(group, displayName)}
+              </section>
+            );
+          })}
+
+          {everydayMomentCards.length > 0 && (
+            <section className="min-w-0">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
+                    <Sparkles className="h-5 w-5" strokeWidth={1.8} />
+                  </span>
+                  <h2 className="truncate text-lg font-display font-bold text-foreground">
+                    Everyday Moments
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    actions.current.navigate(buildEverydayMomentsAllTemplatesPath())
+                  }
+                  className="flex h-8 min-w-[78px] shrink-0 min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-[#E8F5FD] px-3 text-[11px] font-semibold text-[#2F80EA] dark:bg-[#17314A] dark:text-[#74C8FF]"
+                >
+                  View All
+                  <ArrowUpRight className="h-3 w-3 shrink-0" />
+                </button>
+              </div>
+
+              <div className="px-0.5 pb-2">
+                <div className="grid grid-cols-3 gap-3">
+                  {everydayMomentCards.map(({ type, label, item }) => (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => actions.current.handleImagePress(item)}
+                      className={`w-full min-w-0 overflow-hidden rounded-[15px] border bg-white text-center shadow-[0_4px_14px_rgba(28,54,92,0.08)] transition-transform duration-150 active:scale-[0.985] dark:bg-[#111827] ${
+                        selectedTemp?.id === item?.id
+                          ? "border-[#2F80EA] ring-2 ring-[#2F80EA]/20"
+                          : "border-[#E4EAF3] dark:border-[#263146]"
+                      }`}
+                      aria-label={label}
+                    >
+                      <div className="relative aspect-square w-full overflow-hidden bg-[#EAF1FB] dark:bg-[#172235]">
+                        {item?.image ? (
+                          <ImageWithSkeleton
+                            src={item.image}
+                            className="h-full w-full object-cover"
+                            alt={label}
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-[#8ABAF2] dark:text-[#5F86B4]">
+                            <ImageIcon className="h-4 w-4" strokeWidth={1.6} />
+                          </div>
+                        )}
+                        <PremiumTemplateBadge template={item} />
+                        {isNewSubtype(item) ? <NewBadge lower={isPremiumTemplate(item)} /> : null}
+                      </div>
+                      <div className="flex h-[27px] items-center px-2">
+                        <AutoScrollCardLabel label={label} />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+    </>
+  );
+});
 
 function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
   const { selectedCompany } = useSelectedCompany();
@@ -310,6 +484,13 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
     [selectedCompany?.id, navigate, setSelType],
   );
 
+  // Router callbacks can change during tab switches. Keep current handlers
+  // without rebuilding every tile on a route or compact-header update.
+  const actions = React.useRef(null);
+  React.useLayoutEffect(() => {
+    actions.current = { navigate, handleViewAll, handleImagePress };
+  }, [navigate, handleViewAll, handleImagePress]);
+
   if (loading && (!templates || templates.length === 0)) {
     return (
       <div role="status" className="pb-4">
@@ -326,109 +507,6 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
     );
   }
 
-  const renderViewAllButton = (group) => (
-    <button
-      onClick={() => handleViewAll(group)}
-      className="flex h-8 min-w-[78px] shrink-0 min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-accent/10 px-3 text-xs font-bold text-accent dark:bg-white/10 dark:text-white"
-    >
-      View All
-      <ArrowUpRight className="h-3 w-3 shrink-0" />
-    </button>
-  );
-
-  const renderGroupTemplates = (group, displayName) => {
-    const isCapping = group?.type === "Capping";
-    const isTrending = group?.type === "Today_Trending";
-    const items = isCapping
-      ? (group.templates || []).slice(0, 1)
-      : group.templates || [];
-    const fillRow = items.length <= 2;
-    const isWideCard = items.length === 1;
-
-    return (
-      <div data-home-deck={fillRow ? undefined : "templates"} className="-mx-1.5 overflow-x-auto scroll-smooth snap-x snap-mandatory px-1.5 pb-2 hide-scrollbar scroll-gpu md:-mx-3 md:px-3">
-        <div
-          className={
-            fillRow
-              ? `grid w-full min-w-0 gap-3 ${isWideCard ? "grid-cols-1" : "grid-cols-2"}`
-              : "flex w-max min-w-full gap-3 pr-1.5"
-          }
-        >
-          {items.map((item) => {
-            const cardLabel = item?.Subtype || displayName;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleImagePress(item)}
-                className={`${fillRow ? "w-full min-w-0" : "w-[118px]"} 
-                  shrink-0 snap-start overflow-hidden rounded-[15px] border bg-white text-center shadow-[0_4px_14px_rgba(28,54,92,0.08)] transition-transform duration-150 active:scale-[0.985] dark:bg-[#111827] ${
-                    selectedTemp?.id === item?.id
-                      ? "border-[#2F80EA] ring-2 ring-[#2F80EA]/20"
-                      : "border-[#E4EAF3] dark:border-[#263146]"
-                  }`}
-              >
-                <div
-                  className={`relative w-full overflow-hidden bg-[#EAF1FB] dark:bg-[#172235] ${
-                    isWideCard ? "aspect-[14/7]" : "aspect-square"
-                  }`}
-                >
-                  {item?.image ? (
-                    <ImageWithSkeleton
-                      src={isTrending ? item?.ShowCaseForm : item.image}
-                      // src={item.image}
-                      className={`${
-                        isWideCard
-                          ? "h-full w-full object-cover"
-                          : "h-full w-full object-cover"
-                      }`}
-                      alt={cardLabel}
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-[#8ABAF2] dark:text-[#5F86B4]">
-                      <ImageIcon className="h-4 w-4" strokeWidth={1.6} />
-                    </div>
-                  )}
-                  <PremiumTemplateBadge template={item} />
-                  {isNewSubtype(item) ? <NewBadge lower={isPremiumTemplate(item)} /> : null}
-                </div>
-
-                <div
-                  className={`flex items-center ${isWideCard ? "h-[30px] px-3" : "h-[27px] px-2"}`}
-                >
-                  <AutoScrollCardLabel label={cardLabel} />
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
-
-  const visibleGroups = (Array.isArray(templates) ? templates : []).filter(
-    (group) => Array.isArray(group?.templates) && group.templates.length > 0,
-  );
-
-  const everydayMomentCards = EVERYDAY_MOMENT_ENTRIES.map((entry) => {
-    const group = visibleGroups.find(
-      (candidate) => candidate?.type === entry.type,
-    );
-    const item = group?.templates?.[0] || null;
-    const label =
-      !searchQuery && entry.type === "Greeting_Wishes" ? "Good Night" : entry.label;
-    return item ? { ...entry, label, group, item } : null;
-  }).filter(Boolean);
-
-  const regularGroups = visibleGroups.filter(
-    (group) => !isEverydayMomentType(group?.type),
-  );
-  const noResults = Boolean(
-    searchQuery &&
-    regularGroups.length === 0 &&
-    everydayMomentCards.length === 0,
-  );
-
   return (
     <div className="flex w-full flex-col pb-[14px]">
       <WinterRide />
@@ -441,113 +519,9 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
           from { transform: translateX(0); }
           to { transform: translateX(-50%); }
         }
-        .template-card-news-ticker {
-          animation: templateCardNewsTicker 6s linear infinite;
-          will-change: transform;
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .template-card-news-ticker { animation: none; }
-        }
       `}</style>
-      {noResults ? (
-        <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#EAF1FB] text-[#8ABAF2] dark:bg-[#172235] dark:text-[#5F86B4]">
-            <ImageIcon className="h-5 w-5" strokeWidth={1.6} />
-          </div>
-          <p className="text-[13px] font-semibold text-[#1C2433] dark:text-white">
-            No templates found
-          </p>
-          <p className="mt-1 text-[10px] text-[#8A94A8] dark:text-[#8F9AAE]">
-            Try a different keyword
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-[18px]">
-          {regularGroups.map((group) => {
-            const displayName = getTemplateTypeDisplayName(group.type);
-            return (
-              <section key={group.type} className="min-w-0">
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <TemplateSectionHeading
-                    type={group.type}
-                    label={
-                      displayName === "Today Trending"
-                        ? "Company Trending"
-                        : displayName === "Training"
-                          ? "Seat Booking"
-                          : displayName
-                    }
-                  />
-                  {renderViewAllButton(group)}
-                </div>
-                {renderGroupTemplates(group, displayName)}
-              </section>
-            );
-          })}
-
-          {everydayMomentCards.length > 0 && (
-            <section className="min-w-0">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
-                    <Sparkles className="h-5 w-5" strokeWidth={1.8} />
-                  </span>
-                  <h2 className="truncate text-lg font-display font-bold text-foreground">
-                    Everyday Moments
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(buildEverydayMomentsAllTemplatesPath())
-                  }
-                  className="flex h-8 min-w-[78px] shrink-0 min-h-[44px] items-center justify-center gap-1 whitespace-nowrap rounded-full bg-[#E8F5FD] px-3 text-[11px] font-semibold text-[#2F80EA] dark:bg-[#17314A] dark:text-[#74C8FF]"
-                >
-                  View All
-                  <ArrowUpRight className="h-3 w-3 shrink-0" />
-                </button>
-              </div>
-
-              <div className="px-0.5 pb-2">
-                <div className="grid grid-cols-3 gap-3">
-                  {everydayMomentCards.map(({ type, label, item }) => (
-                    <button
-                      key={type}
-                      type="button"
-                      onClick={() => handleImagePress(item)}
-                      className={`w-full min-w-0 overflow-hidden rounded-[15px] border bg-white text-center shadow-[0_4px_14px_rgba(28,54,92,0.08)] transition-transform duration-150 active:scale-[0.985] dark:bg-[#111827] ${
-                        selectedTemp?.id === item?.id
-                          ? "border-[#2F80EA] ring-2 ring-[#2F80EA]/20"
-                          : "border-[#E4EAF3] dark:border-[#263146]"
-                      }`}
-                      aria-label={label}
-                    >
-                      <div className="relative aspect-square w-full overflow-hidden bg-[#EAF1FB] dark:bg-[#172235]">
-                        {item?.image ? (
-                          <ImageWithSkeleton
-                            src={item.image}
-                            className="h-full w-full object-cover"
-                            alt={label}
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-[#8ABAF2] dark:text-[#5F86B4]">
-                            <ImageIcon className="h-4 w-4" strokeWidth={1.6} />
-                          </div>
-                        )}
-                        <PremiumTemplateBadge template={item} />
-                        {isNewSubtype(item) ? <NewBadge lower={isPremiumTemplate(item)} /> : null}
-                      </div>
-                      <div className="flex h-[27px] items-center px-2">
-                        <AutoScrollCardLabel label={label} />
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </section>
-          )}
-        </div>
-      )}
+      <TemplateRows templates={templates} searchQuery={searchQuery}
+        selectedTemp={selectedTemp} actions={actions} />
 
       {profileModalPending && (
         <CreateProfileModal

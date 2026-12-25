@@ -10,7 +10,7 @@ header[data-ml-holiday-pinned] {
 [data-ml-holiday-sky] {
   isolation: isolate;
   background: url('./holidayLights.svg') center top / 100% 100% no-repeat,
-              linear-gradient(#206dd7,#2f80ea 94%);
+              var(--app-theme-primary, var(--accent, #2f80ea));
 }
 /* Keep the search row height stable when Home changes to compact mode. */
 header[data-ml-holiday-pinned] > [data-ml-holiday-sky],

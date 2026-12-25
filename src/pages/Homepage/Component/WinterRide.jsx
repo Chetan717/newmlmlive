@@ -19,10 +19,11 @@ function placeBanner(anchor, slot) {
 
   // Scope to Home's own header. The app can keep other routes mounted here.
   const root = anchor.closest(".flex.min-h-full.w-full.flex-col, .flex.flex-col.w-full.gap-3.relative") || scroll;
-  const search = root.querySelector(
+  const homeHeader = root.querySelector(":scope > header");
+  const search = homeHeader ? null : root.querySelector(
     'button[aria-label*="search" i],a[href="/search"],input[placeholder^="Search templates" i],input[type="search"],[role="search"]'
   );
-  const header = search?.closest("header") || root.querySelector(":scope > header") ||
+  const header = homeHeader || search?.closest("header") ||
     scroll.parentElement?.querySelector(":scope > header");
   const inside = header && scroll.contains(header);
   const row = inside ? header.firstElementChild : null;
@@ -58,15 +59,17 @@ function placeBanner(anchor, slot) {
   const previousPadding = scroll.style.scrollPaddingTop;
   function measure() {
     const extra = inline?.offsetHeight || 0;
-    if (inline) slot.style.setProperty("--ml-search-height", extra + "px");
     const height = pin.offsetHeight + extra;
-    if (height > 0) scroll.style.scrollPaddingTop = (height + 16) + "px";
+    if (!height) return;
+    syncGlass();
+    if (inline) slot.style.setProperty("--ml-search-height", extra + "px");
+    scroll.style.scrollPaddingTop = (height + 16) + "px";
   }
   const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
   observer?.observe(pin);
   if (inline) observer?.observe(inline, { box: "border-box" });
-  measure();
-  syncGlass();
+  // ResizeObserver sends an initial report after layout, before paint.
+  if (!observer) measure();
   scroll.addEventListener("scroll", syncGlass, { passive: true });
   return () => {
     scroll.removeEventListener("scroll", syncGlass);

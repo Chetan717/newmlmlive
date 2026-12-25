@@ -19,12 +19,6 @@ function displayTitle(item, index) {
 
 export default function Carosel() {
   const { pathname } = useLocation();
-  const [visible, setVisible] = useState(() => !document.hidden);
-  useEffect(() => {
-    const sync = () => setVisible(!document.hidden);
-    document.addEventListener("visibilitychange", sync);
-    return () => document.removeEventListener("visibilitychange", sync);
-  }, []);
   const { setSelType } = useGeneralData();
   const { selectedCompany } = useSelectedCompany();
   const [slides, setSlides] = useState([]);
@@ -80,24 +74,20 @@ export default function Carosel() {
     navigate("/alltemp");
   };
 
-  const handleScroll = () => {
-    const container = sliderRef.current;
-    if (!container) return;
-    const children = Array.from(container.children);
-    if (!children.length) return;
-
-    const viewportCenter = container.scrollLeft + container.clientWidth / 2;
-    let nearestIndex = 0;
-    let nearestDistance = Number.POSITIVE_INFINITY;
-    children.forEach((child, index) => {
-      const center = child.offsetLeft + child.offsetWidth / 2;
-      const distance = Math.abs(center - viewportCenter);
-      if (distance < nearestDistance) {
-        nearestDistance = distance;
-        nearestIndex = index;
-      }
-    });
-    setActiveIndex(nearestIndex);
+  // Each slide is a full viewport wide with a uniform gap. Estimate the
+  // stride from the total range so a swipe never measures individual cards.
+  const handleScroll = (event) => {
+    const container = event.currentTarget;
+    const count = container.childElementCount;
+    if (count < 2 || pathname !== "/") return;
+    const range = container.scrollWidth - container.clientWidth;
+    if (range <= 0) return;
+    const index = Math.min(count - 1, Math.max(0,
+      Math.round(container.scrollLeft * (count - 1) / range)));
+    if (index !== activeIndexRef.current) {
+      activeIndexRef.current = index;
+      setActiveIndex(index);
+    }
   };
 
   const dynamicSlides = slides.length
@@ -116,37 +106,54 @@ export default function Carosel() {
   const renderSlides = dynamicSlides;
 
   useEffect(() => {
-    activeIndexRef.current = activeIndex;
-  }, [activeIndex]);
-
-  useEffect(() => {
     activeIndexRef.current = 0;
     setActiveIndex(0);
     sliderRef.current?.scrollTo?.({ left: 0, behavior: "auto" });
   }, [renderSlides.length]);
 
   useEffect(() => {
-    if (!visible || pathname !== "/" || loading || renderSlides.length < 3 || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return undefined;
-
-    const timer = window.setInterval(() => {
-      if (interactionRef.current) return;
-      const container = sliderRef.current;
-      if (!container) return;
-      const children = Array.from(container.children);
-      if (!children.length) return;
-
-      const nextIndex = (activeIndexRef.current + 1) % children.length;
-      const target = children[nextIndex];
-      container.scrollTo({
-        left: target.offsetLeft - container.offsetLeft,
-        behavior: "smooth",
-      });
-      activeIndexRef.current = nextIndex;
-      setActiveIndex(nextIndex);
-    }, 6000);
-
-    return () => window.clearInterval(timer);
-  }, [loading, renderSlides.length, visible, pathname]);
+    const container = sliderRef.current;
+    if (!container || pathname !== "/" || loading || renderSlides.length < 3 ||
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    let timer = null;
+    let disposed = false;
+    let visible = typeof IntersectionObserver !== "function";
+    const advance = () => {
+      if (interactionRef.current || document.hidden || !visible) return;
+      const count = container.childElementCount;
+      if (count < 3 || !container.clientWidth) return;
+      const next = (activeIndexRef.current + 1) % count;
+      const stride = (container.scrollWidth - container.clientWidth) / (count - 1);
+      container.scrollTo({ left: next * stride, behavior: "smooth" });
+      activeIndexRef.current = next;
+      setActiveIndex(next);
+    };
+    const sync = () => {
+      if (disposed) return;
+      if (visible && !document.hidden) {
+        if (timer === null) timer = window.setInterval(advance, 6000);
+      } else {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    };
+    const observer = typeof IntersectionObserver === "function"
+      ? new IntersectionObserver(([entry]) => {
+          visible = entry.isIntersecting;
+          sync();
+        })
+      : null;
+    observer?.observe(container);
+    document.addEventListener("visibilitychange", sync);
+    sync();
+    return () => {
+      disposed = true;
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+      window.clearInterval(timer);
+      interactionRef.current = false;
+    };
+  }, [loading, renderSlides.length, pathname]);
 
   return (
     <div className="w-full">

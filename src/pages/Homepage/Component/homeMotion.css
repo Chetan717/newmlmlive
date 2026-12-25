@@ -6,7 +6,8 @@
 }
 @supports (animation-timeline:view(inline)) {
   @media (prefers-reduced-motion:no-preference) {
-    [data-home-deck] > div > button {
+    [data-home-deck="festival"] > div > button,
+    [data-ml-row-live] [data-home-deck] > div > button {
       transition-property:background-color,border-color;
       animation:ml-turn auto linear both;
       animation-timeline:view(inline);
@@ -96,4 +97,30 @@
   object-fit:contain;
   object-position:center;
   border-radius:inherit;
+}
+
+
+/* Keep native swiping on every row. Reserve animation layers for nearby rows. */
+[data-ml-rows] > section:not([data-ml-row-live]) .scroll-gpu {
+  transform:none;
+  will-change:auto;
+}
+[data-ml-rows] > section:not([data-ml-row-live]) .shimmer-bar {
+  animation-play-state:paused;
+}
+[data-ml-rows] > section:not([data-ml-row-live]) .animate-ping {animation:none}
+[data-ml-label] > .template-card-news-ticker {
+  display:flex;
+  width:max-content;
+  margin-inline:auto;
+}
+[data-ml-label] .ml-label-copy {display:none}
+@media (prefers-reduced-motion:no-preference) {
+  [data-ml-row-live] [data-ml-overflow] > .template-card-news-ticker {
+    animation:templateCardNewsTicker 6s linear infinite;
+  }
+  [data-ml-row-live] [data-ml-overflow] .template-card-news-ticker > span {
+    margin-right:1.25rem;
+  }
+  [data-ml-row-live] [data-ml-overflow] .ml-label-copy {display:block}
 }
