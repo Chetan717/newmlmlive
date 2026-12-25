@@ -1,22 +1,82 @@
-/* Decorative sky behind the existing controls, without changing their listeners. */
-.ml-holiday-relative {position:relative}
-.ml-holiday-search {
-  isolation:isolate;
-  background-color:#2f80ea;
+/* Both controls and the holiday artwork share HomeHero's sticky box. */
+header[data-ml-holiday-pinned] {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  flex: none;
+  overflow: visible;
+  background: transparent;
 }
-.ml-holiday-search::before {
-  content:"";pointer-events:none;position:absolute;z-index:-1;
-  left:var(--ml-x,0px);width:var(--ml-width,100%);
-  top:0;bottom:calc(-1px - var(--ml-space,0px));
-  background:
-    url('./holidayLights.svg') center top / 100% 100% no-repeat,
-    linear-gradient(#206dd7,#2f80ea 94%);
+[data-ml-holiday-sky] {
+  isolation: isolate;
+  background: url('./holidayLights.svg') center top / 100% 100% no-repeat,
+              linear-gradient(#206dd7,#2f80ea 94%);
 }
-.ml-holiday-search input {background-color:#fff;color:#1c365c}
-[data-holiday-header] .ml-winter {aspect-ratio:800 / 244}
+/* Keep the search row height stable when Home changes to compact mode. */
+header[data-ml-holiday-pinned] > [data-ml-holiday-sky],
+[data-ml-holiday-inline].transition-all {
+  padding-block: 16px;
+}
+[data-holiday-header] {
+  position: relative;
+  flex: none;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background: linear-gradient(#2f80ea 0%,#419aff 58%,#e3f7ff 100%);
+}
+[data-ml-holiday-inline] {position:sticky;top:0;z-index:40}
+[data-ml-holiday-inline] input {background:#fff;color:#1c365c}
+.gap-3 > [data-ml-holiday-inline] {margin-bottom:calc(-1 * var(--spacing, .25rem) * 3)}
+[data-ml-holiday-inline] + [data-holiday-header],
+.layout-scroll-container > [data-holiday-header],
+.mlm-main-scroll-container > [data-holiday-header] {
+  position: sticky;
+  top: var(--ml-search-height,0px);
+  z-index: 39;
+}
+[data-holiday-header] .ml-winter {
+  aspect-ratio: 800 / 244;
+  max-width: min(100%, 100vh);
+  margin-inline: auto !important;
+}
 [data-holiday-header] .ml-winter .ml-ride {width:50%;left:44%;top:9%}
 [data-holiday-header] .ml-winter .ml-wish {
   font-size:8.45cqw;padding:1% 4% 2% 0;
   background:radial-gradient(ellipse at 38% 51%,#1263caca,transparent 73%);
 }
 [data-holiday-header] .ml-winter .ml-wish span {font-size:3cqw}
+
+/* Only the narrow edge samples the moving content. Never blur text or controls. */
+[data-holiday-header]::after {
+  content:"";
+  pointer-events:none;
+  position:absolute;
+  inset:100% 0 auto;
+  height:22px;
+  opacity:0;
+  background:linear-gradient(to bottom, #e3f7fff0, #d5e8fe99 38%, #83adcb00);
+  transition:opacity 170ms ease-out;
+}
+[data-holiday-header][data-scrolled]::after {opacity:1}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  [data-holiday-header]::after {
+    background:linear-gradient(to bottom,#e3f7fff5,#e4f2ff70 50%,#c2dcff00);
+    -webkit-mask-image:linear-gradient(#000 0%,#000c 35%,transparent 100%);
+    mask-image:linear-gradient(#000 0%,#000c 35%,transparent 100%);
+  }
+  [data-holiday-header][data-scrolled]::after {
+    -webkit-backdrop-filter:blur(8px) saturate(120%);
+    backdrop-filter:blur(8px) saturate(120%);
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  [data-holiday-header]::after {transition:none}
+}
+@media (prefers-reduced-transparency:reduce) {
+  [data-holiday-header][data-scrolled]::after {
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+    background:linear-gradient(#e3f7ff,transparent);
+  }
+}
