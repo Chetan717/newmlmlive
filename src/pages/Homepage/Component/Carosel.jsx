@@ -1,4 +1,3 @@
-import WinterRide from "./WinterRide";
 import "./homeMotion.css";
 import PremiumTemplateBadge from "../../../components/PremiumTemplateBadge";
 import React, { useEffect, useRef, useState } from "react";
@@ -151,7 +150,6 @@ export default function Carosel() {
 
   return (
     <div className="w-full">
-      <WinterRide />
       <div
         ref={sliderRef}
         onScroll={handleScroll}

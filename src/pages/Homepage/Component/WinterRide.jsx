@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import React, { memo, useEffect, useRef, useState } from "react";
 import { christmas } from "./christmas";
 import sky from "./winterSky.svg";
@@ -13,6 +14,7 @@ function inSeason() {
 export default memo(function WinterRide() {
   const [shown, setShown] = useState(inSeason);
   const banner = useRef(null);
+  const snow = useRef(null);
   useEffect(() => {
     if (!christmas.enabled || !(start < end)) return;
     let timer;
@@ -33,7 +35,10 @@ export default memo(function WinterRide() {
     const el = banner.current;
     if (!shown || !el) return;
     let onScreen = true;
-    const update = () => el.classList.toggle("ride-paused", !onScreen || document.hidden);
+    const update = () => {
+      el.classList.toggle("ride-paused", !onScreen || document.hidden);
+      snow.current?.classList.toggle("snow-paused", document.hidden);
+    };
     const observer = typeof IntersectionObserver === "function" && new IntersectionObserver(([entry]) => {
       onScreen = entry.isIntersecting;
       update();
@@ -48,11 +53,15 @@ export default memo(function WinterRide() {
   }, [shown]);
   if (!shown) return null;
   return (
+    <>
+    {typeof document !== "undefined" && createPortal(
+      <div ref={snow} aria-hidden="true" className="ml-live-snow" />, document.body
+    )}
     <div ref={banner} className="ml-winter" role="img" aria-label="Merry Christmas from MLMLIVE">
       <img className="ml-sky" src={sky} alt="" />
-      <div className="ml-flakes" />
       <img className="ml-ride" src={sleigh} alt="" />
       <div className="ml-wish"><span>✦ &nbsp; M E R R Y &nbsp; ✦</span>Christmas</div>
     </div>
+    </>
   );
 });

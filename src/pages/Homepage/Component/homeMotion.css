@@ -2,7 +2,7 @@
 [data-home-deck] {container-type:inline-size;overscroll-behavior-x:contain}
 [data-home-deck] > div > button {
   width:clamp(118px,36cqw,185px);
-  scroll-snap-align:center;
+  scroll-snap-align:start;
 }
 @supports (animation-timeline:view(inline)) {
   @media (prefers-reduced-motion:no-preference) {
@@ -14,25 +14,21 @@
     [data-home-hero="slide"] {animation-name:ml-hero-turn}
   }
 }
+/* view(inline) progresses from the right edge to the left in the LTR home rails. */
 @keyframes ml-turn {
   0% {transform:perspective(360px) translateX(15%) rotateY(64deg) scale(.87)}
   14% {transform:perspective(360px) translateX(5%) rotateY(36deg) scale(.94)}
-  28%,72% {transform:perspective(360px) translateX(0) rotateY(0) scale(1)}
-  86% {transform:perspective(360px) translateX(-5%) rotateY(-36deg) scale(.94)}
-  100% {transform:perspective(360px) translateX(-15%) rotateY(-64deg) scale(.87)}
+  28%,100% {transform:none}
 }
 @keyframes ml-hero-turn {
   from {transform:perspective(900px) rotateY(32deg) scale(.92)}
-  50% {transform:perspective(900px) rotateY(0) scale(1)}
-  to {transform:perspective(900px) rotateY(-32deg) scale(.92)}
+  50%,100% {transform:none}
 }
-.ml-winter {position:relative;isolation:isolate;overflow:hidden;pointer-events:none;user-select:none;container-type:inline-size;background:#091937;border-radius:16px;margin-bottom:10px;aspect-ratio:4/1}
+.ml-winter {position:relative;isolation:isolate;overflow:hidden;pointer-events:none;user-select:none;container-type:inline-size;background:#091937;border-radius:16px;margin-bottom:16px;aspect-ratio:4/1}
 .ml-winter .ml-sky {position:absolute;width:100%;height:100%;inset:0}
 .ml-wish {position:absolute;inset:0 auto 0 0;width:48%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 5% 2% 0;background:linear-gradient(90deg,#081830bf,#08183065 77%,transparent);font:italic bold 8cqw/1 Georgia,serif;letter-spacing:-.045em;color:#fff2c1;text-shadow:0 2px 3px #031532}
 .ml-wish span {font:700 2.75cqw/1.7 system-ui,sans-serif;color:#ffcd75;letter-spacing:.18em}
 .ml-winter .ml-ride {position:absolute;width:47%;height:auto;top:4%;left:46%;animation:ml-flight 10s linear infinite}
-.ml-flakes {position:absolute;inset:-40px -16px 0 0;background:radial-gradient(circle at 12px 8px,#fff 1px,transparent 1.4px),radial-gradient(circle at 44px 28px,#fffd 0.6px,transparent 1px);background-size:66px 40px;animation:ml-flurry 4s linear infinite;opacity:.72}
-@keyframes ml-flurry {to{transform:translate3d(-16px,40px,0)}}
 @keyframes ml-flight {
   0%,100% {transform:translate3d(0,0,0) rotate(-3deg)}
   28% {transform:translate3d(14%,6%,0) rotate(2deg)}
@@ -44,5 +40,27 @@
 }
 .ml-winter.ride-paused > * {animation-play-state:paused}
 @media (prefers-reduced-motion:reduce) {
- .ml-winter .ml-ride, .ml-winter .ml-flakes {animation:none}
+ .ml-winter .ml-ride, .ml-live-snow {animation:none}
 }
+
+.ml-live-snow {
+  position:fixed;inset:0;overflow:hidden;z-index:35;
+  pointer-events:none!important;user-select:none;contain:strict;
+}
+.ml-live-snow::before,.ml-live-snow::after{
+  content:"";position:absolute;inset:-210px -32px 0;pointer-events:none;
+  background-image:
+    radial-gradient(circle at 24px 28px,#fff 1.2px,#b3ddffb8 1.7px,transparent 2.3px),
+    radial-gradient(circle at 96px 87px,#fff 1.7px,#a5d5fa94 2.1px,transparent 3px),
+    radial-gradient(circle at 137px 168px,#ebf6ff 1px,#97c7f194 1.5px,transparent 2px),
+    radial-gradient(circle at 46px 137px,#fff 1.5px,#89bcf288 2px,transparent 2.7px);
+  background-size:168px 210px;animation:ml-screen-fall 5.6s linear infinite
+}
+.ml-live-snow::after{background-position:71px 96px;opacity:.68;animation-duration:9s;animation-delay:-4s}
+@keyframes ml-screen-fall{
+  0%{transform:translate3d(0,0,0)}
+  50%{transform:translate3d(18px,105px,0)}
+  100%{transform:translate3d(0,210px,0)}
+}
+.ml-live-snow.snow-paused::before,.ml-live-snow.snow-paused::after{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){.ml-live-snow{display:none}}

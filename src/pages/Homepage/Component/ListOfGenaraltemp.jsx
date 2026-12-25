@@ -1,3 +1,4 @@
+import WinterRide from "./WinterRide";
 import TemplatePreview from "../../../components/TemplatePreview";
 import PremiumTemplateBadge from "../../../components/PremiumTemplateBadge";
 import { isPremiumTemplate } from "../../../utils/templatePremium.js";
@@ -430,6 +431,7 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
 
   return (
     <div className="flex w-full flex-col pb-[14px]">
+      <WinterRide />
       <AppPopup
         onTemplateSelect={handleImagePress}
         blocked={Boolean(profileModalPending)}
