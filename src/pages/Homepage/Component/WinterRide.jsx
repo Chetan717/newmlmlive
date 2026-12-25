@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import React, { memo, useEffect, useRef, useState } from "react";
+import React, { memo, useLayoutEffect, useEffect, useRef, useState } from "react";
 import { christmas } from "./christmas";
 import sky from "./winterSky.svg";
 import sleigh from "./sleigh.svg";
@@ -13,6 +13,18 @@ function inSeason() {
 
 export default memo(function WinterRide() {
   const [shown, setShown] = useState(inSeason);
+  const anchor = useRef(null);
+  const [slot] = useState(() => typeof document === "undefined" ? null : document.createElement("div"));
+  useLayoutEffect(() => {
+    if (!shown || !slot) return;
+    // Keep the decoration in normal scroll flow, immediately below the app header.
+    const scroll = anchor.current?.closest(".layout-scroll-container, .mlm-main-scroll-container");
+    if (!scroll) return;
+    slot.dataset.holidayHeader = "true";
+    slot.style.cssText = "box-sizing:border-box;width:100%;max-width:680px;margin:0 auto;padding:6px 12px 0;flex:none";
+    scroll.prepend(slot);
+    return () => slot.remove();
+  }, [slot, shown]);
   const banner = useRef(null);
   const snow = useRef(null);
   useEffect(() => {
@@ -57,11 +69,13 @@ export default memo(function WinterRide() {
     {typeof document !== "undefined" && createPortal(
       <div ref={snow} aria-hidden="true" className="ml-live-snow" />, document.body
     )}
-    <div ref={banner} className="ml-winter" role="img" aria-label="Merry Christmas from MLMLIVE">
+    <span hidden ref={anchor} />
+    {slot && createPortal(
+    <div ref={banner} style={{marginBottom:0}} className="ml-winter" role="img" aria-label="Happy Christmas from MLMLIVE">
       <img className="ml-sky" src={sky} alt="" />
       <img className="ml-ride" src={sleigh} alt="" />
-      <div className="ml-wish"><span>✦ &nbsp; M E R R Y &nbsp; ✦</span>Christmas</div>
-    </div>
+      <div className="ml-wish"><span>✦ &nbsp; H A P P Y &nbsp; ✦</span>Christmas</div>
+    </div>, slot)}
     </>
   );
 });
