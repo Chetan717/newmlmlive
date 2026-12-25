@@ -1,0 +1,22 @@
+/* Decorative sky behind the existing controls, without changing their listeners. */
+.ml-holiday-relative {position:relative}
+.ml-holiday-search {
+  isolation:isolate;
+  background-color:#2f80ea;
+}
+.ml-holiday-search::before {
+  content:"";pointer-events:none;position:absolute;z-index:-1;
+  left:var(--ml-x,0px);width:var(--ml-width,100%);
+  top:0;bottom:calc(-1px - var(--ml-space,0px));
+  background:
+    url('./holidayLights.svg') center top / 100% 100% no-repeat,
+    linear-gradient(#206dd7,#2f80ea 94%);
+}
+.ml-holiday-search input {background-color:#fff;color:#1c365c}
+[data-holiday-header] .ml-winter {aspect-ratio:800 / 244}
+[data-holiday-header] .ml-winter .ml-ride {width:50%;left:44%;top:9%}
+[data-holiday-header] .ml-winter .ml-wish {
+  font-size:8.45cqw;padding:1% 4% 2% 0;
+  background:radial-gradient(ellipse at 38% 51%,#1263caca,transparent 73%);
+}
+[data-holiday-header] .ml-winter .ml-wish span {font-size:3cqw}
