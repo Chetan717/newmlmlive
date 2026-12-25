@@ -21,8 +21,11 @@ export default memo(function WinterRide() {
     const scroll = anchor.current?.closest(".layout-scroll-container, .mlm-main-scroll-container");
     if (!scroll) return;
     slot.dataset.holidayHeader = "true";
-    slot.style.cssText = "box-sizing:border-box;width:100%;max-width:680px;margin:0 auto;padding:6px 12px 0;flex:none";
-    scroll.prepend(slot);
+    slot.style.cssText = "box-sizing:border-box;width:100%;max-width:680px;margin:0 auto;padding:4px 12px 6px;flex:none";
+    // Some shells place the header inside the scroll container.
+    const header = scroll.querySelector(":scope > header");
+    if (header) header.after(slot);
+    else scroll.prepend(slot);
     return () => slot.remove();
   }, [slot, shown]);
   const banner = useRef(null);

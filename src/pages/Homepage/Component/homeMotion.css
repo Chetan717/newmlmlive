@@ -6,28 +6,23 @@
 }
 @supports (animation-timeline:view(inline)) {
   @media (prefers-reduced-motion:no-preference) {
-    [data-home-deck] > div > button, [data-home-hero="slide"] {
+    [data-home-deck] > div > button {
       transition-property:background-color,border-color;
       animation:ml-turn auto linear both;
       animation-timeline:view(inline);
     }
-    [data-home-hero="slide"] {animation-name:ml-hero-turn}
   }
 }
 /* view(inline) progresses from the right edge to the left in the LTR home rails. */
 @keyframes ml-turn {
-  0% {transform:perspective(360px) translateX(15%) rotateY(64deg) scale(.87)}
-  14% {transform:perspective(360px) translateX(5%) rotateY(36deg) scale(.94)}
-  28%,100% {transform:none}
+  0%,72% {transform:none}
+  86% {transform:perspective(360px) translateX(-5%) rotateY(-36deg) scale(.94)}
+  100% {transform:perspective(360px) translateX(-15%) rotateY(-64deg) scale(.87)}
 }
-@keyframes ml-hero-turn {
-  from {transform:perspective(900px) rotateY(32deg) scale(.92)}
-  50%,100% {transform:none}
-}
-.ml-winter {position:relative;isolation:isolate;overflow:hidden;pointer-events:none;user-select:none;container-type:inline-size;background:#091937;border-radius:16px;margin-bottom:16px;aspect-ratio:4/1}
+.ml-winter {position:relative;isolation:isolate;overflow:hidden;pointer-events:none;user-select:none;container-type:inline-size;background:var(--accent,#2F80EA);border-radius:16px;margin-bottom:16px;aspect-ratio:4/1}
 .ml-winter .ml-sky {position:absolute;width:100%;height:100%;inset:0}
-.ml-wish {position:absolute;inset:0 auto 0 0;width:48%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 5% 2% 0;background:linear-gradient(90deg,#081830bf,#08183065 77%,transparent);font:italic bold 8cqw/1 Georgia,serif;letter-spacing:-.045em;color:#fff2c1;text-shadow:0 2px 3px #031532}
-.ml-wish span {font:700 2.75cqw/1.7 system-ui,sans-serif;color:#ffcd75;letter-spacing:.18em}
+.ml-wish {position:absolute;inset:0 auto 0 0;width:48%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 5% 2% 0;background:linear-gradient(90deg,#1467d9c2,#2f80ea70 77%,transparent);font:italic bold 8cqw/1 Georgia,serif;letter-spacing:-.045em;color:#fff;text-shadow:0 2px 3px #155ebc}
+.ml-wish span {font:700 2.75cqw/1.7 system-ui,sans-serif;color:#fff3b2;letter-spacing:.18em}
 .ml-winter .ml-ride {position:absolute;width:47%;height:auto;top:4%;left:46%;animation:ml-flight 10s linear infinite}
 @keyframes ml-flight {
   0%,100% {transform:translate3d(0,0,0) rotate(-3deg)}
@@ -64,3 +59,40 @@
 }
 .ml-live-snow.snow-paused::before,.ml-live-snow.snow-paused::after{animation-play-state:paused}
 @media(prefers-reduced-motion:reduce){.ml-live-snow{display:none}}
+
+/* Today Trending only. Keep each snap target flat and independent of intrinsic image width.
+   This also covers the one/two-slide case, which has no data-home-hero attribute. */
+.hide-scrollbar.flex.w-full.snap-x.snap-mandatory.gap-2.overflow-x-auto.scroll-smooth {
+  min-width:0;
+  max-width:100%;
+  align-items:flex-start;
+  scroll-padding-inline:0;
+}
+.hide-scrollbar.snap-x.gap-2 > button.snap-center[class~="aspect-[1.9/1]"] {
+  box-sizing:border-box;
+  position:relative;
+  flex:0 0 100%;
+  min-width:0;
+  max-width:100%;
+  width:100%;
+  height:auto;
+  aspect-ratio:1.9 / 1;
+  padding:0;
+  margin:0;
+  border-radius:0;
+  border:0;
+  scroll-snap-align:start;
+  animation:none;
+  transform:none;
+  scale:1;
+}
+.hide-scrollbar.snap-x.gap-2 > button.snap-center[class~="aspect-[1.9/1]"] > img {
+  position:absolute;
+  inset:0;
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  object-position:center;
+  border-radius:0;
+}
