@@ -17,16 +17,40 @@ export default memo(function WinterRide() {
   const [slot] = useState(() => typeof document === "undefined" ? null : document.createElement("div"));
   useLayoutEffect(() => {
     if (!shown || !slot) return;
-    // Keep the decoration in normal scroll flow, immediately below the app header.
-    const scroll = anchor.current?.closest(".layout-scroll-container, .mlm-main-scroll-container");
-    if (!scroll) return;
+    const home = anchor.current?.closest(".layout-scroll-container, .mlm-main-scroll-container");
+    if (!home) return;
+    const root = anchor.current.closest(".flex.flex-col.w-full.gap-3.relative") || home;
+    const field = root.querySelector('input[placeholder="Search templates..."],input[type="search"],input[type="text"],button[aria-label*="search" i],a[href="/search"]');
+    let search = field?.closest(".px-1") || field;
+    if (search && !field.closest(".px-1")) {
+      while (search.parentElement && search.parentElement !== root && !search.parentElement.contains(anchor.current)) {
+        search = search.parentElement;
+      }
+    }
     slot.dataset.holidayHeader = "true";
-    slot.style.cssText = "box-sizing:border-box;width:100%;max-width:680px;margin:0 auto;padding:4px 12px 6px;flex:none";
-    // Some shells place the header inside the scroll container.
-    const header = scroll.querySelector(":scope > header");
-    if (header) header.after(slot);
-    else scroll.prepend(slot);
-    return () => slot.remove();
+    slot.style.cssText = "box-sizing:border-box;align-self:flex-start;flex:none;max-width:none;padding:0;margin:0;width:100%";
+    if (search && !search.contains(anchor.current)) search.after(slot);
+    else anchor.current.before(slot);
+    // Use the actual scroll viewport, excluding the desktop sidebar and scrollbar.
+    function fit() {
+      const viewport = home.getBoundingClientRect();
+      const offset = slot.getBoundingClientRect().left - (parseFloat(slot.style.marginLeft) || 0);
+      const left = viewport.left + home.clientLeft - offset;
+      slot.style.width = home.clientWidth + "px";
+      slot.style.marginLeft = left + "px";
+    }
+    fit();
+    const observer = typeof ResizeObserver === "function" && new ResizeObserver(fit);
+    if (observer) {
+      observer.observe(home);
+      if (slot.parentElement !== home) observer.observe(slot.parentElement);
+    }
+    window.addEventListener("resize", fit);
+    return () => {
+      window.removeEventListener("resize", fit);
+      if (observer) observer.disconnect();
+      slot.remove();
+    };
   }, [slot, shown]);
   const banner = useRef(null);
   const snow = useRef(null);
@@ -74,7 +98,7 @@ export default memo(function WinterRide() {
     )}
     <span hidden ref={anchor} />
     {slot && createPortal(
-    <div ref={banner} style={{marginBottom:0}} className="ml-winter" role="img" aria-label="Happy Christmas from MLMLIVE">
+    <div ref={banner} style={{margin:0,borderRadius:0,width:"100%"}} className="ml-winter" role="img" aria-label="Happy Christmas from MLMLIVE">
       <img className="ml-sky" src={sky} alt="" />
       <img className="ml-ride" src={sleigh} alt="" />
       <div className="ml-wish"><span>✦ &nbsp; H A P P Y &nbsp; ✦</span>Christmas</div>
