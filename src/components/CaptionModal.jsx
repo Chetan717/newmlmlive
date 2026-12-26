@@ -11,19 +11,23 @@ export default function CaptionModal({
   achieverInfo,
   companyName,
 }) {
-  const [copyIssue, setCopyIssue] = useState(false);
   const [activeCat, setActiveCat] = useState(categories[0]?.id || "");
   const [copiedId, setCopiedId] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
 
   const currentPosts = categories.find((c) => c.id === activeCat)?.posts || [];
 
+  const rankSignature = achieverInfo?.selectType === "Rank_Promotion_B"
+    ? [achieverInfo.fromwish, achieverInfo.formdesignation,
+        achieverInfo.formmobile && `MOB NO. : ${achieverInfo.formmobile}`].filter(Boolean).join("\n")
+    : `${achieverInfo?.fromwish}\n${achieverInfo?.formdesignation}\nMOB NO. : ${achieverInfo?.formmobile}`;
+
   const achieverLine = achieverInfo?.name
     ? [
         isBonanzaFlowType(achieverInfo?.selectType)
           ? `Congratulations to ${achieverInfo.name} from ${achieverInfo.city} for achieving the company ${achieverInfo.rankname} ${achieverInfo?.selectType === "Domestic_Trip" ? "DOMESTIC TRIP" : "BONANZA"}. \n\nBEST WISHES FROM \n${achieverInfo.fromwish}\n${achieverInfo.formdesignation}\n ${`MOB NO. : ${achieverInfo.formmobile}`}\n`
           : isRankPromotionType(achieverInfo?.selectType)
-            ? `Congratulations to ${achieverInfo.name} from ${achieverInfo.city} for achieving the company ${achieverInfo.rankname} RANK and earning ${achieverInfo.amount}. \n\nBEST WISHES FROM \n ${achieverInfo.fromwish}\n${achieverInfo.formdesignation}\n${`MOB NO. : ${achieverInfo.formmobile}`}\n`
+            ? `Congratulations to ${achieverInfo.name} from ${achieverInfo.city} for achieving the company ${achieverInfo.rankname} RANK and earning ${achieverInfo.amount}. \n\nBEST WISHES FROM \n ${rankSignature}\n`
             : null,
       ]
         .filter(Boolean)
@@ -39,7 +43,6 @@ export default function CaptionModal({
 
   const handleCopy = useCallback(
     async (post) => {
-      setCopyIssue(false);
       const text = buildFullText(post);
       try {
         await navigator.clipboard.writeText(text);
@@ -51,10 +54,8 @@ export default function CaptionModal({
         document.body.appendChild(ta);
         ta.focus();
         ta.select();
-        let copied = false;
-        try { copied = document.execCommand("copy"); } catch { /* Manual selection is available. */ }
+        document.execCommand("copy");
         document.body.removeChild(ta);
-        if (!copied) { setCopiedId(null); setExpandedId(post.id + activeCat); setCopyIssue(true); return; }
       }
       setCopiedId(post.id + activeCat);
       setTimeout(() => setCopiedId(null), 2000);
@@ -278,7 +279,7 @@ export default function CaptionModal({
         {/* ── Footer ── */}
         <div className="px-5 pt-3 pb-5 flex-shrink-0 border-t border-border">
           <p className="text-xs text-muted-foreground text-center mb-3">
-            {copyIssue ? "Select the caption text and copy it manually." : "Copy your caption above, then download your design."}
+            Copy your caption above, then download your design.
           </p>
           <button
             onClick={handleDownload}

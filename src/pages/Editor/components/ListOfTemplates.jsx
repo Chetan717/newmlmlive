@@ -1,3 +1,4 @@
+import RankBPicker from "./RankBPicker";
 import PremiumTemplateBadge from "../../../components/PremiumTemplateBadge";
 import { isPremiumTemplate } from "../../../utils/templatePremium.js";
 import React, {
@@ -32,7 +33,7 @@ import {
   fetchTemplateCatalogById,
 } from "../../Homepage/Component/Services/templateCdnService";
 import {
-  readSelectedSeed,
+  EDITOR_TEMPLATE_SEED_KEY,
   getEditorGraphicSelectionKey,
 } from "../../../utils/editorTemplateSelection";
 import {
@@ -69,7 +70,6 @@ function preloadCanvasAsset(item) {
   if (
     !src ||
     item?.backgroundVideoUrl ||
-    item?.videoUrl ||
     _preloadedCanvasAssets.has(src) ||
     _preloadingCanvasAssets.has(src)
   ) {
@@ -93,8 +93,13 @@ function preloadCanvasAsset(item) {
 
 function readEditorTemplateSeed({ type, subType, mainType, companyId, templateId, refresh }) {
   try {
-    const seed = readSelectedSeed();
-    if (!seed) return { items: [], selectedGraphicKey: "" };
+    const raw = sessionStorage.getItem(EDITOR_TEMPLATE_SEED_KEY);
+
+    if (!raw) {
+      return { items: [], selectedGraphicKey: "" };
+    }
+
+    const seed = JSON.parse(raw);
     const sameSelection = isEditorTemplateSeedForSelection(seed, {
       type,
       subType,
@@ -151,6 +156,25 @@ function getSelType() {
   }
 }
 
+function getMeetingHostMode() {
+  try {
+    const savedMeeting = localStorage.getItem("Meeting");
+    const meetingData = savedMeeting ? JSON.parse(savedMeeting) : null;
+
+    return meetingData?.hostMode || "";
+  } catch {
+    return "";
+  }
+}
+
+function getCloseFilter() {
+  try {
+    return localStorage.getItem("close_filter") || "SP";
+  } catch {
+    return "SP";
+  }
+}
+
 function cleanItem(item) {
   if (!item) return null;
 
@@ -164,7 +188,7 @@ const SHIMMER_BG = {
   animation: "shimmerSlide 1.2s ease infinite",
 };
 
-const LazyImage = React.memo(function LazyImage({ src, alt }) {
+const LazyImage = React.memo(function LazyImage({ src, alt, fit }) {
   const wrapperRef = useRef(null);
   const [realSrc, setRealSrc] = useState(null);
   const [loaded, setLoaded] = useState(false);
@@ -217,7 +241,7 @@ const LazyImage = React.memo(function LazyImage({ src, alt }) {
           decoding="async"
           onError={() => setFailed(true)}
           onLoad={() => setLoaded(true)}
-          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
+          className={`absolute inset-0 w-full h-full ${fit ? "object-contain" : "object-cover"} transition-opacity duration-200 ${
             loaded ? "opacity-100" : "opacity-0"
           }`}
         />
@@ -226,7 +250,7 @@ const LazyImage = React.memo(function LazyImage({ src, alt }) {
   );
 });
 
-function LazyVideo({ src, isSelected }) {
+function LazyVideo({ src, isSelected, fit, poster }) {
   const wrapperRef = useRef(null);
   const videoRef = useRef(null);
   const [isVisible, setIsVisible] = useState(false);
@@ -276,7 +300,8 @@ function LazyVideo({ src, isSelected }) {
         muted
         playsInline
         preload="none"
-        className="absolute inset-0 w-full h-full object-cover"
+        poster={poster || undefined}
+        className={`absolute inset-0 w-full h-full ${fit ? "object-contain" : "object-cover"}`}
       />
     </div>
   );
@@ -356,10 +381,10 @@ const Tile = React.memo(function Tile({ item, isSelected, onSelect, isVideo }) {
           : "border-transparent hover:border-[#9ec3ff]"
       }`}
     >
-      {isVideo && (item.backgroundVideoUrl || item.videoUrl) ? (
-        <LazyVideo src={item.backgroundVideoUrl || item.videoUrl} isSelected={isSelected} />
+      {isVideo && item.backgroundVideoUrl ? (
+        <LazyVideo src={item.backgroundVideoUrl} isSelected={isSelected} fit={item.rankBFormat === "reel"} poster={item.rankBFormat && item.suggestionImage} />
       ) : item.suggestionImage ? (
-        <LazyImage src={item.suggestionImage} alt="template" />
+        <LazyImage src={item.suggestionImage} alt="template" fit={item.rankBFormat === "reel"} />
       ) : (
         <div className="w-full h-full bg-[#eaf0f8] dark:bg-[#223047] flex items-center justify-center">
           <svg
@@ -447,12 +472,10 @@ export default function ListOfTemplates({
   selected,
   setSelected,
   onTabChange,
-  hostMode,
-  closingUnit,
 }) {
   const { selectedCompany } = useSelectedCompany();
 
-  const selType = useMemo(() => getSelType(), []);
+  const selType = getSelType();
   const filterCompany = normalizeEditorTemplateFilter(selectedCompany?.id);
   const filterType = normalizeEditorTemplateFilter(selType?.type);
   const rawFilterSubType = selType?.Subtype || "";
@@ -474,8 +497,11 @@ export default function ListOfTemplates({
   const [refreshRequestId, setRefreshRequestId] = useState(0);
   const [pendingSelectedKey, setPendingSelectedKey] = useState(null);
 
-  const meetingHostMode = hostMode || "";
-  const closeFilter = closingUnit || "";
+  const [meetingHostMode, setMeetingHostMode] = useState(() =>
+    getMeetingHostMode(),
+  );
+
+  const [closeFilter, setCloseFilter] = useState(() => getCloseFilter());
 
   const sentinelRef = useRef(null);
   const renderedCount = useRef(0);
@@ -484,6 +510,14 @@ export default function ListOfTemplates({
   const selectedRef = useRef(selected);
   const selectedKeyRef = useRef("");
   const selectionScopeRef = useRef("");
+  const isRankB = filterType === "Rank_Promotion_B";
+  const selectRankB = useCallback((item) => {
+    selectedKeyRef.current = item?.rankBKey || "";
+    const next = cleanItem(item);
+    selectedRef.current = next;
+    setSelected(next);
+    onTabChange?.(item?.backgroundVideoUrl ? "video" : "image");
+  }, [setSelected, onTabChange]);
 
   useEffect(() => {
     selectedRef.current = selected;
@@ -523,6 +557,24 @@ export default function ListOfTemplates({
   }, []);
 
   useEffect(() => {
+    const handleStorage = (e) => {
+      if (e.key === "Meeting") {
+        setMeetingHostMode(getMeetingHostMode());
+      }
+
+      if (e.key === "close_filter") {
+        setCloseFilter(getCloseFilter());
+      }
+    };
+
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
+  useEffect(() => {
     const finishRequestedRefresh = (error) => {
       if (pendingRefreshRef.current?.id !== refreshRequestId) return;
 
@@ -537,7 +589,6 @@ export default function ListOfTemplates({
       return;
     }
 
-    let alive = true;
     async function fetchTemplates() {
       const mainTypeLower = String(selType?.MainType || "")
         .trim()
@@ -557,16 +608,7 @@ export default function ListOfTemplates({
         companyId: filterCompanyId,
       });
 
-      const compatible = item => {
-        if (filterSubType === "CLOSING" && closeFilter && item.Filter != null && item.Filter !== "") {
-          return String(item.Filter) === String(closeFilter);
-        }
-        if (meetingHostMode && ["true","false"].includes(String(item.Filter))) {
-          return String(item.Filter) === String(meetingHostMode === "add");
-        }
-        return true;
-      };
-      const seededItems = editorSeed.items.filter(compatible);
+      const seededItems = editorSeed.items;
 
       const requestedSelectionKey =
         editorSeed.selectedGraphicKey || selType?.selectedGraphicKey || "";
@@ -579,34 +621,36 @@ export default function ListOfTemplates({
         setPendingSelectedKey(requestedSelectionKey || null);
       }
 
-      if (seededItems.length > 0 && (!selectedRef.current ||
-          findEditorItemBySelectionKey(seededItems,selectedKeyRef.current) ||
-          !compatible(selectedRef.current))) {
+      if (seededItems.length > 0) {
         setAllItems(seededItems);
 
         renderedCount.current = Math.min(BATCH_SIZE, seededItems.length);
 
         setVisibleItems(seededItems.slice(0, BATCH_SIZE));
 
-        const seededDefault =
-          findEditorItemBySelectionKey(
-            seededItems,
-            selectedKeyRef.current || requestedSelectionKey,
-          ) ||
-          seededItems.find((item) => !item.backgroundVideoUrl && !item.videoUrl) ||
-          seededItems[0];
+        if (!isRankB) {
+          const seededDefault =
+            findEditorItemBySelectionKey(
+              seededItems,
+              selectedKeyRef.current || requestedSelectionKey,
+            ) ||
+            seededItems.find((item) => !item.backgroundVideoUrl) ||
+            seededItems[0];
 
-        const nextSeeded = cleanItem(seededDefault);
+          const nextSeeded = cleanItem(seededDefault);
 
-        const nextSeededKey = getEditorGraphicSelectionKey(seededDefault);
+          const nextSeededKey = getEditorGraphicSelectionKey(seededDefault);
 
-        selectedRef.current = nextSeeded;
-        selectedKeyRef.current = nextSeededKey;
+          selectedRef.current = nextSeeded;
+          selectedKeyRef.current = nextSeededKey;
 
-        setSelected(nextSeeded);
-        setPendingSelectedKey(nextSeededKey || null);
+          setSelected(nextSeeded);
+          setPendingSelectedKey(nextSeededKey || null);
 
-        setActiveTab(seededDefault?.backgroundVideoUrl || seededDefault?.videoUrl ? "video" : "image");
+          if (seededDefault?.backgroundVideoUrl) {
+            setActiveTab("video");
+          }
+        }
 
         setLoading(false);
       }
@@ -627,12 +671,11 @@ export default function ListOfTemplates({
           : "MLM";
 
       const cacheSelectionId =
-        ["Festival", "Achievements_B"].includes(filterType) ? selType?.id || "" : "";
+        filterType === "Festival" ? selType?.id || "" : "";
 
       const cacheKey = `${filterType}__${fetchSubType}__${cacheSource}__${filterCompanyId}__${meetingHostMode}__${closeFilter}__${cacheSelectionId}`;
 
       const version = premiumLaunched ? await getTemplateCatalogVersion() : "";
-      if (!alive) return;
       const cached = _editorTemplateCache.get(cacheKey);
       const seedTemplate = seededItems[0]?._template;
       const changedTier = seedTemplate && cached?.items.some(item =>
@@ -660,21 +703,25 @@ export default function ListOfTemplates({
 
         const defaultItem =
           currentSelectedItem ||
-          filteredItems.find((i) => !i.backgroundVideoUrl && !i.videoUrl) ||
+          filteredItems.find((i) => !i.backgroundVideoUrl) ||
           filteredItems[0] ||
           null;
 
-        const nextSelected = defaultItem ? cleanItem(defaultItem) : null;
+        if (!isRankB) {
+          const nextSelected = defaultItem ? cleanItem(defaultItem) : null;
 
-        const nextSelectedKey = getEditorGraphicSelectionKey(defaultItem);
+          const nextSelectedKey = getEditorGraphicSelectionKey(defaultItem);
 
-        selectedRef.current = nextSelected;
-        selectedKeyRef.current = nextSelectedKey;
+          selectedRef.current = nextSelected;
+          selectedKeyRef.current = nextSelectedKey;
 
-        setSelected(nextSelected);
-        setPendingSelectedKey(nextSelectedKey || null);
+          setSelected(nextSelected);
+          setPendingSelectedKey(nextSelectedKey || null);
 
-        setActiveTab(defaultItem?.backgroundVideoUrl || defaultItem?.videoUrl ? "video" : "image");
+          if (defaultItem?.backgroundVideoUrl) {
+            setActiveTab("video");
+          }
+        }
 
         const firstBatch = filteredItems.slice(0, BATCH_SIZE);
 
@@ -875,10 +922,9 @@ export default function ListOfTemplates({
               );
             }
 
-            // Legacy drafts can omit MainType. This branch is for MLM
-            // templates, so a fallback must never query across companies.
-            if (!filterCompanyId) throw new Error("Select your company first.");
-            constraints.push(where("Company", "==", filterCompanyId));
+            if (filterCompanyId && selType?.MainType === "MLM") {
+              constraints.push(where("Company", "==", filterCompanyId));
+            }
 
             const q = query(
               collection(db, COLLECTIONS.MLMTEMPLATE),
@@ -903,14 +949,6 @@ export default function ListOfTemplates({
           }
         }
 
-        if (!alive) return;
-        items = items.filter(({ _template }) => {
-          const owner = _template?.Company || _template?.company;
-          return !owner || _template.MainType === "General" || owner === filterCompanyId;
-        });
-        if (filterType === "Achievements_B" && selType?.id) {
-          items = items.filter(item => String(item._template?.id) === String(selType.id));
-        }
         items.sort((a, b) => {
           const aSerial = Number(a._template?.serial ?? a.serial ?? 0);
 
@@ -922,7 +960,7 @@ export default function ListOfTemplates({
         let filteredItems = items;
 
         try {
-          if (filterSubType === "CLOSING" && closeFilter) {
+          if (filterSubType === "CLOSING") {
             filteredItems = items.filter(
               (g) => String(g.Filter) === String(closeFilter),
             );
@@ -962,7 +1000,7 @@ export default function ListOfTemplates({
         const displayItems = prepareEditorItemsForSelection(
           cachedFilteredItems,
           preferredSelectionKey,
-          [...seededItems, ...items.filter(compatible)],
+          [...seededItems, ...items],
           seededItems,
         );
 
@@ -975,37 +1013,40 @@ export default function ListOfTemplates({
 
         const defaultItem =
           currentSelectedItem ||
-          displayItems.find((i) => !i.backgroundVideoUrl && !i.videoUrl) ||
+          displayItems.find((i) => !i.backgroundVideoUrl) ||
           displayItems[0] ||
           null;
 
-        const nextSelected = defaultItem ? cleanItem(defaultItem) : null;
+        if (!isRankB) {
+          const nextSelected = defaultItem ? cleanItem(defaultItem) : null;
 
-        const nextSelectedKey = getEditorGraphicSelectionKey(defaultItem);
+          const nextSelectedKey = getEditorGraphicSelectionKey(defaultItem);
 
-        selectedRef.current = nextSelected;
-        selectedKeyRef.current = nextSelectedKey;
+          selectedRef.current = nextSelected;
+          selectedKeyRef.current = nextSelectedKey;
 
-        setSelected(nextSelected);
-        setPendingSelectedKey(nextSelectedKey || null);
+          setSelected(nextSelected);
+          setPendingSelectedKey(nextSelectedKey || null);
 
-        setActiveTab(defaultItem?.backgroundVideoUrl || defaultItem?.videoUrl ? "video" : "image");
+          if (defaultItem?.backgroundVideoUrl) {
+            setActiveTab("video");
+          }
+        }
 
         const firstBatch = displayItems.slice(0, BATCH_SIZE);
 
         setVisibleItems(firstBatch);
         renderedCount.current = firstBatch.length;
       } catch (err) {
-        if (!alive) return;
         setError("Failed to load templates. Please try again.");
         finishRequestedRefresh(err);
       } finally {
-        if (alive) { setLoading(false); finishRequestedRefresh(); }
+        setLoading(false);
+        finishRequestedRefresh();
       }
     }
 
     fetchTemplates();
-    return () => { alive = false; };
   }, [
     filterType,
     filterSubType,
@@ -1044,20 +1085,22 @@ export default function ListOfTemplates({
   );
 
   const imageItems = useMemo(() => {
-    const items = categoryItems.filter((item) => !item.backgroundVideoUrl && !item.videoUrl);
+    if (isRankB) return [];
+    const items = categoryItems.filter((item) => !item.backgroundVideoUrl);
 
     return isEverydayMoments && !categoryKey
       ? mixEverydayMomentItems(items)
       : items;
-  }, [categoryItems, categoryKey, isEverydayMoments]);
+  }, [categoryItems, categoryKey, isEverydayMoments, isRankB]);
 
   const fbVideoItems = useMemo(() => {
-    const items = categoryItems.filter((item) => !!(item.backgroundVideoUrl || item.videoUrl));
+    if (isRankB) return [];
+    const items = categoryItems.filter((item) => !!item.backgroundVideoUrl);
 
     return isEverydayMoments && !categoryKey
       ? mixEverydayMomentItems(items)
       : items;
-  }, [categoryItems, categoryKey, isEverydayMoments]);
+  }, [categoryItems, categoryKey, isEverydayMoments, isRankB]);
 
   const videoItems = useMemo(
     () => (fbVideoItems.length > 0 ? fbVideoItems : PRESET_VIDEO_ITEMS),
@@ -1068,8 +1111,6 @@ export default function ListOfTemplates({
     () => (activeTab === "video" ? videoItems : imageItems),
     [activeTab, videoItems, imageItems],
   );
-
-  useEffect(() => { onTabChange?.(activeTab); }, [activeTab, onTabChange]);
 
   const tabItemsRef = useRef(tabItems);
 
@@ -1190,19 +1231,19 @@ export default function ListOfTemplates({
 
       let nextTabItems = nextCategoryItems.filter((item) =>
         nextTab === "video"
-          ? Boolean(item.backgroundVideoUrl || item.videoUrl)
-          : !item.backgroundVideoUrl && !item.videoUrl,
+          ? Boolean(item.backgroundVideoUrl)
+          : !item.backgroundVideoUrl,
       );
 
       if (nextTabItems.length === 0 && nextCategoryItems.length > 0) {
-        nextTab = nextCategoryItems.some((item) => !item.backgroundVideoUrl && !item.videoUrl)
+        nextTab = nextCategoryItems.some((item) => !item.backgroundVideoUrl)
           ? "image"
           : "video";
 
         nextTabItems = nextCategoryItems.filter((item) =>
           nextTab === "video"
-            ? Boolean(item.backgroundVideoUrl || item.videoUrl)
-            : !item.backgroundVideoUrl && !item.videoUrl,
+            ? Boolean(item.backgroundVideoUrl)
+            : !item.backgroundVideoUrl,
         );
       }
 
@@ -1257,6 +1298,12 @@ export default function ListOfTemplates({
         ? selectedSelectionKey === getEditorGraphicSelectionKey(item)
         : selected?.id === item.id,
     [selected?.id, selectedSelectionKey],
+  );
+
+  if (isRankB) return (
+    <RankBPicker key={JSON.stringify([filterCompanyId, rawFilterSubType, selType?.id])}
+      rows={allItems} loading={loading} error={error} preferredKey={selectedKeyRef}
+      onPick={selectRankB} Tile={Tile} />
   );
 
   return (
@@ -1338,7 +1385,7 @@ export default function ListOfTemplates({
 
       <div
         data-template-scroll="true"
-        className="w-full flex-1 min-h-0 overflow-y-auto hide-scrollbar px-4 pb-6"
+        className="w-full flex-1 min-h-0 overflow-y-auto px-4 pb-6"
         style={{
           overscrollBehavior: "contain",
           WebkitOverflowScrolling: "touch",
@@ -1479,7 +1526,7 @@ export default function ListOfTemplates({
               </button>
             </div>
 
-            <div className="max-h-[62vh] space-y-2 overflow-y-auto hide-scrollbar pr-0.5">
+            <div className="max-h-[62vh] space-y-2 overflow-y-auto pr-0.5">
               {[
                 {
                   key: "",
