@@ -8,13 +8,17 @@ export default function CaptionModal({
   isOpen,
   onClose,
   onDownload,
+  designOptions, designKey, downloadBlocked = false,
   achieverInfo,
   companyName,
 }) {
-  const [activeCat, setActiveCat] = useState(categories[0]?.id || "");
+  const [activeCat, setActiveCat] = useState(() => (
+    designOptions ? categories.find(c => c.id === "shayari")?.id : null
+  ) || categories[0]?.id || "");
   const [copiedId, setCopiedId] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
 
+  React.useEffect(()=>{setCopiedId(null);},[designKey]);
   const currentPosts = categories.find((c) => c.id === activeCat)?.posts || [];
 
   const rankSignature = achieverInfo?.selectType === "Rank_Promotion_B"
@@ -51,11 +55,18 @@ export default function CaptionModal({
         ta.value = text;
         ta.style.position = "fixed";
         ta.style.opacity = "0";
-        document.body.appendChild(ta);
+        const sheet = document.querySelector("dialog.rb-sheet[open]");
+        const host = sheet || document.body;
+        const previous = document.activeElement;
+        host.appendChild(ta);
         ta.focus();
         ta.select();
-        document.execCommand("copy");
-        document.body.removeChild(ta);
+        try {
+          if (!document.execCommand("copy") && sheet) return;
+        } finally {
+          ta.remove();
+          if (sheet) previous?.focus?.({preventScroll:true});
+        }
       }
       setCopiedId(post.id + activeCat);
       setTimeout(() => setCopiedId(null), 2000);
@@ -65,6 +76,7 @@ export default function CaptionModal({
   );
 
   const handleDownload = () => {
+    if (downloadBlocked) return;
     onClose();
     onDownload();
   };
@@ -76,6 +88,18 @@ export default function CaptionModal({
 
   if (!isOpen) return null;
 
+  // The Rank B sheet shares the existing captions, signature, copy and
+  // confirmed download path. Other template types keep their current modal.
+  if (designOptions) {
+    return React.cloneElement(designOptions, {
+      onClose, onConfirm: handleDownload, blocked: downloadBlocked,
+      captions: {
+        categories, activeCat, currentPosts, handleCatChange, buildFullText,
+        expandedId, setExpandedId, copiedId, handleCopy,
+      },
+    });
+  }
+
   return (
     <div
       className="fixed inset-0 z-[700] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm"
@@ -83,6 +107,7 @@ export default function CaptionModal({
     >
       <div
         className="bg-background dark:bg-[#141824] w-full sm:w-[92vw] sm:max-w-[460px] rounded-t-3xl sm:rounded-3xl border border-border shadow-2xl flex flex-col"
+        role="dialog" aria-modal="true" aria-label="AI Captions"
         style={{ maxHeight: "88vh" }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -282,6 +307,7 @@ export default function CaptionModal({
             Copy your caption above, then download your design.
           </p>
           <button
+            disabled={downloadBlocked} style={{opacity:downloadBlocked ? .5 : 1}}
             onClick={handleDownload}
             className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-accent text-background font-semibold text-sm hover:opacity-90 transition-opacity"
           >

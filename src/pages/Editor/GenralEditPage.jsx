@@ -1,3 +1,41 @@
+import { normalizeCompanyDesignations } from "../../utils/designFlow";
+import { usePosterDetails, PosterHints, DetailsForm } from "./PosterDetails";
+import samplePortrait from "../../assets/poster-default-portrait.webp";
+import footerCatalog from "../../data/footerframes.json";
+import TrendingMotivationArtwork from "./TrendingMotivationArtwork";
+import BonanzaPremiumArtwork, { useBonanzaFont } from "./BonanzaPremiumArtwork";
+import { premiumLogoBox, premiumUplineSlots } from "./editorConfig/bonanzaPremium.mjs";
+import { useSelectedCompany } from "../../Context/SelectedCompanyContext";
+import AchievementBArtwork from "./AchievementBArtwork";
+import GestureHand from "./components/GestureHand";
+import { achievementLayout } from "../../utils/achievementB.mjs";
+import { FooterDots, FooterTrack } from "./FooterTrack";
+
+import { CANVAS, CANVAS_VIEW, FLIP_HINTS, IMAGE_CONTROLS } from "./editorConfig/editorSettings.js";
+import { DEFAULT_AMOUNT_STYLE } from "./editorConfig/amountStyles.js";
+import { FadeBottomFilter, FadeEdgesFilter } from "./editorConfig/imageFilters.js";
+import AmountStylePicker from "./editorPanels/AmountStylePicker.jsx";
+import ExportProgress from "./editorPanels/ExportProgress.jsx";
+import VideoCanvas from "./editorPanels/VideoCanvas.jsx";
+import { getArtworkLayout, getUplineBorder, getUplineSlots, originalLogoBox, getHeaderLogoSlots } from "./editorConfig/artworkLayout.js";
+import {
+  getFooterFrameLayout,
+  getFooterPortraitLayout,
+  getMeetingLayout,
+} from "./editorConfig/meetingAndPortraitLayout.js";
+import { FOOTER_SOCIAL, FOOTER_TEXT, getFooterLayout, getTargetRaftaarFooter } from "./editorConfig/footerLayout.js";
+import {
+  EDITOR_DEFAULTS,
+  EDITOR_STORAGE,
+  getEditorAmount,
+  getEditorSocials,
+  getPreviewGraphic,
+  getPromoterContact,
+  getPromoterDesignation,
+  getTopuplineURLs,
+  readSelectedTemplate,
+  readStoredJson,
+} from "./editorConfig/editorPreferences.js";
 import { isAppWebView } from "../../services/membershipMode.mjs";
 import MembershipPrompt from "../Subscription/MembershipPrompt";
 import React, {
@@ -12,20 +50,24 @@ import { useNavigate } from "react-router";
 import { payments } from "../../services/paymentService";
 import { canExportPoster } from "../Subscription/planState.mjs";
 import { getUser } from "../../utils/authStorage";
-import { Stage, Layer, Text, Image, Transformer, Group } from "react-konva";
+import { Stage, Layer, Text, Image, Transformer, Group, Circle } from "react-konva";
 import Konva from "konva";
 Konva.hitOnDragEnabled = true;
-import useImage from "use-image";
+import { getTemplateBadgeSources, useEditorImage } from "./editorConfig/useEditorImage.js";
 import useTemplateCanvasImage from "../../hooks/useTemplateCanvasImage";
 import ListOfTemplates from "./components/ListOfTemplates";
 import CompanyLogoCanvas from "./components/CompanyLogoCanvas";
 import AiRetouchModal from "./AiRetouchModal";
 import CaptionModal from "../../components/CaptionModal";
 import {
-  isBonanzaFlowType,
-  isRankPromotionType,
-  RANK_PROMOTION_TYPES,
-} from "../../utils/templateTypeConfig";
+  getTemplateSettings,
+  resolveTemplateSelection,
+  getProfilePhotoAttrs,
+  getRankPhotoAttrs,
+  getRankBadgeHeight,
+  getStickerAttrs,
+} from "./editorConfig/templateLayout.js";
+export { GENERAL_SELECT_TYPES, GENERAL_SELECT_TYPES2 } from "./editorConfig/templateLayout.js";
 import facebook from "./sociallogo/facebook.png";
 import featurec from "./sociallogo/featurecoming.webp";
 import instagram from "./sociallogo/insta.png";
@@ -34,12 +76,8 @@ import x from "./sociallogo/x.png";
 import Loc from "./sociallogo/loc.png";
 import zoom from "./sociallogo/zoom.png";
 import meet from "./sociallogo/meet.png";
-import twodn from "./sociallogo/2d1n.webp";
-import threedn from "./sociallogo/3d2n.webp";
-import fourdn from "./sociallogo/4d3n.webp";
-import familly from "./sociallogo/family.webp";
-import { Button, isRTL, Spinner } from "@heroui/react";
-import { getLocalLogo } from "@/utils/getCompanyLogo";
+import MusicPicker from "./editorPanels/MusicPicker.jsx";
+import { getCompanyLogoUrl, getLocalLogo } from "@/utils/getCompanyLogo";
 import spdoneimg from "./closinglogo/Sp.webp";
 import {
   collection,
@@ -52,19 +90,8 @@ import {
 } from "firebase/firestore";
 import { db } from "@firebase-config";
 import { validateUploadFile } from "../../lib/fileValidation";
-import num0 from "./amount_numberImage/0.png";
-import num1 from "./amount_numberImage/1.png";
-import num2 from "./amount_numberImage/2.png";
-import num3 from "./amount_numberImage/3.png";
-import num4 from "./amount_numberImage/4.png";
-import num5 from "./amount_numberImage/5.png";
-import num6 from "./amount_numberImage/6.png";
-import num7 from "./amount_numberImage/7.png";
-import num8 from "./amount_numberImage/8.png";
-import num9 from "./amount_numberImage/9.png";
-import numComma from "./amount_numberImage/coma.png";
-import numRupee from "./amount_numberImage/Rupee.png";
-import numSlash from "./amount_numberImage/lash.png";
+import GoldenAmountImages from "./editorPanels/GoldenAmountImages.jsx";
+import { useAmountImages, useTopUplineAssets } from "./editorConfig/canvasAssets.js";
 import { COLLECTIONS } from "../../collections";
 import { celebrateDownload } from "../../utils/downloadCelebration";
 import { recordImageDownload } from "../../services/userActivityService";
@@ -74,6 +101,14 @@ import {
   releaseDailyDownload,
 } from "../../services/downloadLimitService";
 import { getAchieverDisplayName } from "./utils/canvasDataUtils";
+import {
+  IMAGE_EXPORT,
+  VIDEO_EXPORT,
+  MUSIC_EXPORT,
+  MUSIC_LIBRARY,
+  DOWNLOAD_TIMING,
+  getMusicEncodingArgs,
+} from "./editorConfig/mediaExport.js";
 import { getImageExportPixelRatio } from "./exportUtils";
 import useResilientCanvasImage, {
   normalizeImageSources,
@@ -84,64 +119,20 @@ import { getFlipHintPosition } from "./utils/flipHintGeometry";
 import { getTopUplineHeadCrop } from "./utils/topUplineCrop";
 import { getBottomFeatheredProfilePhoto } from "./utils/profilePhotoFeather";
 
-import {REEL_HEIGHT, REEL_RATIO, rankBFooters, captureRankBOverlay, rewindRankBVideo} from "./rankB";
-import {RankBFooter, RankBReelBody, readRankBFooter} from "./components/RankBArtwork";
-import {FooterDots, FooterSwipe} from "./components/RankBControls";
-
 const fs = (n) => n;
 
-const STAGE_WIDTH = 320;
-
-
-const readStoredJson = (storageType, key) => {
-  if (typeof window === "undefined") return null;
-
-  try {
-    const storage =
-      storageType === "session" ? window.sessionStorage : window.localStorage;
-    const raw = storage.getItem(key);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
-
-const readPreviewSeedGraphic = () => {
-  const seed = readStoredJson("session", "editorTemplateSeed");
-  const graphic = Array.isArray(seed?.items)
-    ? seed.items.find(
-      (item) =>
-        item && (item.url || item.backgroundVideoUrl || item.videoUrl),
-    )
-    : null;
-  if (!graphic) return null;
-
-  return {
-    ...graphic,
-    _template: {
-      id: seed?.templateId || "",
-      templateAccess: seed?.templateAccess,
-      serial: seed?.serial || 0,
-      MainType: seed?.templateMainType || seed?.mainType || "",
-      SelectType: seed?.templateType || seed?.type || "",
-      type: seed?.templateType || seed?.type || "",
-      Subtype: seed?.templateSubType || seed?.subType || "",
-    },
-  };
-};
+import { REEL_HEIGHT, REEL_RATIO, rankBFooters, rankBBoxes, rankBUplines, captureRankBOverlay, rewindRankBVideo } from "./rankB";
+import { RankBArtwork, readRankBFooter, Portrait } from "./components/RankBArtwork";
+import { RankBHints } from "./components/RankBControls";
+import { useRankBSlides, RankBDownload } from "./components/RankBSlides";
+const { width: STAGE_WIDTH } = CANVAS;
 
 const isIOS = () =>
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-const EXPORT_PIXEL_RATIO = isIOS() ? 3 : 8;
-const VIDEO_PIXEL_RATIO = isIOS() ? 2 : 4;
-const MAX_MUSIC_SECONDS = 20;
-
-const IMAGE_CREDIT_COST = 1;
-const VIDEO_CREDIT_COST = 2;
-
-const MUSIC_PAGE_SIZE = 15;
+const EXPORT_PIXEL_RATIO = isIOS() ? IMAGE_EXPORT.pixelRatio.ios : IMAGE_EXPORT.pixelRatio.other;
+const VIDEO_PIXEL_RATIO = isIOS() ? VIDEO_EXPORT.pixelRatio.ios : VIDEO_EXPORT.pixelRatio.other;
 
 const sortMusicTracks = (tracks) =>
   [...tracks].sort((a, b) =>
@@ -153,441 +144,6 @@ const sortMusicTracks = (tracks) =>
       },
     ),
   );
-
-const VideoCanvas = React.memo(function VideoCanvas({
-  src,
-  playing,
-  width,
-  height,
-  onError,
-  videoElRef,
-  onFrame,
-}) {
-  const imageRef = useRef(null);
-
-  const videoEl = useMemo(() => {
-    if (typeof document === "undefined") return null;
-    const el = document.createElement("video");
-    el.crossOrigin = "anonymous";
-    el.loop = true;
-    el.muted = true;
-    el.playsInline = true;
-    el.preload = "auto";
-    el.src = src;
-    return el;
-  }, [src]);
-
-  useEffect(() => {
-    if (videoElRef) videoElRef.current = videoEl || null;
-    return () => {
-      if (videoElRef) videoElRef.current = null;
-    };
-  }, [videoEl, videoElRef]);
-
-  useEffect(() => {
-    if (!videoEl || !onFrame) return;
-    const decoded = () => onFrame(videoEl);
-    if (videoEl.readyState >= 2) decoded();
-    else videoEl.addEventListener("loadeddata", decoded, {once:true});
-    // A video without a still can start with a fade from black.
-    const afterIntro = () => {
-      if (videoEl.currentTime < 0.35) return;
-      videoEl.removeEventListener("timeupdate", afterIntro);
-      decoded();
-    };
-    videoEl.addEventListener("timeupdate", afterIntro);
-    return () => {
-      videoEl.removeEventListener("loadeddata", decoded);
-      videoEl.removeEventListener("timeupdate", afterIntro);
-    };
-  }, [videoEl, onFrame]);
-
-  useEffect(() => {
-    if (!videoEl) return;
-    const handleError = () => onError && onError();
-    videoEl.addEventListener("error", handleError);
-    return () => videoEl.removeEventListener("error", handleError);
-  }, [videoEl, onError]);
-
-  useEffect(() => {
-    if (!videoEl) return;
-    let rafId = null;
-    let cancelled = false;
-
-    // Use rAF loop so we always get the live layer reference each frame,
-    // avoiding the null-layer bug from capturing it at effect start.
-    let lastDraw = 0;
-    const tick = (time) => {
-      if (cancelled) return;
-      if (time - lastDraw >= 33) {
-        lastDraw = time;
-        const lyr = imageRef.current?.getLayer?.();
-        if (lyr) lyr.batchDraw();
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-
-    if (playing) {
-      const tryPlay = () => {
-        const p = videoEl.play();
-        if (p && typeof p.catch === "function") {
-          p.catch(() => {
-            videoEl.muted = true;
-            videoEl.play().catch(() => { });
-          });
-        }
-        rafId = requestAnimationFrame(tick);
-      };
-      if (videoEl.readyState >= 2) {
-        tryPlay();
-      } else {
-        videoEl.addEventListener("canplay", tryPlay, { once: true });
-      }
-      return () => {
-        cancelled = true;
-        videoEl.removeEventListener("canplay", tryPlay);
-        if (rafId) cancelAnimationFrame(rafId);
-      };
-    }
-
-    // paused state — stop video and do one final draw
-    videoEl.pause();
-    const lyr = imageRef.current?.getLayer?.();
-    if (lyr) lyr.batchDraw();
-    return () => {
-      cancelled = true;
-      if (rafId) cancelAnimationFrame(rafId);
-    };
-  }, [playing, videoEl]);
-
-  useEffect(() => {
-    return () => {
-      if (videoEl) {
-        videoEl.pause();
-        videoEl.removeAttribute("src");
-        videoEl.load();
-      }
-    };
-  }, [videoEl]);
-
-  if (!videoEl) return null;
-  return (
-    <Image
-      ref={imageRef}
-      name={onFrame ? "rank-b-media" : undefined}
-      image={videoEl}
-      x={0}
-      y={0}
-      width={width}
-      height={height}
-      listening={false}
-    />
-  );
-});
-
-export const GENERAL_SELECT_TYPES = [
-  { name: "Motivational", value: "Motivational" },
-  { name: "Thank You Rank", value: "ThankYou_Banner_B" },
-  {
-    name: "Thank You (Birthday & Anniversary)",
-    value: "ThankYou_Birthday_Anniversary",
-  },
-];
-export const GENERAL_SELECT_TYPES2 = [
-  { name: "Good_Morning", value: "Good_Morning" },
-  { name: "Attitude", value: "ATTITUDE" },
-  { name: "Sports", value: "SPORTS" },
-  { name: "Good Thoughts", value: "GOOD_THOUGHTS" },
-  { name: "Motivation", value: "MOTIVATION" }, // Separate from Motivational
-  { name: "Provers", value: "PROVERS" },
-  { name: "Navratri Special", value: "Navratri_Special" },
-  { name: "Sport", value: "Sport" },
-  { name: "Daily_Life", value: "Daily_Life" },
-  { name: "Health_Tips", value: "Health_Tips" },
-  { name: "Greeting & Wishes", value: "Greeting_Wishes" },
-  { name: "Devotional_Spiritual", value: "Devotional_Spiritual" },
-  { name: "Leader_Quotes", value: "Leader_Quotes" },
-  { name: "Festival", value: "Festival" },
-  { name: "Trending", value: "Trending" },
-  { name: "Today_Trending", value: "Today_Trending" },
-  { name: "Product", value: "Product" },
-  { name: "Latest Update", value: "Latest_update" },
-];
-
-const clamp = (val, min, max) => Math.min(Math.max(val, min), max);
-
-const FadeBottomFilter = (imageData) => {
-  const { data, width, height } = imageData;
-
-  const borderSize = 30;
-
-  for (let y = 0; y < height; y++) {
-    let alpha = 2;
-
-    if (y >= height - borderSize) {
-      const t = (y - (height - borderSize)) / borderSize;
-      alpha = 1 - t;
-    }
-
-    for (let x = 0; x < width; x++) {
-      const idx = (y * width + x) * 4;
-      data[idx + 3] = Math.min(data[idx + 3], Math.round(255 * alpha));
-    }
-  }
-};
-// const FadeEdgesFilter = (imageData) => {
-//   const { data, width, height } = imageData;
-//   if (width <= 1 || height <= 1) return; // guard against degenerate sizes
-
-//   const bottomBorder = 30; // last 50 px fade at bottom (same as FadeBottomFilter)
-//   const sideFade = 0.1; // 18 % from each side (left & right)
-
-//   const wMax = width - 1;
-
-//   for (let y = 0; y < height; y++) {
-//     let bottomAlpha = 1;
-//     if (y >= height - bottomBorder) {
-//       const t = (y - (height - bottomBorder)) / bottomBorder;
-//       bottomAlpha = Math.max(0, 1 - t);
-//     }
-
-//     for (let x = 0; x < width; x++) {
-//       const px = x / wMax;
-
-//       const leftAlpha = px < sideFade ? px / sideFade : 1;
-//       const rightAlpha = px > 1 - sideFade ? (1 - px) / sideFade : 1;
-
-//       const alpha = bottomAlpha * leftAlpha * rightAlpha;
-//       const idx = (y * width + x) * 4;
-//       data[idx + 3] = Math.round(
-//         data[idx + 3] * Math.max(0, Math.min(1, alpha)),
-//       );
-//     }
-//   }
-// };
-
-const FadeEdgesFilter = (imageData) => {
-  const { data, width, height } = imageData;
-  if (width <= 1 || height <= 1) return;
-
-  const bottomBorder = 0;
-  const sideFade = 0.07; // Fade only within the 7% side area
-  const minSideAlpha = 0.4; // Keep at least 40% opacity on the sides
-
-  const wMax = width - 1;
-
-  const clamp01 = (value) => Math.max(0, Math.min(1, value));
-
-  // Smooth transition instead of hard linear fade
-  const smoothstep = (value) => {
-    const t = clamp01(value);
-    return t * t * (3 - 2 * t);
-  };
-
-  for (let y = 0; y < height; y++) {
-    let bottomAlpha = 1;
-
-    if (y >= height - bottomBorder) {
-      const t = clamp01(
-        (y - (height - bottomBorder)) / Math.max(1, bottomBorder - 1),
-      );
-
-      bottomAlpha = 1 - smoothstep(t);
-    }
-
-    for (let x = 0; x < width; x++) {
-      const px = x / wMax;
-
-      const leftProgress = smoothstep(px / sideFade);
-      const rightProgress = smoothstep((1 - px) / sideFade);
-
-      const leftAlpha = minSideAlpha + (1 - minSideAlpha) * leftProgress;
-
-      const rightAlpha = minSideAlpha + (1 - minSideAlpha) * rightProgress;
-
-      const alpha = clamp01(bottomAlpha * Math.min(leftAlpha, rightAlpha));
-
-      const idx = (y * width + x) * 4;
-      data[idx + 3] = Math.round(data[idx + 3] * alpha);
-    }
-  }
-};
-
-const FadeRightFilter = (imageData) => {
-  const { data, width, height } = imageData;
-  const fadeStart = 0.9; // fade begins at 50% from left ← adjust this
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const progress = x / width;
-      const alpha =
-        progress <= fadeStart
-          ? 1
-          : 1 - (progress - fadeStart) / (1 - fadeStart); // right fades out
-      const idx = (y * width + x) * 4;
-      data[idx + 3] = Math.round(
-        data[idx + 3] * Math.max(0, Math.min(1, alpha)),
-      );
-    }
-  }
-};
-
-const FadeLeftFilter = (imageData) => {
-  const { data, width, height } = imageData;
-  const fadeStart = 0.9;
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const progress = x / width;
-      const alpha = progress >= fadeStart ? 1 : progress / fadeStart;
-      const idx = (y * width + x) * 4;
-      data[idx + 3] = Math.round(
-        data[idx + 3] * Math.max(0, Math.min(1, alpha)),
-      );
-    }
-  }
-};
-
-const NO_FOOTER_TYPES = new Set([
-  ...RANK_PROMOTION_TYPES,
-  "Bonanza",
-  "Domestic_Trip",
-  "Welcome_Closing",
-  "Achievements",
-  "Anniversary_Birthday",
-  "Income",
-  "Meeting",
-  "General_Meeting",
-  "ThankYou_Birthday_Anniversary",
-  "Capping",
-  "Training",
-]);
-
-const AMOUNT_GRADIENT_OPTIONS = [
-  {
-    id: "gold1",
-    name: "Gold Classic",
-    stops: [
-      0,
-      "#ffd700",
-      0.3,
-      "#ffed4e",
-      0.6,
-      "#d4af37",
-      0.9,
-      "#b8860b",
-      1,
-      "#daa520",
-    ],
-    preview:
-      "linear-gradient(135deg, #ffd700 0%, #ffed4e 30%, #d4af37 60%, #b8860b 90%, #daa520 100%)",
-  },
-  {
-    id: "gold2",
-    name: "Gold Luxe",
-    stops: [
-      0,
-      "#ffed4e",
-      0.25,
-      "#ffd700",
-      0.5,
-      "#ffb347",
-      0.75,
-      "#ff8c00",
-      1,
-      "#daa520",
-    ],
-    preview:
-      "linear-gradient(135deg, #ffed4e 0%, #ffd700 25%, #ffb347 50%, #ff8c00 75%, #daa520 100%)",
-  },
-  {
-    id: "silver1",
-    name: "Silver Frost",
-    stops: [
-      0,
-      "#f8f8ff",
-      0.3,
-      "#c0c0c0",
-      0.6,
-      "#a8a8a8",
-      0.9,
-      "#808080",
-      1,
-      "#696969",
-    ],
-    preview:
-      "linear-gradient(135deg, #f8f8ff 0%, #c0c0c0 30%, #a8a8a8 60%, #808080 90%, #696969 100%)",
-  },
-  {
-    id: "silver2",
-    name: "Silver Shine",
-    stops: [
-      0,
-      "#e6e6fa",
-      0.25,
-      "#d3d3d3",
-      0.5,
-      "#b0b0b0",
-      0.75,
-      "#909090",
-      1,
-      "#778899",
-    ],
-    preview:
-      "linear-gradient(135deg, #e6e6fa 0%, #d3d3d3 25%, #b0b0b0 50%, #909090 75%, #778899 100%)",
-  },
-  {
-    id: "diamond1",
-    name: "Red Diamond",
-    stops: [
-      0,
-      "#ffcccc",
-      0.3,
-      "#ff6666",
-      0.6,
-      "#cc3333",
-      0.9,
-      "#990000",
-      1,
-      "#660000",
-    ],
-    preview:
-      "linear-gradient(135deg, #ffcccc 0%, #ff6666 30%, #cc3333 60%, #990000 90%, #660000 100%)",
-  },
-  {
-    id: "diamond2",
-    name: "Ruby Diamond",
-    stops: [
-      0,
-      "#ffe6e6",
-      0.25,
-      "#ff9999",
-      0.5,
-      "#ff4d4d",
-      0.75,
-      "#cc0000",
-      1,
-      "#990033",
-    ],
-    preview:
-      "linear-gradient(135deg, #ffe6e6 0%, #ff9999 25%, #ff4d4d 50%, #cc0000 75%, #990033 100%)",
-  },
-];
-
-const btnStyle = (bg) => ({
-  display: "flex",
-  flexDirection: "column",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 6,
-  padding: "14px 8px",
-  borderRadius: 14,
-  border: "none",
-  background: bg,
-  color: "#fff",
-  fontSize: 13,
-  fontWeight: 600,
-  cursor: "pointer",
-  boxShadow: `0 4px 12px ${bg}55`,
-});
 
 function SlowLoadingHint({ delay = 3500, message }) {
   const [show, setShow] = React.useState(false);
@@ -698,6 +254,8 @@ function GeneralEditPage({
   setIsOpenFtr = () => { },
   setIsOpen = () => { },
   selectedFooterFrame,
+  footerFrames = [],
+  onSelectFooter,
   middaleImage,
   setmiddaleImage = () => { },
   previewOnly = false,
@@ -710,6 +268,9 @@ function GeneralEditPage({
 }) {
   const navigate = useNavigate();
   const stageRef = useRef(null);
+  const suppressFooterTap = useRef(0);
+  const [swipeLearned, setSwipeLearned] = useState(false);
+  const [rankGuideDone, setRankGuideDone] = useState(false);
   const videoElRef = useRef(null);
   const profileImageRef = useRef(null);
   const rankImageRef = useRef(null);
@@ -733,25 +294,18 @@ function GeneralEditPage({
     return () => ro.disconnect();
   }, []);
 
-  const [mlmForm, setMlmForm] = useState(
-    () => previewFormData || readStoredJson("local", "mlmform"),
-  );
   const [mlmProfile, setMlmProfile] = useState(() =>
-    readStoredJson("session", "mlmProfile"),
+    readStoredJson("session", EDITOR_STORAGE.session.profile),
   );
   const [selected, setSelected] = useState(() =>
-    previewOnly ? previewSelectedGraphic || readPreviewSeedGraphic() : null,
+    previewOnly ? getPreviewGraphic(previewSelectedGraphic) : null,
   );
 
   useEffect(() => {
     if (!previewOnly) return;
-    const nextGraphic = previewSelectedGraphic || readPreviewSeedGraphic();
+    const nextGraphic = getPreviewGraphic(previewSelectedGraphic);
     if (nextGraphic) setSelected(nextGraphic);
   }, [previewOnly, previewSelectedGraphic]);
-
-  useEffect(() => {
-    if (previewFormData) setMlmForm(previewFormData);
-  }, [previewFormData]);
 
   // Editor-only guidance: hints are DOM overlays, never Konva/export content.
   const [flipHintPositions, setFlipHintPositions] = useState({
@@ -765,7 +319,7 @@ function GeneralEditPage({
 
   const [isImageSelected, setIsImageSelected] = useState(false);
   const [selectedImageType, setSelectedImageType] = useState(null);
-  const [toolbarPos, setToolbarPos] = useState({ x: 0, y: 0, width: 0 });
+  const [, setToolbarPos] = useState({ x: 0, y: 0, width: 0 });
 
   const selectedForExport = useRef(null);
   useLayoutEffect(() => {
@@ -777,72 +331,21 @@ function GeneralEditPage({
   const [exportLoading, setExportLoading] = useState(false);
   const [toast, setToast] = useState(null);
   const [exportedUri, setExportedUri] = useState(null);
-  const [achievementForm, setAchievementForm] = useState(() =>
-    previewOnly && previewAchievementForm !== undefined
-      ? previewAchievementForm
-      : readStoredJson("local", "achieve_form"),
-  );
-  const [incomeFormData, setIncomeFormData] = useState(() =>
-    previewOnly && previewIncomeFormData !== undefined
-      ? previewIncomeFormData
-      : readStoredJson("local", "income_form"),
-  );
-  const [meetingData, setMeetingData] = useState(() =>
-    previewOnly && previewMeetingData !== undefined
-      ? previewMeetingData
-      : readStoredJson("local", "Meeting"),
-  );
-
-  useEffect(() => {
-    if (!previewOnly || previewAchievementForm === undefined) return;
-    setAchievementForm(previewAchievementForm || null);
-  }, [previewOnly, previewAchievementForm]);
-
-  useEffect(() => {
-    if (!previewOnly || previewIncomeFormData === undefined) return;
-    setIncomeFormData(previewIncomeFormData || null);
-  }, [previewOnly, previewIncomeFormData]);
-
-  useEffect(() => {
-    if (!previewOnly || previewMeetingData === undefined) return;
-    setMeetingData(previewMeetingData || null);
-  }, [previewOnly, previewMeetingData]);
-  const [showSocial, setShowSocial] = useState("no");
+  const [showSocial, setShowSocial] = useState(EDITOR_DEFAULTS.showSocial);
   const [footerImgFlip, setFooterImgFlip] = useState(false);
   const [showTopupline] = useState(
-    () => localStorage.getItem("showTopuplineImages") ?? "yes",
+    () => localStorage.getItem(EDITOR_STORAGE.local.showTopupline) ?? EDITOR_DEFAULTS.showTopupline,
   );
   const [showLogo] = useState(
-    () => localStorage.getItem("showCompanyLogo") ?? "yes",
+    () => localStorage.getItem(EDITOR_STORAGE.local.showLogo) ?? EDITOR_DEFAULTS.showLogo,
   );
   const [showMobile] = useState(
-    () => localStorage.getItem("showMobileNumber") ?? "yes",
+    () => localStorage.getItem(EDITOR_STORAGE.local.showMobile) ?? EDITOR_DEFAULTS.showMobile,
   );
 
   const [selectedMusic, setSelectedMusic] = useState(null);
   const [musicExporting, setMusicExporting] = useState(false);
   const [videoExporting, setVideoExporting] = useState(false);
-  const [savedDesignation, setSavedDesignation] = useState(() => {
-    try {
-      const raw = localStorage.getItem("SelectedDesignation");
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      return parsed &&
-        (parsed.name ||
-          parsed.profilename ||
-          parsed.image ||
-          parsed.profileimage)
-        ? {
-          name: parsed.name || parsed.profilename || "",
-          image: parsed.image || parsed.profileimage || "",
-          profilename: parsed.profilename || parsed.name || "",
-          profileimage: parsed.profileimage || parsed.image || "",
-        }
-        : null;
-    } catch {
-      return null;
-    }
-  });
   const [musicModalOpen, setMusicModalOpen] = useState(false);
   const [captionModalOpen, setCaptionModalOpen] = useState(false);
   const [checkingPoster, setCheckingPoster] = useState(false);
@@ -870,399 +373,123 @@ function GeneralEditPage({
   const exportInProgressRef = useRef(false);
   const displayProgress = useAnimatedProgress(progressTarget);
 
-  const audioCategoryOptions = [
-    { key: "all", label: "All" },
-    { key: "hindi-motivation", label: "Hindi Motivation" },
-    { key: "inspiration", label: "Inspiration" },
-    { key: "special", label: "Special" },
-  ];
-
-  const showToast = useCallback((message, type = "info", duration = 3000) => {
+const showToast = useCallback((message, type = "info", duration = 3000) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ message, type });
     toastTimerRef.current = setTimeout(() => setToast(null), duration);
   }, []);
 
   useEffect(() => {
-    try {
-      setShowSocial("no");
-      if (!(previewOnly && previewAchievementForm !== undefined)) {
-        const savedAchieve = localStorage.getItem("achieve_form");
-        if (savedAchieve) setAchievementForm(JSON.parse(savedAchieve));
-      }
-    } catch (err) { }
-
-    try {
-      if (!(previewOnly && previewIncomeFormData !== undefined)) {
-        const savedIncome = localStorage.getItem("income_form");
-        if (savedIncome) setIncomeFormData(JSON.parse(savedIncome));
-      }
-    } catch (err) { }
-
-    try {
-      if (!(previewOnly && previewMeetingData !== undefined)) {
-        const savedMeeting = localStorage.getItem("Meeting");
-        if (savedMeeting) setMeetingData(JSON.parse(savedMeeting));
-      }
-    } catch (err) { }
-
-    try {
-      const raw = localStorage.getItem("SelectedDesignation");
-      if (!raw) {
-        setSavedDesignation(null);
-        return;
-      }
-      const parsed = JSON.parse(raw);
-      setSavedDesignation(
-        parsed &&
-          (parsed.name ||
-            parsed.profilename ||
-            parsed.image ||
-            parsed.profileimage)
-          ? {
-            name: parsed.name || parsed.profilename || "",
-            image: parsed.image || parsed.profileimage || "",
-            profilename: parsed.profilename || parsed.name || "",
-            profileimage: parsed.profileimage || parsed.image || "",
-          }
-          : null,
-      );
-    } catch {
-      setSavedDesignation(null);
-    }
+    setShowSocial(EDITOR_DEFAULTS.showSocial);
   }, []);
 
   const isRight = selected?.position === "right";
-  const selll = getSelType();
+  const [selectedTile] = useState(readSelectedTemplate);
+  const selll = resolveTemplateSelection(selectedTile, selected);
 
-  const [closeFilter, setCloseFilter] = useState(() => {
-    try {
-      return localStorage.getItem("close_filter") || "SP";
-    } catch {
-      return "SP";
-    }
-  });
-
-  useEffect(() => {
-    const handleStorage = (e) => {
-      if (e.key === "close_filter") setCloseFilter(e.newValue || "SP");
-    };
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, []);
-
-  const isSubGeneralType = GENERAL_SELECT_TYPES.some(
-    (t) => t.value === selll?.type,
-  );
-  const isSubGeneralType2 = GENERAL_SELECT_TYPES2.some(
-    (t) => t.value === selll?.type,
-  );
-  const Template_Type = selll?.type;
-
-  const [profileAttrs, setProfileAttrs] = useState({
-    x: isRight ? 145.5 : 0.5,
-    y: 50,
-    width: 155,
-    height: 240,
-    scaleX: isRight ? -1 : 1,
-    offsetX: isRight ? 155 : 0,
-    scaleY: 1,
-    offsetY: 0,
-  });
-
-  const isBonanza = isBonanzaFlowType(Template_Type);
-  const isThankyouRank = Template_Type === "ThankYou_Banner_B";
-  const isMotivational = selll?.Subtype === "TRENDING MOTIVATION";
-
-  const isTrendingMotivation =
-    Template_Type === "Motivational" &&
-    selll?.Subtype === "TRENDING MOTIVATION";
-
-  const isTraining = Template_Type === "Training";
-  const isWelcomeClosing = Template_Type === "Welcome_Closing";
-  const isAchievement = Template_Type === "Achievements";
-  const isWelcome = selll?.Subtype === "WELCOME";
-  const isClosing = selll?.Subtype === "CLOSING";
-  const isAnyversary = selll?.type === "Anniversary_Birthday";
-  const isProduct = selll?.type === "Product";
-  const isIncome = selll?.type === "Income";
-  const isCapping = selll?.type === "Capping";
-
-  const isGurupornima =
-    selll?.Subtype === "TEACHER'S DAY" || selll?.Subtype === "GURUPURNIMA ";
-
-  const isMeeting =
-    selll?.type === "Meeting" || selll?.type === "General_Meeting";
-  const isRank_B = Template_Type === "Rank_Promotion_B";
+  const template = getTemplateSettings(selll);
+  const {
+    Template_Type,
+    isSubGeneralType,
+    isSubGeneralType2,
+    isBonanza,
+    isThankyouRank,
+    isTraining,
+    isWelcomeClosing,
+    isAchievement,
+    isWelcome,
+    isClosing,
+    isIncome,
+    isMeeting,
+    isRank_B,
+    isRank,
+  } = template;
+  const premium = Template_Type === "Bonanza_Premium";
+  const standardMotivation = Template_Type === "Motivational" && !template.isTrendingMotivation;
+  const posterFont = useBonanzaFont(premium || isRank_B);
   const isReel = isRank_B && selected?.rankBFormat === "reel";
-  const STAGE_HEIGHT = isReel ? REEL_HEIGHT : STAGE_WIDTH;
+  const STAGE_HEIGHT = isReel ? REEL_HEIGHT : CANVAS.height;
+  const { selectedCompany } = useSelectedCompany();
+  const matchingCompany = mlmProfile?.companyId && selectedCompany?.id === mlmProfile.companyId
+    ? selectedCompany : null;
+  const company = String(mlmProfile?.companyName || matchingCompany?.companyName || matchingCompany?.name || "").trim();
   const stripUrl = isRank_B && !isReel ? selected?.mute_footer?.trim?.() || "" : "";
   const [strip, stripStatus, retryStrip] = useTemplateCanvasImage(stripUrl);
-  const footerModes = isRank_B ? rankBFooters(selected) : ["original"];
-  const [footerChoice, setFooterChoice] = useState({key:"", index:0});
+  const stripBroken = !!stripUrl && stripStatus==="failed";
+  const modes = isRank_B && !stripBroken
+    ? rankBFooters(selected).filter(mode=>mode!=="company" || !!company)
+    : ["original"];
+  const [choice, choose] = useState(0);
   const footerKey = isRank_B ? JSON.stringify([selected?.rankBKey, selected?.id, selected?.url,
-    selected?.backgroundVideoUrl, stripUrl, isReel, isRight]) : "";
-  const footerIndex = footerChoice.key === footerKey && footerChoice.index < footerModes.length
-    ? footerChoice.index : 0;
-  const footerMode = footerModes[footerIndex];
-  const customFooter = footerMode !== "original";
-  const changeFooter = (index) => {
-    if (!exportInProgressRef.current) setFooterChoice({key:footerKey, index});
-  };
-  const flipPromoter = () => {
-    if (exportInProgressRef.current) return;
-    setFooterImgFlip((f) => !f);
-    setDismissedFlipHints((previous) => ({...previous, profile:true}));
+    selected?.backgroundVideoUrl, stripUrl, isReel, isRight, !!company]) : "";
+  const footerMode = modes[choice] || "original";
+  const companyOnly = footerMode === "company";
+
+  const changeFooter = (index,manual) => {
+    if (exportInProgressRef.current || captionModalOpen) return;
+    if(manual) setSwipeLearned(true);
+    choose(index);
   };
   useLayoutEffect(() => {
     if (isRank_B) {
-      setFooterChoice({key:footerKey, index:0});
+      choose(0);
+      setSwipeLearned(false);
       setFooterImgFlip(false);
-      setIsImageSelected(false);
-      setSelectedImageType(null);
+      setDismissedFlipHints({profile:false,rank:false});
     }
-  }, [footerKey, isRank_B]);
-  const isRank = isRankPromotionType(Template_Type) || isTraining;
-  // The Add Badge For Image size belongs to the selected graphics row.
-  // Missing/unknown values keep the existing Small height; other types stay unchanged.
-  const rankBadgeSize =
-    Template_Type === "Rank_Promotion" ? selected?.badgeSize : "small";
-  const rankBadgeHeight =
-    rankBadgeSize === "big" ? 100 : rankBadgeSize === "medium" ? 42 : 32;
-  const isMlmToday = selll?.type === "Today_Trending";
-  const isAwpl = mlmProfile?.companyName === "AWPL";
+  }, [footerKey, isRank_B, stripBroken]);
+  useLayoutEffect(()=>{
+    if(isRank_B)setCaptionModalOpen(false);
+  },[footerKey,isRank_B]);
+  const realPhoto = middaleImage || mlmProfile?.profileImageURLs?.find(Boolean) || "";
+  const details = usePosterDetails({
+    tile: selectedTile, profile: mlmProfile, selected, profileImage: realPhoto, showMobile: showMobile === "yes",
+    disabled: previewOnly || exportLoading || musicExporting || videoExporting || checkingPoster ||
+      captionModalOpen || musicModalOpen || membershipOpen,
+  });
+  const editing = Boolean(details.sheet);
+  const data = details.data;
+  const mlmForm = previewOnly && previewFormData ? previewFormData : data.form;
+  const incomeFormData = previewOnly ? previewIncomeFormData : data.income;
+  const achievementForm = previewOnly ? previewAchievementForm : data.achievement;
+  const meeting = previewOnly ? previewMeetingData : data.meeting;
+  const meetingData = isMeeting ? {
+    ...meeting,
+    chiefName: meeting?.chiefName || "Add Your Name",
+    chiefDesignation: meeting?.chiefDesignation || "Add Your Designation",
+    teamName: meeting?.teamName || "Add Your Team Name",
+    date: meeting?.date || "Add Your Date",
+    time: meeting?.time || "Add Your Time",
+    hostName: meeting?.hostName || mlmProfile?.fullName || "",
+    meetingMode: meeting?.meetingMode || "online",
+    platformType: meeting?.platformType || "zoom",
+    meetingId: meeting?.meetingId || "Add Your Meeting ID",
+    meetingPassword: meeting?.meetingPassword || "Add Your Password",
+    address1: meeting?.address1 || "Add Your Address",
+    address2: meeting?.address2 || "Add Your Location",
+    platformInput: meeting?.platformInput || "Add Your Link",
+  } : null;
 
-  const showImageFooter =
-    !NO_FOOTER_TYPES.has(Template_Type) &&
-    !isTrendingMotivation;
+  const rankBadgeSize = Template_Type === "Rank_Promotion" ? selected?.badgeSize : "small";
+  const rankBadgeHeight = getRankBadgeHeight(template, rankBadgeSize);
 
-  const rankInitialAttrs = useMemo(() => {
-    if (isReel) return {
-      x:isRight ? 171 : -2, y:289, width:151, height:184, scaleX:isRight ? -1 : 1,
-      offsetX:isRight ? 151 : 0, scaleY:1, offsetY:0,
-    };
-    const w = isMeeting
-      ? 170
-      : isCapping
-        ? 160
-        : isIncome
-          ? 105
-          : isAnyversary
-            ? 145
-            : isBonanza
-              ? 150
-              : isWelcome
-                ? 160
-                : isClosing
-                  ? 160
-                  : isRank
-                    ? 160
-                    : 110;
-
-    const h = isMeeting
-      ? 220
-      : isCapping
-        ? 200
-        : isIncome
-          ? 195
-          : isAnyversary
-            ? 220
-            : isClosing
-              ? 230
-              : isWelcome
-                ? 205
-                : isBonanza
-                  ? 200
-                  : isRank
-                    ? 200
-                    : 190;
-
-    const x = isMeeting
-      ? isRight
-        ? 163.5
-        : -16
-      : isCapping
-        ? isRight
-          ? 171
-          : -10
-        : isIncome
-          ? isRight
-            ? 210
-            : 15
-          : isAnyversary
-            ? isRight
-              ? 180
-              : -10
-            : isClosing
-              ? isRight
-                ? 171
-                : -10
-              : isWelcome
-                ? isRight
-                  ? 171
-                  : -10
-                : isBonanza
-                  ? isRight
-                    ? 179
-                    : -10
-                  : isRank
-                    ? isRight
-                      ? 171
-                      : -10
-                    : isRight
-                      ? 200
-                      : 10;
-
-    const y = isMeeting
-      ? 61.5
-      : isCapping
-        ? 30
-        : isIncome
-          ? 60
-          : isAnyversary
-            ? 40
-            : isClosing
-              ? 30
-              : isWelcome
-                ? 30
-                : isBonanza
-                  ? 30
-                  : isRank
-                    ? 30
-                    : 40;
-
-    return {
-      x,
-      y,
-      width: w,
-      height: h,
-      scaleX: isRight ? -1 : 1,
-      offsetX: isRight ? w : 0,
-      scaleY: 1,
-      offsetY: 0,
-    };
-  }, [isRight, Template_Type, isReel]);
-
+  const [profileAttrs, setProfileAttrs] = useState(() => getProfilePhotoAttrs(isRight, "initial"));
+  const rankInitialAttrs = useMemo(
+    () => getRankPhotoAttrs(template, isRight),
+    [isRight, Template_Type],
+  );
   const [rankAttrs, setRankAttrs] = useState(() => rankInitialAttrs);
 
   const stickerInitialAttrs = useMemo(
-    () => ({
-      x: isCapping
-        ? isRight
-          ? 168
-          : 0
-        : isAnyversary
-          ? isRight
-            ? 155
-            : -5
-          : isAchievement
-            ? 1
-            : isClosing
-              ? isRight
-                ? 171
-                : 0
-              : isWelcome
-                ? isRight
-                  ? 171
-                  : 0
-                : isBonanza
-                  ? isRight
-                    ? 170
-                    : -5
-                  : isRank_B
-                    ? isRight
-                      ? 135
-                      : -40
-                    : isRank
-                      ? isRight
-                        ? 171
-                        : 0
-                      : isRight
-                        ? 190
-                        : 2,
-      y: isCapping
-        ? 215
-        : isIncome
-          ? 235
-          : isAnyversary
-            ? 193
-            : isAchievement
-              ? 185
-              : isClosing
-                ? 243
-                : isWelcome
-                  ? 215
-                  : isBonanza
-                    ? 190
-                    : isRank_B
-                      ? 215
-                      : isRank
-                        ? rankBadgeSize === "big"
-                          ? 167
-                          : 217
-                        : 218,
-      width: isCapping
-        ? 150
-        : isIncome
-          ? 140
-          : isAnyversary
-            ? 170
-            : isAchievement
-              ? 110
-              : isWelcome
-                ? 150
-                : isClosing
-                  ? 150
-                  : isBonanza
-                    ? 155
-                    : isRank_B
-                      ? 225
-                      : isRank
-                        ? 150
-                        : 130,
-      height:
-        Template_Type === "Rank_Promotion"
-          ? rankBadgeHeight
-          : isCapping
-            ? 32
-            : isIncome
-              ? 40
-              : isAnyversary
-                ? 100
-                : isAchievement
-                  ? 60
-                  : isClosing
-                    ? 32
-                    : isWelcome
-                      ? 32
-                      : isBonanza
-                        ? 95
-                        : isRank_B
-                          ? 60
-                          : isRank
-                            ? Number(rankBadgeHeight)
-                            : 30,
-      scaleX: 1,
-      offsetX: 0,
-      scaleY: 1,
-      offsetY: 0,
-    }),
+    () => getStickerAttrs(template, isRight, rankBadgeHeight, rankBadgeSize),
     [isRight, Template_Type, rankBadgeHeight],
   );
-
   const [stickerAttrs, setStickerAttrs] = useState(() => stickerInitialAttrs);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     setProfileAttrs((prev) => ({
       ...prev,
-      x: isRight ? 164.5 : 0.5,
-      y: 80,
-      width: 155,
-      height: 210,
-      scaleX: isRight ? -1 : 1,
-      offsetX: isRight ? 155 : 0,
-      scaleY: 1,
-      offsetY: 0,
+      ...getProfilePhotoAttrs(isRight, "active"),
     }));
     setRankAttrs(rankInitialAttrs);
   }, [isRight, Template_Type, rankInitialAttrs]);
@@ -1270,14 +497,6 @@ function GeneralEditPage({
   useEffect(() => {
     setStickerAttrs(stickerInitialAttrs);
   }, [stickerInitialAttrs]);
-
-  function getSelType() {
-    try {
-      return JSON.parse(localStorage.getItem("selType")) || {};
-    } catch {
-      return {};
-    }
-  }
 
   const justDraggedRef = useRef(false);
   const pinchRef = useRef({ dist: 0, active: false });
@@ -1325,6 +544,7 @@ function GeneralEditPage({
   };
 
   const handleImageClick = (type) => (e) => {
+    if (previewOnly || (type === "rank" ? !hasRankPhoto : !hasProfilePhoto)) return;
     e.cancelBubble = true;
     setIsImageSelected(true);
     setSelectedImageType(type);
@@ -1345,8 +565,8 @@ function GeneralEditPage({
     const h0 = node.height();
     const px = node.x();
     const py = node.y();
-    const newWidth = Math.max(10, w0 * Math.abs(s));
-    const newHeight = Math.max(10, h0 * Math.abs(sy));
+    const newWidth = Math.max(IMAGE_CONTROLS.minTransformSize, w0 * Math.abs(s));
+    const newHeight = Math.max(IMAGE_CONTROLS.minTransformSize, h0 * Math.abs(sy));
     const left = Math.min(px + s * (0 - ox), px + s * (w0 - ox));
     const top = Math.min(py + sy * (0 - oy), py + sy * (h0 - oy));
     const currentScaleX = s < 0 ? -1 : 1;
@@ -1399,7 +619,7 @@ function GeneralEditPage({
   const boundBoxFunc = (oldBox, newBox) => {
     const w = Math.abs(newBox.width);
     const h = Math.abs(newBox.height);
-    if (w < 20 || h < 20) return oldBox;
+    if (w < IMAGE_CONTROLS.minBoundingBox || h < IMAGE_CONTROLS.minBoundingBox) return oldBox;
     const left = Math.min(newBox.x, newBox.x + newBox.width);
     const top = Math.min(newBox.y, newBox.y + newBox.height);
     if (left < 0 || top < 0 || left + w > STAGE_WIDTH || top + h > STAGE_HEIGHT)
@@ -1407,9 +627,9 @@ function GeneralEditPage({
     return newBox;
   };
 
-  const MOVE_RANGE = 20;
+  const MOVE_RANGE = IMAGE_CONTROLS.dragRange;
   const homePos = {
-    profile: { x: isRight ? 164.5 : 0.5, y: 80 },
+    profile: getProfilePhotoAttrs(isRight, "active"),
     rank: { x: rankInitialAttrs.x, y: rankInitialAttrs.y },
     sticker: { x: stickerInitialAttrs.x, y: stickerInitialAttrs.y },
   };
@@ -1433,14 +653,14 @@ function GeneralEditPage({
   };
   const makeDragMove = (type) => (e) => applyDragClamp(e.target, type);
 
-  const MIN_IMG_SIZE = 30;
+  const MIN_IMG_SIZE = IMAGE_CONTROLS.minPinchSize;
   const endPinch = () => {
     pinchRef.current.dist = 0;
     if (!pinchRef.current.active) return;
     pinchRef.current.active = false;
     setTimeout(() => {
       justDraggedRef.current = false;
-    }, 200);
+    }, IMAGE_CONTROLS.pinchReleaseDelayMs);
   };
   const makePinchMove = (type) => (e) => {
     const touches = e.evt.touches;
@@ -1491,9 +711,7 @@ function GeneralEditPage({
   const handleTouchCancel = () => endPinch();
 
   useEffect(() => {
-    const formData = localStorage.getItem("mlmform");
-    const profileData = sessionStorage.getItem("mlmProfile");
-    if (!previewFormData && formData) setMlmForm(JSON.parse(formData));
+    const profileData = sessionStorage.getItem(EDITOR_STORAGE.session.profile);
     if (profileData) {
       const parsed = JSON.parse(profileData);
       setMlmProfile(parsed);
@@ -1575,73 +793,28 @@ function GeneralEditPage({
     selectedImageType,
   ]);
 
-  const SocialURLs = mlmProfile?.socials || {};
-  const socialText =
-    SocialURLs.Youtube ||
-    SocialURLs.Instagram ||
-    SocialURLs.Facebook ||
-    SocialURLs.X ||
-    "";
-  const availableSocials = [
-    SocialURLs.Youtube ? "youtube" : null,
-    SocialURLs.Instagram ? "instagram" : null,
-    SocialURLs.Facebook ? "facebook" : null,
-    SocialURLs.X ? "x" : null,
-  ].filter(Boolean);
+  const { socialText, availableSocials } = getEditorSocials(mlmProfile);
 
-  const socialIconShift = Math.max(0, socialText.length - 6);
-  const socialIconBaseXLeft = !isSubGeneralType
-    ? clamp(30 - socialIconShift, 160, 220)
-    : clamp(210 - socialIconShift, 160, 220);
-  const socialIconBaseXRight = !isSubGeneralType
-    ? clamp(50 - socialIconShift, 95, 100)
-    : clamp(65 - socialIconShift, 60, 100);
-  const socialIconPositionsLeft = availableSocials.map(
-    (_, i) => socialIconBaseXLeft + i * 6,
-  );
-  const socialIconPositionsRight = availableSocials.map(
-    (_, i) => socialIconBaseXRight + i * 6,
-  );
+  const topuplineURLs = getTopuplineURLs(showTopupline, mlmForm, mlmProfile);
 
-  const topuplineURLs =
-    showTopupline === "no"
-      ? []
-      : mlmForm?.topuplineURLs?.length
-        ? mlmForm.topuplineURLs
-        : mlmProfile?.topuplineURLs || [];
+  const logoCompanyId = mlmProfile?.companyId || mlmProfile?.company_id || selectedCompany?.id;
+  const headerLogos = showLogo === "no" ? [] : getHeaderLogoSlots({
+    catalog: getLocalLogo(logoCompanyId),
+    profile: mlmProfile?.logoURLs,
+    company: logoCompanyId === selectedCompany?.id ? selectedCompany : null,
+  }, getCompanyLogoUrl);
 
-  const logoEntries =
-    showLogo === "no" ? [] : getLocalLogo(`${mlmProfile?.companyId}`) || [];
+  const { profileName, profileMobile } = details.personal
+    ? {profileName: data.contact.name || "Add Your Name", profileMobile: data.contact.mobile || ""}
+    : getPromoterContact(mlmForm, mlmProfile);
+  const designation = details.personal ? data.contact.role || "Add Your Designation"
+    : getPromoterDesignation(false, null, mlmForm, mlmProfile);
+  const contactNumber = profileMobile ? `+91${profileMobile}` : "Add Your Mobile";
 
-  const logo1size = logoEntries[0]?.size || "rectangle";
-  const logo2size = logoEntries[1]?.size || "rectangle";
-
-  const hoflogo1 = logo1size === "square" ? 25 : 23;
-  const woflogo1 = logo1size === "square" ? 25 : 50;
-
-  const hoflogo2 = logo2size === "square" ? 25 : 23;
-  const woflogo2 = logo2size === "square" ? 25 : 50;
-
-  const profileName = mlmForm?.promoter?.name
-    ? mlmForm.promoter.name
-    : mlmProfile?.fullName || "";
-  const profileMobile = mlmForm?.promoter?.name
-    ? mlmForm.promoter.mobile
-    : mlmProfile?.mobile || "";
-  const designation = useMemo(() => {
-    if (isThankyouRank && savedDesignation?.name) {
-      return savedDesignation.name;
-    }
-
-    return mlmForm?.promoter?.name
-      ? mlmForm.promoter.role
-      : mlmProfile?.designation;
-  }, [isThankyouRank, savedDesignation, mlmForm, mlmProfile]);
-
-  const AchiveName = achievementForm?.name || "";
+  const AchiveName = achievementForm?.name || "Add Your Achievement";
   const AchivePrice = achievementForm?.price || "";
   const incomePrice = incomeFormData?.amount || "";
-  const incomeDay = incomeFormData?.noOfDay || "";
+  const incomeDay = incomeFormData?.noOfDay || "Add Your Days";
   const incomeType = incomeFormData?.typeOfIncome || "";
 
   const [bgImage, bgStatus, retryBackground] = useTemplateCanvasImage(
@@ -1650,296 +823,79 @@ function GeneralEditPage({
   if (bgStatus === "loaded" || bgImage) bgFirstLoadDoneRef.current = true;
   const selectedVideoUrl =
     selected?.backgroundVideoUrl || selected?.videoUrl || null;
-  const [frameInfo, setFrameInfo] = useState(null);
-  const onRankBFrame = useCallback((video) => {
-    setFrameInfo({video, key:footerKey, layout:readRankBFooter(video, isRight)});
-  }, [footerKey, isRight]);
-  useEffect(() => {
-    if (!selectedVideoUrl) setFrameInfo(null);
-  }, [selectedVideoUrl]);
-  // A video can begin with a black fade. Prefer the matching still artwork.
-  const rankBLayout = useMemo(() => {
-    if (!isRank_B) return null;
-    if (!bgImage && selectedVideoUrl && frameInfo?.key === footerKey) return frameInfo.layout;
-    return readRankBFooter(bgImage, isRight);
-  }, [bgImage, isRank_B, isRight, frameInfo, selectedVideoUrl, footerKey]);
-  // Some square backgrounds already contain the entire trophy + wishes block.
-  // Keep that image in Original and leave the lettering untouched. All standard
-  // phone layouts and older rows keep their previous footer rendering.
-  const embeddedWishes = footerMode === "original" && !!stripUrl && rankBLayout?.wishes;
-  const stripPending = customFooter && !isReel && !strip;
-  const missingCompany = footerMode === "company" && !String(mlmProfile?.companyName || "").trim();
-  const rankBReady = !isRank_B || (!stripPending && !missingCompany && (selectedVideoUrl
-    ? frameInfo?.key === footerKey && frameInfo?.video === videoElRef.current
-    : !!bgImage));
-  const showBackgroundStatus = !(isRank_B && selectedVideoUrl && frameInfo?.key === footerKey);
   const isVideoUnavailable =
     !previewOnly && activeTabFromList === "video" && !selectedVideoUrl;
 
   useEffect(() => {
     setVideoPlaying(!!selectedVideoUrl);
   }, [selectedVideoUrl]);
-  const [Sticker] = useImage(
-    isAchievement
-      ? `${selected?.nameImageUrl || ""}`
-      : `${selected?.bannerId || ""}`,
-    "anonymous",
-  );
-  const [AchiveFrame] = useImage(
-    isAchievement
-      ? `${selected?.bannerId || ""}`
-      : `${selected?.nameImageUrl || ""}`,
-    "anonymous",
-  );
-  const sleDay = mlmForm?.bonanzaDays;
-  const iwho = mlmForm?.bonanzaForWhom;
+  const badgeSources = getTemplateBadgeSources(selected, mlmForm, isAchievement);
+  const awardTemplateId = selected?._template?.id || selll.id;
+  const savedAward = mlmForm?.award;
+  const sameAwardTemplate = awardTemplateId === mlmForm?.awardTemplateId;
+  const award = template.isAchievementB && sameAwardTemplate && savedAward;
+  const [awardTitle, titleStatus, retryTitle] = useTemplateCanvasImage(award?.nameDesignUrl || "");
+  const [awardPrize, prizeStatus, retryPrize] = useTemplateCanvasImage(award?.achievementDesignUrl || "");
+  const [awardSticker, stickerStatus, retrySticker] = useTemplateCanvasImage(template.isAchievementB ? selected?.nameImageUrl || "" : "");
+  const premiumFooterUrl = premium ? (isRight ? selected?.footerPhoneRight : selected?.footerPhoneLeft) || "" : "";
+  const premiumPlateUrl = premium ? selected?.bannerId || "" : "";
+  const [premiumFooter, premiumFooterStatus, retryPremiumFooter] = useTemplateCanvasImage(premiumFooterUrl);
+  const [premiumPlate, premiumPlateStatus, retryPremiumPlate] = useTemplateCanvasImage(premiumPlateUrl);
+  const motivationBadgeUrl = template.isTrendingMotivation ? selected?.bannerId || "" : "";
+  const [motivationBadge, motivationBadgeStatus, retryMotivationBadge] = useTemplateCanvasImage(motivationBadgeUrl);
+  const [Sticker, incomeStatus] = useEditorImage(premium || template.isAchievementB || template.isTrendingMotivation ? "" : badgeSources.sticker);
+  const [AchiveFrame] = useEditorImage(template.isAchievementB ? "" : badgeSources.frame);
+  const [imgBonanza, daysStatus] = useEditorImage(badgeSources.bonanza);
+  const [imgBonanzafamily, familyStatus] = useEditorImage(badgeSources.family);
 
-  const [imgBonanza] = useImage(
-    sleDay === "1 Night/2 Day"
-      ? twodn
-      : sleDay === "2 Night/3 Day"
-        ? threedn
-        : sleDay === "3 Night/4 Day"
-          ? fourdn
-          : "",
-    "anonymous",
-  );
-  const [imgBonanzafamily] = useImage(
-    iwho === "FAMILY" ? familly : null,
-    "anonymous",
-  );
+  const [imgTraining] = useEditorImage(selll?.ShowCaseForm || "");
+  const [imgMeeting] = useEditorImage(selected?.meeting_badge_image || "");
+  // A complete profile can download without opening the designation picker.
+  const thankYouBadgeUrl = isThankyouRank
+    ? data.contact.rankImage || normalizeCompanyDesignations(matchingCompany)
+        .find(row => row.name === data.contact.role)?.image || ""
+    : "";
+  const [tankyoubadge] = useEditorImage(thankYouBadgeUrl);
+  const [rankbadge, rankStatus] = useEditorImage(selected?.rankNameImageUrl || "");
+  const [tripbadge, tripStatus] = useEditorImage(selected?.trip_batch_image || "");
+  const [trip_detail_image, tripTextStatus] = useEditorImage(!isRank_B || selected?.trip_batch_image ? selected?.trip_detail_image || "" : "");
+  const [spdone] = useEditorImage(spdoneimg);
+  const digitImageMap = useAmountImages(isClosing);
 
-  const [imgTraining] = useImage(selll?.ShowCaseForm || "", "anonymous");
-  const [imgMeeting] = useImage(
-    selected?.meeting_badge_image || "",
-    "anonymous",
-  );
-  const [tankyoubadge] = useImage(savedDesignation?.profileimage, "anonymous");
-  const [rankbadge] = useImage(selected?.rankNameImageUrl || "", "anonymous");
-  const [tripbadge] = useImage(selected?.trip_batch_image || "", "anonymous");
-  const [trip_detail_image] = useImage(
-    selected?.trip_detail_image || "",
-    "anonymous",
-  );
-  const [spdone] = useImage(spdoneimg, "anonymous");
-  // const [rankbadge] = useImage(
-  //   `https://firebasestorage.googleapis.com/v0/b/mlmbooster-a4887.firebasestorage.app/o/companies%2Fprofiles%2F1783622139234_4w41zm.webp?alt=media&token=7a87aeba-624d-491d-88fe-63c188752a60`,
-  //   "anonymous",
-  // );
-
-  const [imgNum0] = useImage(num0, "anonymous");
-  const [imgNum1] = useImage(num1, "anonymous");
-  const [imgNum2] = useImage(num2, "anonymous");
-  const [imgNum3] = useImage(num3, "anonymous");
-  const [imgNum4] = useImage(num4, "anonymous");
-  const [imgNum5] = useImage(num5, "anonymous");
-  const [imgNum6] = useImage(num6, "anonymous");
-  const [imgNum7] = useImage(num7, "anonymous");
-  const [imgNum8] = useImage(num8, "anonymous");
-  const [imgNum9] = useImage(num9, "anonymous");
-  const [imgComma] = useImage(numComma, "anonymous");
-  const [imgRupee] = useImage(numRupee, "anonymous");
-
-  const [imgSlash] = useImage(numSlash, "anonymous");
-
-  const digitImageMap = useMemo(
-    () => ({
-      0: imgNum0,
-      1: imgNum1,
-      2: imgNum2,
-      3: imgNum3,
-      4: imgNum4,
-      5: imgNum5,
-      6: imgNum6,
-      7: imgNum7,
-      8: imgNum8,
-      9: imgNum9,
-      ",": imgComma,
-      "₹": isClosing ? null : imgRupee,
-      "/-": imgSlash,
-    }),
-    [
-      imgNum0,
-      imgNum1,
-      imgNum2,
-      imgNum3,
-      imgNum4,
-      imgNum5,
-      imgNum6,
-      imgNum7,
-      imgNum8,
-      imgNum9,
-      imgComma,
-      imgRupee,
-      isClosing,
-      imgSlash,
-    ],
-  );
-
-  const tokenizeAmount = (text) => String(text || "").match(/\/-|./g) || [];
-
-  const getAmountTokenAspect = (token) => {
-    if (token === "₹") return 0.78;
-    if (token === ",") return 0.32;
-    if (token === "/-") return 0.8;
-    return 0.62;
-  };
-
-  function computeAmountWidth(text, digitHeight, spacing = 1.5) {
-    const tokens = tokenizeAmount(text);
-
-    return tokens.reduce(
-      (total, token, index) =>
-        total +
-        digitHeight * getAmountTokenAspect(token) +
-        (index < tokens.length - 1 ? spacing : 0),
-      0,
-    );
-  }
-
-  function GoldenAmountImages({
-    amountText,
-    digitImageMap,
-    startX,
-    y,
-    digitHeight,
-    spacing = 1.5,
-    onTap,
-  }) {
-    // Keep "/-" as a single token so Slash.png renders correctly.
-    const tokens = tokenizeAmount(amountText);
-
-    const totalWidth = computeAmountWidth(amountText, digitHeight, spacing);
-
-    // Keep the slash image inside the canvas bounds.
-    let curX = Math.max(0, Math.min(startX, STAGE_WIDTH - totalWidth - 2));
-
-    const nodes = [];
-
-    tokens.forEach((token, index) => {
-      const img = digitImageMap[token];
-      const aspect = getAmountTokenAspect(token);
-      const digitWidth = digitHeight * aspect;
-
-      const isComma = token === ",";
-      const tokenHeight = isComma ? digitHeight * 0.4 : digitHeight;
-
-      const yOffset = isComma ? digitHeight * 0.6 : 0;
-
-      if (img) {
-        nodes.push(
-          <Image
-            key={`amount-${index}-${token}`}
-            image={img}
-            x={curX}
-            y={y + yOffset}
-            width={digitWidth}
-            height={tokenHeight}
-            onClick={onTap}
-            onTap={onTap}
-          />,
-        );
-      } else {
-        nodes.push(
-          <Text
-            key={`amount-${index}-${token}`}
-            fontFamily="Montserrat"
-            x={curX}
-            y={y + yOffset}
-            text={token}
-            fontSize={digitHeight * 0.8}
-            fill="#ffd700"
-            fontStyle="bold"
-            onClick={onTap}
-            onTap={onTap}
-          />,
-        );
-      }
-
-      curX += digitWidth + spacing;
-    });
-
-    return <>{nodes}</>;
-  }
-
-  const [Imagefooter] = useTemplateCanvasImage(
-    selectedFooterFrame?.value || "",
-  );
+  const allowFooterFrame = !isRank_B && template.showImageFooter;
+  const footerUrl = !allowFooterFrame ? "" : selectedFooterFrame?.value || (
+    footerCatalog.find(group => group.Active && group.GraphicsType === "Footers")?.GraphicsLinks?.[0]?.value) || "";
+  const [Imagefooter, footerStatus, retryFooter] = useTemplateCanvasImage(footerUrl);
   // Logos need the same fresh CORS fetch / same-origin fallback as other CDN canvas assets.
-  const [Imagel2] = useTemplateCanvasImage(logoEntries?.[0]?.link || "");
+  const [Imagel2, primaryStatus] = useTemplateCanvasImage(headerLogos[0]?.url || "");
+  const [Imagel3, secondaryStatus] = useTemplateCanvasImage(headerLogos[1]?.url || "");
 
-  const [Imagel3] = useTemplateCanvasImage(logoEntries?.[1]?.link || "");
+  const [Imagef1] = useEditorImage(achievementForm?.features?.[0] || "");
+  const [Imagef2] = useEditorImage(achievementForm?.features?.[1] || "");
+  const [Imagef3] = useEditorImage(achievementForm?.features?.[2] || "");
 
-  const [Imagef1] = useImage(achievementForm?.features?.[0] || "", "anonymous");
-  const [Imagef2] = useImage(achievementForm?.features?.[1] || "", "anonymous");
-  const [Imagef3] = useImage(achievementForm?.features?.[2] || "", "anonymous");
+  const [MainAchieveImage] = useEditorImage(achievementForm?.mainImage || "");
+  const [MainIncomeProof] = useEditorImage(incomeFormData?.proofImage || "");
+  // No image request for the default white circle. The existing frame picker
+  // can override it only on designs that already offered frame selection.
+  const [customFrame, frameStatus] = useTemplateCanvasImage(
+    premium || !topuplineURLs.length ? "" : selectedTopFrame?.value || "",
+  );
+  const { images: topUplineImages, loading: uplinesLoading } = useTopUplineAssets(topuplineURLs);
 
-  const [MainAchieveImage] = useImage(
-    achievementForm?.mainImage || "",
-    "anonymous",
-  );
-  const [MainIncomeProof] = useImage(
-    incomeFormData?.proofImage || "",
-    "anonymous",
-  );
-  const [ImagetopFrame] = useTemplateCanvasImage(selectedTopFrame?.value || "");
-  const [Imagetop1] = useResilientCanvasImage(
-    getProfileReadCandidates(topuplineURLs?.[0] || ""),
-  );
-  const [Imagetop2] = useResilientCanvasImage(
-    getProfileReadCandidates(topuplineURLs?.[1] || ""),
-  );
-  const [Imagetop3] = useResilientCanvasImage(
-    getProfileReadCandidates(topuplineURLs?.[2] || ""),
-  );
-  const [Imagetop4] = useResilientCanvasImage(
-    getProfileReadCandidates(topuplineURLs?.[3] || ""),
-  );
-  const [Imagetop5] = useResilientCanvasImage(
-    getProfileReadCandidates(topuplineURLs?.[4] || ""),
-  );
-  const [Imagetop6] = useResilientCanvasImage(
-    getProfileReadCandidates(topuplineURLs?.[5] || ""),
-  );
-  const [Imagetop7] = useResilientCanvasImage(
-    getProfileReadCandidates(topuplineURLs?.[6] || ""),
-  );
-  const [Imagetop8] = useResilientCanvasImage(
-    getProfileReadCandidates(topuplineURLs?.[7] || ""),
-  );
-  const [Imagetop9] = useResilientCanvasImage(
-    getProfileReadCandidates(topuplineURLs?.[8] || ""),
-  );
-  const [Imagetop10] = useResilientCanvasImage(
-    getProfileReadCandidates(topuplineURLs?.[9] || ""),
-  );
-  const [Imagetop11] = useResilientCanvasImage(
-    getProfileReadCandidates(topuplineURLs?.[10] || ""),
-  );
-  const [Imagetop12] = useResilientCanvasImage(
-    getProfileReadCandidates(topuplineURLs?.[11] || ""),
-  );
-  const [Imagetop13] = useResilientCanvasImage(
-    getProfileReadCandidates(topuplineURLs?.[12] || ""),
-  );
-  const [Imagetop14] = useResilientCanvasImage(
-    getProfileReadCandidates(topuplineURLs?.[13] || ""),
-  );
-  const [Imagetop15] = useResilientCanvasImage(
-    getProfileReadCandidates(topuplineURLs?.[14] || ""),
-  );
-
-  const [ImageChief] = useImage(meetingData?.chiefImage || "", "anonymous");
+  const [ImageChief] = useEditorImage(isMeeting ? meetingData?.chiefImage || samplePortrait : "");
   const profileImageSources = useMemo(
     () =>
       normalizeImageSources(
         [
           // Meeting host data always belongs to the logged-in MLM profile.
           // For other form types, prefer the selected promoter photo when valid.
-          !isMeeting && mlmForm?.promoter?.name
+          !isMeeting && !template.isTrendingMotivation && mlmForm?.promoter?.name
             ? mlmForm?.promoter?.image
             : null,
+          details.personal ? data.contact.image : null,
           middaleImage,
+          details.personal && !realPhoto && !data.contact.image ? samplePortrait : null,
           ...(Array.isArray(mlmProfile?.profileImageURLs)
             ? mlmProfile.profileImageURLs
             : []),
@@ -1947,13 +903,14 @@ function GeneralEditPage({
       ),
     [
       isMeeting,
-      middaleImage,
+      template.isTrendingMotivation,
+      middaleImage, details.personal, data.contact.image, realPhoto,
       mlmForm?.promoter?.image,
       mlmForm?.promoter?.name,
       mlmProfile?.profileImageURLs,
     ],
   );
-  const [ImageProfile] = useResilientCanvasImage(profileImageSources);
+  const [ImageProfile, profileStatus] = useResilientCanvasImage(profileImageSources);
   const renderedProfileImage = useMemo(
     () => getBottomFeatheredProfilePhoto(ImageProfile, Template_Type),
     [ImageProfile, Template_Type],
@@ -1968,18 +925,39 @@ function GeneralEditPage({
     return () => window.cancelAnimationFrame(frameId);
   }, [ImageProfile, footerImgFlip, isMeeting, isRight, isSubGeneralType]);
 
-  const [amountPatternId, setAmountPatternId] = useState("gold1");
+  const [amountPatternId, setAmountPatternId] = useState(DEFAULT_AMOUNT_STYLE);
   const [isAmountModalOpen, setIsAmountModalOpen] = useState(false);
-  const selectedAmountOption = AMOUNT_GRADIENT_OPTIONS.find(
-    (option) => option.id === amountPatternId,
-  );
-  const [ImageRank] = useImage(mlmForm?.achiever?.image, "anonymous");
-  const [ImageRank2] = useImage(mlmForm?.achiever?.image, "anonymous");
+  const rankSrc = !details.personal && !isMeeting && !isAchievement
+    ? mlmForm?.achiever?.image || samplePortrait : "";
+  const [ImageRank, rankImageStatus] = useEditorImage(rankSrc);
+  // Fit the guide photo to different aspect ratios without stretching it.
+  const guideImage = isMeeting ? (!meeting?.chiefImage && ImageChief)
+    : (!mlmForm?.achiever?.image && ImageRank);
+  const guideCrop = useMemo(() => {
+    if (!guideImage) return undefined;
+    const width = Math.min(guideImage.width, guideImage.height * rankAttrs.width / rankAttrs.height);
+    const height = width * rankAttrs.height / rankAttrs.width;
+    const x = Math.min(guideImage.width - width, Math.max(0, (guideImage.width - width) / 2));
+    return {x, y:0, width, height};
+  },[guideImage,rankAttrs.width,rankAttrs.height]);
+
+  // Flip each real portrait independently of the other required fields.
+  const rankPhoto = isMeeting ? meeting?.chiefImage : mlmForm?.achiever?.image;
+  const profilePhoto = (!isMeeting && mlmForm?.promoter?.image) || (details.personal && data.contact.image) || realPhoto;
+  const hasRankPhoto = !!(rankPhoto && (isMeeting ? ImageChief : ImageRank));
+  const hasProfilePhoto = !!(profilePhoto && ImageProfile);
+  useEffect(() => {
+    if (rankPhoto) setDismissedFlipHints(prev => prev.rank ? {...prev,rank:false} : prev);
+  }, [rankPhoto]);
+  useEffect(() => {
+    if (profilePhoto) setDismissedFlipHints(prev => prev.profile ? {...prev,profile:false} : prev);
+  }, [profilePhoto]);
 
   // Re-cache rank image node whenever the source image changes (required for Konva filters)
   useEffect(() => {
+    if (premium || isRank_B) return;
     const node = rankImageRef.current;
-    if (!node || isReel) return;
+    if (!node) return;
     const img = isMeeting ? ImageChief : ImageRank;
     if (!img) return;
     const t = setTimeout(() => {
@@ -1987,17 +965,17 @@ function GeneralEditPage({
         // iOS has a much tighter per-tab memory budget than desktop/Android;
         // caching at 4x resolution there can push Safari's WebProcess over
         // its limit and silently reload the page. Cap it lower on iOS.
-        node.cache({ pixelRatio: isIOS() ? 2 : 4 });
+        node.cache({ pixelRatio: isIOS() ? VIDEO_EXPORT.pixelRatio.ios : VIDEO_EXPORT.pixelRatio.other });
         node.getLayer()?.batchDraw();
       } catch (_) { }
     }, 50);
     return () => clearTimeout(t);
-  }, [ImageRank, ImageChief, isMeeting, isReel]);
+  }, [ImageRank, ImageChief, isMeeting, premium, isRank_B, guideCrop]);
 
   // Read the *rendered* Konva photo rectangles so the hints track both
   // image slots on every template type, orientation and responsive width.
   useLayoutEffect(() => {
-    if (previewOnly || isVideoUnavailable || !bgImage) {
+    if (previewOnly || isVideoUnavailable || (!bgImage && !selectedVideoUrl)) {
       setFlipHintPositions((previous) =>
         previous.profile || previous.rank
           ? { profile: null, rank: null }
@@ -2006,7 +984,7 @@ function GeneralEditPage({
       return;
     }
     const profile = ImageProfile
-      ? getFlipHintPosition(profileImageRef.current, STAGE_WIDTH, STAGE_HEIGHT)
+      ? getFlipHintPosition(profileImageRef.current, STAGE_WIDTH, STAGE_HEIGHT, "profile")
       : null;
     const rank = (isMeeting ? ImageChief : ImageRank)
       ? getFlipHintPosition(rankImageRef.current, STAGE_WIDTH, STAGE_HEIGHT)
@@ -2019,8 +997,12 @@ function GeneralEditPage({
   }, [
     previewOnly,
     isVideoUnavailable,
+    selectedVideoUrl,
+    meetingData?.hostMode,
     bgImage,
     selected?.url,
+    premiumPlate,
+    premiumFooter,
     isMeeting,
     isRight,
     isSubGeneralType,
@@ -2030,70 +1012,97 @@ function GeneralEditPage({
     ImageRank,
     ImageChief,
     footerImgFlip,
-    footerMode,
-    STAGE_HEIGHT,
     profileAttrs,
     rankAttrs,
     stageScale,
   ]);
 
-  const formname = getAchieverDisplayName(mlmForm?.achiever);
-  const formcity = mlmForm?.achiever?.city || "";
-  const trainingDate = mlmForm?.selectedDate || "";
-  const formamount = isIncome
-    ? incomeFormData?.amount
-    : isAchievement
-      ? achievementForm?.price
-      : mlmForm?.achiever?.amount || "";
-
-  const formatAmount = (value) => {
-    const cleaned = String(value)
-      .replace(/₹/g, "")
-      .replace(/\/-\s*$/, "")
-      .replace(/,/g, "")
-      .trim();
-
-    const numeric = Number(cleaned);
-
-    if (!Number.isFinite(numeric)) {
-      return cleaned;
-    }
-
-    return numeric.toLocaleString("en-IN");
-  };
-
-  const hasAmount =
-    formamount !== null &&
-    formamount !== undefined &&
-    String(formamount).trim() !== "";
-
-  const amountBaseText = hasAmount
-    ? isClosing
-      ? `${formatAmount(formamount)}`
-      : `₹${formatAmount(formamount)}`
-    : "";
-
-  // Final output: ₹10,000/-
-  const amountText = amountBaseText ? `${amountBaseText}/-` : "";
+  const formname = mlmForm?.achiever?.name?.trim() ? getAchieverDisplayName(mlmForm.achiever) : "Add Your Name";
+  const formcity = mlmForm?.achiever?.city || "Add Your City";
+  const trainingDate = mlmForm?.selectedDate || "Add Your Date";
+  const { amountBaseText, amountText } = getEditorAmount({
+    isIncome, isAchievement, isClosing, incomeFormData, achievementForm, mlmForm,
+  });
 
   // Do not include the slash in the existing positioning count.
   const charslen = amountBaseText.split("");
 
-  const [insta] = useImage(instagram, "anonymous");
-  const [fb] = useImage(facebook, "anonymous");
-  const [yt] = useImage(youtube, "anonymous");
-  const [xlogo] = useImage(x, "anonymous");
-  const [zooml] = useImage(zoom, "anonymous");
-  const [meetl] = useImage(meet, "anonymous");
-  const [locl] = useImage(Loc, "anonymous");
+  const [insta] = useEditorImage(instagram);
+  const [fb] = useEditorImage(facebook);
+  const [yt] = useEditorImage(youtube);
+  const [xlogo] = useEditorImage(x);
+  const [zooml] = useEditorImage(zoom);
+  const [meetl] = useEditorImage(meet);
+  const [locl] = useEditorImage(Loc);
 
+  const [videoFrame, setVideoFrame] = useState(null);
+  const onFrame = useCallback(video => {
+    setVideoFrame({key:footerKey,layout:readRankBFooter(video,isRight)});
+  }, [footerKey,isRight]);
+  const currentFrame = videoFrame?.key === footerKey && !!selectedVideoUrl;
+  const layout = useMemo(() => !isRank_B ? null : currentFrame ? videoFrame.layout :
+    readRankBFooter(bgImage,isRight), [isRank_B,bgImage,isRight,videoFrame,currentFrame]);
+  const showRankGuides = isRank_B && !!(currentFrame || bgImage) && !editing && !previewOnly;
+  useEffect(() => {
+    if (!showRankGuides) return;
+    setRankGuideDone(false);
+    const timer = setTimeout(() => setRankGuideDone(true), 4800);
+    return () => clearTimeout(timer);
+  }, [showRankGuides, footerKey, !!rankPhoto, !!profilePhoto]);
+  const boxes = isRank_B && rankBBoxes(isRight,isReel,isReel || layout.wishes,!!tripbadge);
+  const stripLayout=useMemo(()=>strip ? readRankBFooter(strip,isRight) : null,[strip,isRight]);
+  // Measure the optional strip once for the editor and every download preview.
+  const stripRight = stripLayout?.wishes ? stripLayout.companyX < 540 : isRight;
+  const stripBoxes = stripLayout ? rankBBoxes(stripRight, false, true, !!tripbadge) : null;
+  const activeBoxes = stripBoxes && footerMode==="profile"
+    ? {...boxes, promoter:stripBoxes.promoter, profileX:stripBoxes.profileX}
+    : boxes;
+  const rankAssets = isRank_B ? [
+    [selected?.rankNameImageUrl,rankbadge,rankStatus,"rank"],
+    [badgeSources.sticker,Sticker,incomeStatus,"income frame"],
+    [selected?.trip_batch_image,tripbadge,tripStatus,"trip badge"],
+    [selected?.trip_batch_image && selected?.trip_detail_image,trip_detail_image,tripTextStatus,"trip detail"],
+    [!companyOnly && profilePhoto, ImageProfile,profileStatus,"profile photo"],
+    [!stripBroken && stripUrl,strip,stripStatus,"profile footer"],
+  ] : [];
+  const waiting = rankAssets.find(([url,image]) => url && !image);
+  const rankReady = !isRank_B || (!!posterFont && !waiting &&
+    (selectedVideoUrl ? currentFrame : !!bgImage) && (!details.complete || !!rankPhoto));
+  const headerLoading = uplinesLoading || [primaryStatus, secondaryStatus, frameStatus]
+    .some(status => status === "loading" || status === "retrying");
+  const premiumReady = !premium || Boolean(posterFont && !headerLoading && bgImage && premiumFooter && premiumPlate && ImageRank
+    && (!profileImageSources.length || ImageProfile)
+    && (!badgeSources.bonanza || imgBonanza) && (!badgeSources.family || imgBonanzafamily));
+  const awardReady = !template.isAchievementB || Boolean((!footerUrl || Imagefooter) && awardTitle && awardPrize && ImageRank && (!selected?.nameImageUrl || awardSticker));
+  const motivationReady = !template.isTrendingMotivation || Boolean(bgImage && motivationBadge && ImageProfile);
   const checkPosterAccess = async () => {
+    if (editing || !details.complete) {
+      if (details.hasSalesForm) details.open(true);
+      else showToast("Complete your company profile.", "error");
+      return false;
+    }
+    if (!rankReady || headerLoading || (rankSrc && (!ImageRank || rankImageStatus !== "loaded")) || (isMeeting && !ImageChief) ||
+        (isAchievement && !MainAchieveImage) || ((details.personal || mlmForm?.tab === "self") && !ImageProfile) ||
+        (!selectedVideoUrl && !bgImage)) {
+      showToast("Wait for the poster and photos to finish loading.");
+      return false;
+    }
+    if (!premiumReady || !awardReady || !motivationReady) return false;
     if (!selected) return false;
     try {
-      const allowed = await canExportPoster(selected.templateAccess,
-        import.meta.env.VITE_PREMIUM_POSTER_ENABLED === "true", payments.entitlement);
+      const allowed = await canExportPoster(
+        selected.templateAccess,
+        import.meta.env.VITE_PREMIUM_POSTER_ENABLED === "true",
+        payments.entitlement,
+      );
       if (selectedForExport.current !== selected) return false;
-      if (!allowed) { if (isAppWebView()) setMembershipOpen(true); else navigate("/subscription", { state: { premiumPoster: true } }); }
+      if (!allowed) {
+        if (isAppWebView()) {
+          setMembershipOpen(true);
+        } else {
+          navigate("/subscription", { state: { premiumPoster: true } });
+        }
+      }
       return allowed;
     } catch {
       showToast("Could not verify your Poster plan. Check your connection and try again.", "error");
@@ -2102,16 +1111,18 @@ function GeneralEditPage({
   };
 
   const openDownload = async () => {
+    if (isRank_B) slides.stop();
     setCheckingPoster(true);
     try {
-      if (await checkPosterAccess()) setCaptionModalOpen(true);
+      if (await checkPosterAccess()) {
+        setCaptionModalOpen(true);
+      }
     } finally {
       setCheckingPoster(false);
     }
   };
 
   const reserveDownloadSlot = async () => {
-    if (!rankBReady) return null;
     if (!await checkPosterAccess()) return null;
     const storedUser = getUser() || {};
     const reservation = await reserveDailyDownload({
@@ -2159,7 +1170,14 @@ function GeneralEditPage({
     }
 
     exportInProgressRef.current = true;
-    const dailyReservation = await reserveDownloadSlot();
+    let dailyReservation;
+    try {
+      dailyReservation = await reserveDownloadSlot();
+    } catch {
+      exportInProgressRef.current = false;
+      showToast("Could not check download access. Please try again.", "error");
+      return false;
+    }
     if (!dailyReservation) {
       exportInProgressRef.current = false;
       return;
@@ -2168,7 +1186,7 @@ function GeneralEditPage({
     setExportLoading(true);
     setIsImageSelected(false);
     setSelectedImageType(null);
-    await new Promise((res) => setTimeout(res, 80));
+    await new Promise((res) => setTimeout(res, DOWNLOAD_TIMING.deselectWaitMs));
     try {
       // Force the latest React/Konva changes to paint before capture. Two RAFs
       // are cheap but avoid capturing the previous frame on slower WebViews.
@@ -2191,20 +1209,20 @@ function GeneralEditPage({
       if (selectedForExport.current !== selected) throw new Error("Design changed during export.");
       const uri = stage.toDataURL({
         pixelRatio: isReel ? REEL_RATIO : exportPixelRatio,
-        mimeType: "image/png",
-        quality: 1,
+        mimeType: IMAGE_EXPORT.mimeType,
+        quality: IMAGE_EXPORT.quality,
       });
       if (isNativeWebView) {
         window.ReactNativeWebView.postMessage(
           JSON.stringify({
             type: "DOWNLOAD_IMAGE",
             base64: uri,
-            fileName: "mlmbooster.png",
+            fileName: IMAGE_EXPORT.fileName,
           }),
         );
       } else {
         const link = document.createElement("a");
-        link.download = "mlmbooster.png";
+        link.download = IMAGE_EXPORT.fileName;
         link.href = uri;
         document.body.appendChild(link);
         link.click();
@@ -2232,6 +1250,7 @@ function GeneralEditPage({
       setExportLoading(false);
       exportInProgressRef.current = false;
     }
+    return downloadCompleted;
   };
 
   const handleExportVideo = async () => {
@@ -2271,7 +1290,7 @@ function GeneralEditPage({
     setIsImageSelected(false);
     setSelectedImageType(null);
     // Wait for video to start rendering on canvas
-    await new Promise((res) => setTimeout(res, 300));
+    await new Promise((res) => setTimeout(res, VIDEO_EXPORT.warmupMs));
     let rafId = null;
     let recorder = null;
     let stream = null;
@@ -2293,29 +1312,29 @@ function GeneralEditPage({
       const overlay = isReel ? captureRankBOverlay(stage, ratio) : null;
       if (isReel) await rewindRankBVideo(videoEl);
       const drawFrame = () => {
-        if (overlay) {
-          ctx.drawImage(videoEl, 0, 0, rec.width, rec.height);
-          ctx.drawImage(overlay, 0, 0, rec.width, rec.height);
-        } else try {
+        try {
           // Force Konva to redraw ALL layers (video frame + text + image animations)
           // before capturing — ensures every frame is current, not stale.
-          stage.getLayers().forEach((l) => l.batchDraw());
-          const c = stage.toCanvas({ pixelRatio: ratio });
-          ctx.drawImage(c, 0, 0, rec.width, rec.height);
+          if (overlay) {
+            ctx.drawImage(videoEl, 0, 0, rec.width, rec.height);
+            ctx.drawImage(overlay, 0, 0, rec.width, rec.height);
+          } else {
+            stage.getLayers().forEach((l) => l.batchDraw());
+            const c = stage.toCanvas({ pixelRatio: ratio });
+            ctx.drawImage(c, 0, 0, rec.width, rec.height);
+          }
         } catch (_) { }
         rafId = requestAnimationFrame(drawFrame);
       };
       drawFrame();
       // Canvas captureStream has NO audio tracks — pure visual only, no audio attached.
-      stream = rec.captureStream(30);
-      const formats = isReel
-        ? ["video/webm;codecs=vp8", "video/webm;codecs=vp9", "video/webm", "video/mp4"]
-        : ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
-      const mime = formats.find((t) => MediaRecorder.isTypeSupported(t)) || "video/webm";
-      const container = mime.split(";")[0];
+      stream = rec.captureStream(VIDEO_EXPORT.framesPerSecond);
+      const mime =
+        VIDEO_EXPORT.mimeTypes.find((type) => MediaRecorder.isTypeSupported(type)) ||
+        VIDEO_EXPORT.mimeType;
       recorder = new MediaRecorder(stream, {
         mimeType: mime,
-        videoBitsPerSecond: 8_000_000,
+        videoBitsPerSecond: VIDEO_EXPORT.bitsPerSecond,
       });
       const chunks = [];
       recorder.ondataavailable = (e) => {
@@ -2327,7 +1346,7 @@ function GeneralEditPage({
       const clip =
         isFinite(videoEl.duration) && videoEl.duration > 0
           ? videoEl.duration
-          : 8;
+          : VIDEO_EXPORT.fallbackDurationSeconds;
       const recordMs = clip * 1000;
 
       // Tick progress from 10% → 90% over the recording duration
@@ -2342,9 +1361,9 @@ function GeneralEditPage({
         setProgressLabel(
           remaining > 0 ? `Recording… ${remaining}s left` : "Finishing up...",
         );
-      }, 250);
+      }, VIDEO_EXPORT.progressIntervalMs);
 
-      recorder.start(100);
+      recorder.start(VIDEO_EXPORT.chunkIntervalMs);
       if (isReel) await videoEl.play();
       await new Promise((res) => setTimeout(res, recordMs));
 
@@ -2359,14 +1378,14 @@ function GeneralEditPage({
       }
       if (recorder.state !== "inactive") recorder.stop();
       await stopped;
-      const blob = new Blob(chunks, { type: container });
+      const blob = new Blob(chunks, { type: VIDEO_EXPORT.mimeType });
       if (!blob.size) throw new Error("Empty recording");
 
       setProgressTarget(97);
       setProgressLabel("Sending to device...");
 
       if (selectedForExport.current !== selected) throw new Error("Design changed during export.");
-      const fileName = `mlmbooster_${Date.now()}.${container === "video/mp4" ? "mp4" : "webm"}`;
+      const fileName = `mlmbooster_${Date.now()}.webm`;
       if (window.ReactNativeWebView) {
         const base64 = await new Promise((res, rej) => {
           const reader = new FileReader();
@@ -2379,7 +1398,7 @@ function GeneralEditPage({
             type: "DOWNLOAD_VIDEO",
             base64,
             fileName,
-            mimeType: container,
+            mimeType: VIDEO_EXPORT.mimeType,
           }),
         );
       } else {
@@ -2390,7 +1409,7 @@ function GeneralEditPage({
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-        setTimeout(() => URL.revokeObjectURL(url), 8000);
+        setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_TIMING.revokeVideoUrlMs);
       }
       setProgressTarget(100);
       setProgressLabel("Done!");
@@ -2398,9 +1417,6 @@ function GeneralEditPage({
       celebrateDownload();
       // await deductCredits(VIDEO_CREDIT_COST, "Video downloaded!"); {change for free}
     } catch (err) {
-      if (isReel && videoEl === videoElRef.current && videoEl.paused) {
-        videoEl.play().catch(() => {});
-      }
       showToast("Video download failed. Please try again.", "error");
     } finally {
       if (!downloadCompleted) void releaseDailyDownload(dailyReservation);
@@ -2418,7 +1434,7 @@ function GeneralEditPage({
         setVideoExporting(false);
         setProgressTarget(0);
         setProgressLabel("");
-      }, 800);
+      }, DOWNLOAD_TIMING.clearProgressMs);
     }
   };
 
@@ -2469,10 +1485,10 @@ function GeneralEditPage({
       if (!resp.ok) throw new Error("Network error");
       const blob = await resp.blob();
       const ext = (
-        preset.url.split("?")[0].split(".").pop() || "mp3"
+        preset.url.split("?")[0].split(".").pop() || MUSIC_LIBRARY.fallbackExtension
       ).toLowerCase();
       const file = new File([blob], `${preset.name}.${ext}`, {
-        type: blob.type || "audio/mpeg",
+        type: blob.type || MUSIC_LIBRARY.fallbackMimeType,
       });
       setSelectedMusic({ file, name: preset.name });
       setMusicModalOpen(false);
@@ -2501,7 +1517,7 @@ function GeneralEditPage({
         let q;
         if (searchTerm.trim()) {
           const snap = await getDocs(
-            query(collection(db, "music"), where("Active", "==", true)),
+            query(collection(db, MUSIC_LIBRARY.collection), where("Active", "==", true)),
           );
           const lower = searchTerm.trim().toLowerCase();
           const results = snap.docs
@@ -2514,16 +1530,16 @@ function GeneralEditPage({
           const constraints = [
             where("Active", "==", true),
             orderBy("Name_Music"),
-            limit(MUSIC_PAGE_SIZE),
+            limit(MUSIC_LIBRARY.pageSize),
           ];
           if (!reset && audioLastDoc)
             constraints.push(startAfter(audioLastDoc));
-          q = query(collection(db, "music"), ...constraints);
+          q = query(collection(db, MUSIC_LIBRARY.collection), ...constraints);
           const snap = await getDocs(q);
           const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
           setFirestoreAudios((prev) => (reset ? docs : [...prev, ...docs]));
           setAudioLastDoc(snap.docs[snap.docs.length - 1] || null);
-          setAudioHasMore(snap.docs.length === MUSIC_PAGE_SIZE);
+          setAudioHasMore(snap.docs.length === MUSIC_LIBRARY.pageSize);
         }
       } catch (err) {
         const isMissingIndex =
@@ -2536,9 +1552,9 @@ function GeneralEditPage({
           // );
           const snap = await getDocs(
             query(
-              collection(db, "music"),
+              collection(db, MUSIC_LIBRARY.collection),
               where("Active", "==", true),
-              limit(MUSIC_PAGE_SIZE),
+              limit(MUSIC_LIBRARY.pageSize),
             ),
           );
           const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -2548,7 +1564,7 @@ function GeneralEditPage({
               : [...firestoreAudios, ...sortMusicTracks(docs)],
           );
           setAudioLastDoc(snap.docs[snap.docs.length - 1] || null);
-          setAudioHasMore(snap.docs.length === MUSIC_PAGE_SIZE);
+          setAudioHasMore(snap.docs.length === MUSIC_LIBRARY.pageSize);
           showToast("Music is loading in compatibility mode.", "warning");
         } else {
         }
@@ -2586,7 +1602,7 @@ function GeneralEditPage({
   useEffect(() => {
     const t = setTimeout(() => {
       loadFirestoreAudios(true, audioSearch);
-    }, 400);
+    }, MUSIC_LIBRARY.searchDelayMs);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audioSearch]);
@@ -2594,7 +1610,7 @@ function GeneralEditPage({
   const handleAudioListScroll = useCallback(() => {
     const el = audioListRef.current;
     if (!el || audioLoading || !audioHasMore || audioSearch.trim()) return;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) {
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < MUSIC_LIBRARY.loadMoreDistancePx) {
       loadFirestoreAudios(false, "");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2639,9 +1655,9 @@ function GeneralEditPage({
       const resp = await fetch(url);
       if (!resp.ok) throw new Error("Network error");
       const blob = await resp.blob();
-      const ext = (url.split("?")[0].split(".").pop() || "mp3").toLowerCase();
+      const ext = (url.split("?")[0].split(".").pop() || MUSIC_LIBRARY.fallbackExtension).toLowerCase();
       const file = new File([blob], `${name}.${ext}`, {
-        type: blob.type || "audio/mpeg",
+        type: blob.type || MUSIC_LIBRARY.fallbackMimeType,
       });
       setSelectedMusic({ file, name });
       setMusicModalOpen(false);
@@ -2691,7 +1707,7 @@ function GeneralEditPage({
     setProgressLogs([]);
     setIsImageSelected(false);
     setSelectedImageType(null);
-    await new Promise((res) => setTimeout(res, 80));
+    await new Promise((res) => setTimeout(res, DOWNLOAD_TIMING.deselectWaitMs));
     let videoBlob = null;
     let videoDataUrl = null;
     try {
@@ -2712,39 +1728,27 @@ function GeneralEditPage({
         // The 32 MB codec is fetched only when the user exports a video with
         // music. Keeping it off the Vercel build prevents normal app traffic
         // and deployments from carrying the FFmpeg WASM binary.
-        const sources = [
-          {
-            label: "jsdelivr",
-            core: "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.js",
-            wasm: "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.wasm",
-          },
-          {
-            label: "unpkg",
-            core: "https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.js",
-            wasm: "https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.wasm",
-          },
-        ];
         setProgressLabel("Loading codec...");
         setProgressTarget(8);
         let loaded = false;
         let lastErr = null;
-        for (const src of sources) {
+        for (const src of MUSIC_EXPORT.codecSources) {
           try {
             const coreURL = await withTimeout(
               toBlobURL(src.core, "text/javascript"),
-              45000,
+              MUSIC_EXPORT.timeoutsMs.core,
               "Codec load",
             );
             setProgressTarget(11);
             const wasmURL = await withTimeout(
               toBlobURL(src.wasm, "application/wasm"),
-              60000,
+              MUSIC_EXPORT.timeoutsMs.wasm,
               "Engine load",
             );
             setProgressTarget(13);
             await withTimeout(
               ffmpeg.load({ coreURL, wasmURL }),
-              30000,
+              MUSIC_EXPORT.timeoutsMs.start,
               "Engine start",
             );
             loaded = true;
@@ -2771,92 +1775,57 @@ function GeneralEditPage({
         throw new Error(
           "Could not read audio duration. Try a different audio file.",
         );
-      duration = Math.min(duration, MAX_MUSIC_SECONDS);
+      duration = Math.min(duration, MUSIC_EXPORT.maxDurationSeconds);
       setProgressTarget(25);
       setProgressLabel("Capturing design...");
       // Same iOS memory-budget concern as the plain video recorder above —
       // cap the capture resolution used before feeding FFmpeg's WASM buffer.
       const uri = stageRef.current.toDataURL({
         pixelRatio: isReel ? (isIOS() ? 720 / STAGE_WIDTH : REEL_RATIO) : VIDEO_PIXEL_RATIO,
-        mimeType: "image/png",
-        quality: 1,
+        mimeType: IMAGE_EXPORT.mimeType,
+        quality: IMAGE_EXPORT.quality,
       });
-      if (!uri || uri.length < 100)
+      if (!uri || uri.length < MUSIC_EXPORT.minCaptureUrlLength)
         throw new Error("Could not capture design. Try again.");
       setProgressTarget(35);
       setProgressLabel("Preparing files...");
-      await ffmpeg.writeFile("input.png", await fetchFile(uri));
+      await ffmpeg.writeFile(MUSIC_EXPORT.inputImage, await fetchFile(uri));
       setProgressTarget(45);
       const ext =
         (selectedMusic.file?.name || "track.mp3")
           .split(".")
           .pop()
-          .toLowerCase() || "mp3";
+          .toLowerCase() || MUSIC_LIBRARY.fallbackExtension;
       const audName = `input.${ext}`;
       await ffmpeg.writeFile(audName, await fetchFile(selectedMusic.file));
       setProgressTarget(50);
       setProgressLabel("Encoding video...");
       let progressTicker = setInterval(() => {
         setProgressTarget((prev) => (prev < 90 ? prev + 2 : prev));
-      }, 600);
+      }, MUSIC_EXPORT.progressIntervalMs);
       try {
-        await ffmpeg.exec([
-          "-loop",
-          "1",
-          "-framerate",
-          "1",
-          "-i",
-          "input.png",
-          "-i",
-          audName,
-          "-t",
-          String(duration),
-          "-vf",
-          isReel ? (isIOS() ? "scale=720:1280" : "scale=1080:1920") : "scale=640:640",
-          "-c:v",
-          "libx264",
-          "-preset",
-          "ultrafast",
-          "-tune",
-          "stillimage",
-          "-c:a",
-          "aac",
-          "-b:a",
-          "128k",
-          "-ar",
-          "44100",
-          "-ac",
-          "2",
-          "-pix_fmt",
-          "yuv420p",
-          "-r",
-          "1",
-          "-shortest",
-          "-avoid_negative_ts",
-          "make_zero",
-          "-movflags",
-          "+faststart",
-          "output.mp4",
-        ]);
+        const args = getMusicEncodingArgs(audName, duration);
+        if (isReel) args[args.indexOf("-vf") + 1] = isIOS() ? "scale=720:1280" : "scale=1080:1920";
+        await ffmpeg.exec(args);
       } finally {
         clearInterval(progressTicker);
       }
       setProgressTarget(95);
       setProgressLabel("Saving video...");
-      const data = await ffmpeg.readFile("output.mp4");
-      videoBlob = new Blob([data.buffer], { type: "video/mp4" });
-      if (videoBlob.size < 1000)
+      const data = await ffmpeg.readFile(MUSIC_EXPORT.outputFile);
+      videoBlob = new Blob([data.buffer], { type: MUSIC_EXPORT.mimeType });
+      if (videoBlob.size < MUSIC_EXPORT.minOutputBytes)
         throw new Error(
           "Video encoding failed (file too small). Try a different audio file.",
         );
       try {
-        await ffmpeg.deleteFile("input.png");
+        await ffmpeg.deleteFile(MUSIC_EXPORT.inputImage);
       } catch (_) { }
       try {
         await ffmpeg.deleteFile(audName);
       } catch (_) { }
       try {
-        await ffmpeg.deleteFile("output.mp4");
+        await ffmpeg.deleteFile(MUSIC_EXPORT.outputFile);
       } catch (_) { }
       if (selectedForExport.current !== selected) throw new Error("Design changed during export.");
       const fileName = `mlmbooster_${Date.now()}.mp4`;
@@ -2874,7 +1843,7 @@ function GeneralEditPage({
             type: "DOWNLOAD_VIDEO",
             base64: videoDataUrl,
             fileName,
-            mimeType: "video/mp4",
+            mimeType: MUSIC_EXPORT.mimeType,
           }),
         );
       } else {
@@ -2885,7 +1854,7 @@ function GeneralEditPage({
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-        setTimeout(() => URL.revokeObjectURL(dlUrl), 8000);
+        setTimeout(() => URL.revokeObjectURL(dlUrl), DOWNLOAD_TIMING.revokeVideoUrlMs);
       }
       setProgressTarget(100);
       setProgressLabel("Done!");
@@ -2902,7 +1871,7 @@ function GeneralEditPage({
         setProgressTarget(0);
         setProgressLabel("");
         setProgressLogs([]);
-      }, 800);
+      }, DOWNLOAD_TIMING.clearProgressMs);
     }
   };
 
@@ -2948,17 +1917,8 @@ function GeneralEditPage({
   };
 
   const ActualProfilename = profileName?.toUpperCase() || "PROFILENAME";
-  const profileNameFontSize =
-    isTrendingMotivation ? 9.5 :
-      isSubGeneralType
-        ? 11
-        : (ActualProfilename?.length ?? 0) <= 20
-          ? 9
-          : (ActualProfilename?.length ?? 0) < 25
-            ? 8
-            : 7;
   const companyNameFrt =
-    mlmProfile?.companyName === `${`ANVIK INTERNATIONAL`}`
+    mlmProfile?.companyName === "ANVIK INTERNATIONAL"
       ? "ANVIK"
       : mlmProfile?.companyName || "";
 
@@ -2967,44 +1927,73 @@ function GeneralEditPage({
       .filter(Boolean)
       .join(", ") || "DESIGNATION";
 
-  let DesignationfontSize = 8;
-  if (ActualDesignation?.length > 10 && ActualDesignation?.length <= 19)
-    DesignationfontSize = 6;
-  else if (ActualDesignation?.length > 19 && ActualDesignation?.length <= 30)
-    DesignationfontSize = 5;
-  else if (ActualDesignation?.length > 30) DesignationfontSize = 4;
+  const targetFooter = template.isTrendingTarget ? getTargetRaftaarFooter(fs) : null;
+  const footerLayout = targetFooter || template.isTrendingMotivation ? null : getFooterLayout({
+    ...template,
+    isRight,
+    showSocial,
+    profileNameLength: ActualProfilename.length,
+    fs,
+  });
+  const openFooter = event => {
+    // Until details are filled this is still part of the tappable preview.
+    if (!details.complete) return;
+    event.cancelBubble = true;
+    if (!editing && performance.now() >= suppressFooterTap.current) setIsOpenFtr(true);
+  };
+  const footerTextProps = { ...FOOTER_TEXT.base, name: allowFooterFrame ? "footer" : "", onClick: allowFooterFrame ? openFooter : undefined, onTap: allowFooterFrame ? openFooter : undefined };
+  const footerSocialImages = { youtube: yt, instagram: insta, facebook: fb, x: xlogo };
+  const footerSocialTextX = availableSocials.length * FOOTER_SOCIAL.iconSpacing + FOOTER_SOCIAL.textGap;
+  const footerSocialWidth = socialText
+    ? footerSocialTextX + socialText.length * FOOTER_SOCIAL.characterWidth
+    : 0;
 
-  const TOOLBAR_HEIGHT = 28;
-  const TOOLBAR_WIDTH = 36;
-  const toolbarTop = Math.max(0, toolbarPos.y - TOOLBAR_HEIGHT - 6);
-  const toolbarLeft = clamp(
-    toolbarPos.x + toolbarPos.width / 1 - TOOLBAR_WIDTH / 2,
-    0,
-    STAGE_WIDTH - TOOLBAR_WIDTH,
-  );
-
-  const exportCost =
-    selectedVideoUrl || selectedMusic?.file
-      ? VIDEO_CREDIT_COST
-      : IMAGE_CREDIT_COST;
-
-  const downloadBtnLabel = () => {
-    if (subLoading) return "Loading...";
-    if (exportLoading) return "Exporting...";
-    // if (!activeSub) return "No Plan";
-    // if (totalDownloadsAvailable < exportCost) return "Not enough credits";
-    // return `Download (${totalDownloadsAvailable})`; {change for free}
-    return `Download`;
-    // return `Download`;
+  const canvasView = previewOnly ? CANVAS_VIEW.preview : CANVAS_VIEW.editor;
+  const meetingLayout = isMeeting ? getMeetingLayout(isRight, meetingData, fs) : null;
+  const meetingIcons = { location: locl, instagram: insta, youtube: yt, facebook: fb, zoom: zooml, meet: meetl };
+  const [awardFlipped, setAwardFlipped] = useState(false);
+  useEffect(() => {
+    setAwardFlipped(false);
+    if (premium || isRank_B || standardMotivation) setFooterImgFlip(false);
+    setSwipeLearned(false);
+    setDismissedFlipHints({ profile: false, rank: false });
+  }, [Template_Type, selected?.url, selected?.id, premium, selected?.position, standardMotivation, isRank_B]);
+  const awardPortrait = achievementLayout(isRight).portrait;
+  const rankHint = template.isAchievementB && ImageRank
+    ? { x: awardPortrait.x + awardPortrait.width / 2, y: awardPortrait.y + awardPortrait.height * 0.55 }
+    : flipHintPositions.rank;
+  function flipAward(event) {
+    if (previewOnly || !hasRankPhoto || (isRank_B && performance.now()<suppressFooterTap.current)) return;
+    event.cancelBubble = true;
+    setAwardFlipped(previous => !previous);
+    setDismissedFlipHints(previous => ({ ...previous, rank: true }));
+  }
+  const footerFrameLayout = getFooterFrameLayout({
+    ...template, isRight, showImageFooter: allowFooterFrame,
+  });
+  const footerIndex = footerFrames.findIndex(frame => frame.id === selectedFooterFrame?.id);
+  const swipeEnabled = !isRank_B && footerFrameLayout && onSelectFooter && footerIndex >= 0
+    && footerFrames.length > 1 && !previewOnly && !isVideoUnavailable && !!bgImage && !exportLoading && !musicExporting;
+  const footerPortraitLayout = getFooterPortraitLayout({
+    ...template, isRight, footerImgFlip, hostMode: meetingData?.hostMode,
+  });
+  const flipFooterPortrait = event => {
+    if (previewOnly || !hasProfilePhoto) return;
+    event.cancelBubble = true;
+    if (performance.now() < suppressFooterTap.current) return;
+    setFooterImgFlip((flipped) => !flipped);
+    setDismissedFlipHints((previous) => ({ ...previous, profile: true }));
   };
 
-  const canExport = !subLoading && !exportLoading && !isVideoUnavailable && Boolean(selected) && rankBReady;
-  const rankBControls = !previewOnly && footerModes.length > 1 ? {
-    index:footerIndex, modes:footerModes, onChange:changeFooter,
-    disabled:exportLoading || musicExporting || checkingPoster || captionModalOpen,
-  } : null;
-  // activeSub &&
-  // totalDownloadsAvailable >= exportCost; {change for free}
+  // Only explicit empty fields can open the form. Keep the Stage free of edit handlers.
+  function addField(value) {
+    if (!details.hasSalesForm || previewOnly || editing || isVideoUnavailable || String(value ?? "").trim()) return {};
+    const edit = () => {
+      if (!justDraggedRef.current && performance.now() >= suppressFooterTap.current) details.open();
+    };
+    return { onClick: edit, onTap: edit };
+  }
+  const canExport = rankReady && premiumReady && awardReady && motivationReady && !subLoading && !exportLoading && !isVideoUnavailable && Boolean(selected);
 
   // Resolved export function based on current tab/music selection
   const activeExportFn =
@@ -3014,44 +2003,234 @@ function GeneralEditPage({
         ? handleExportWithMusic
         : handleExport;
 
+  const artwork = getArtworkLayout(template, isRight, charslen?.length, fs);
+  const motivationBox = standardMotivation
+    ? { ...artwork.profile, x: homePos.profile.x, width: homePos.profile.width } : null;
+  const usePremiumHeader = premium || isRank_B;
+  function headerLogoBox(image, index) {
+    const right = index === 1;
+    if (isRank_B) {
+      const w = Math.min(151, 102*(image?.width || 1)/(image?.height || 1));
+      const h = Math.min(102,w*(image?.height || 1)/(image?.width || 1));
+      return {x:(right ? 1055-w : 25)/REEL_RATIO, y:((isReel ? 92 : 69)-h/2)/REEL_RATIO,
+        width:w/REEL_RATIO,height:h/REEL_RATIO};
+    }
+    if (usePremiumHeader) return premiumLogoBox(image, right);
+    const size = headerLogos[index]?.size;
+    return originalLogoBox(right, size);
+  }
+  const primaryLogo = headerLogoBox(Imagel2, 0);
+  const secondaryLogo = headerLogoBox(Imagel3, 1);
+  const uplineBorder = getUplineBorder(Template_Type);
+  const uplineSlots = isRank_B ? rankBUplines(topUplineImages,isRight,isReel) : usePremiumHeader
+    ? premiumUplineSlots(topUplineImages)
+    : getUplineSlots(topUplineImages, topuplineURLs, template.isGurupornima, STAGE_WIDTH);
+
+  const rankControls = !!(isRank_B && !previewOnly && modes.length>1 && selected && !isVideoUnavailable);
+  const slides = useRankBSlides({
+    stageRef, modes, deckKey:footerKey, index:choice, onChange:changeFooter, enabled:rankControls,
+    suppressTap:suppressFooterTap, exporting:exportInProgressRef,
+    locked:editing || checkingPoster || captionModalOpen || musicModalOpen || membershipOpen ||
+      isAmountModalOpen || exportLoading || musicExporting || videoExporting ||
+      !(selectedVideoUrl ? currentFrame : bgImage) || (!!stripUrl && !strip && !stripBroken)
+  });
+  const renderFooter = (frameImage, primary) => (
+    <>
+      {footerFrameLayout && (
+        <Image
+          {...footerFrameLayout}
+          image={frameImage}
+          onClick={openFooter}
+          onTap={openFooter}
+        />
+      )}
+
+      {footerPortraitLayout && Boolean(ImageProfile) && (
+        <Image
+          {...footerPortraitLayout}
+          ref={primary ? profileImageRef : undefined}
+          image={renderedProfileImage}
+          onClick={flipFooterPortrait}
+          onTap={flipFooterPortrait}
+        />
+      )}
+
+      {targetFooter && (
+        <Group name="target-raftaar-footer">
+          {showMobile === "yes" && (
+            <Text
+              {...footerTextProps}
+              text={contactNumber}
+              {...targetFooter.mobile}
+            />
+          )}
+          <Group {...targetFooter.profileGroup}>
+            <Text
+              {...footerTextProps}
+              text={ActualProfilename}
+              fontStyle="1000"
+              {...targetFooter.profileName}
+            />
+            <Text
+              {...footerTextProps}
+              text={ActualDesignation}
+              {...targetFooter.designation}
+            />
+          </Group>
+        </Group>
+      )}
+
+      {footerLayout && (
+        <>
+          {showMobile === "yes" && (
+            <>
+              {footerLayout.showAssociation && (
+                <Text
+                  {...footerTextProps}
+                  text="CALL FOR ASSOCIATION"
+                  {...FOOTER_TEXT.association}
+                  {...footerLayout.association}
+                />
+              )}
+              <Text
+                {...footerTextProps}
+                text={contactNumber}
+                {...FOOTER_TEXT.mobile}
+                {...footerLayout.mobile}
+              />
+            </>
+          )}
+          <Group {...footerLayout.profileGroup}>
+            <Text
+              {...footerTextProps}
+              text={ActualProfilename}
+              {...FOOTER_TEXT.profileName}
+              {...footerLayout.profileName}
+            />
+            <Text
+              {...footerTextProps}
+              text={ActualDesignation}
+              {...FOOTER_TEXT.designation}
+              {...footerLayout.designation}
+            />
+            {!isRight && showSocial === "never" && socialText && (
+              <Group x={(FOOTER_SOCIAL.groupWidth - footerSocialWidth) / 2} y={FOOTER_SOCIAL.y}>
+                {availableSocials.map((network, index) => (
+                  <Image
+                    key={network}
+                    image={footerSocialImages[network]}
+                    x={index * FOOTER_SOCIAL.iconSpacing}
+                    y={0}
+                    width={FOOTER_SOCIAL.iconSize}
+                    height={FOOTER_SOCIAL.iconSize}
+                  />
+                ))}
+                <Text
+                  {...footerTextProps}
+                  text={socialText}
+                  x={footerSocialTextX}
+                  width={FOOTER_SOCIAL.textWidth - footerSocialTextX}
+                  {...FOOTER_SOCIAL.text}
+                  fontSize={fs(FOOTER_SOCIAL.text.fontSize)}
+                />
+              </Group>
+            )}
+          </Group>
+        </>
+      )}
+    </>
+  );
+
+  const rankArt = isRank_B ? (<RankBArtwork font={posterFont || "Arial"} boxes={boxes} reel={isReel} right={isRight} layout={layout} mode={footerMode}
+                    color={selected?.rankBFooterColor} strip={strip} stripLayout={stripLayout}
+                    stripRight={stripRight} stripBoxes={stripBoxes} company={company.toUpperCase()}
+                    profileName={profileName?.toUpperCase()} detail={[designation,companyNameFrt].filter(Boolean).join(", ").toUpperCase()}
+                    mobile={showMobile === "yes" && profileMobile ? "+91 " + String(profileMobile).replace(/^(?:\+?91)?(?=\d{10}$)/,"") : ""}
+                    promoter={ImageProfile} promoterRef={profileImageRef} promoterFlipped={footerImgFlip}
+                    flipPromoter={previewOnly ? undefined : flipFooterPortrait}
+                    achiever={formname.toUpperCase()} city={mlmForm?.achiever?.city ? "FROM/ " + formcity.toUpperCase() : formcity}
+                    portrait={ImageRank} portraitRef={rankImageRef} portraitFlipped={awardFlipped}
+                    flipPortrait={previewOnly ? undefined : flipAward} frame={Sticker} rank={rankbadge}
+                    trip={tripbadge} tripDetail={trip_detail_image} amount={amountText} digits={digitImageMap}/>) : null;
+  const headerArtwork = <>
+                <CompanyLogoCanvas image={Imagel2} {...primaryLogo} />
+                <CompanyLogoCanvas image={Imagel3} {...secondaryLogo} />
+                {uplineSlots.map(({ key, image, x, y, size, padding: rim }) => {
+                  // Draw into the slot so even a touching row retains its original diameter.
+                  const goldStops = customFrame ? undefined : uplineBorder.stops;
+                  const inset = customFrame ? size * 0.08 : rim;
+                  const innerSize = size - 2 * inset;
+                  return (
+                    <Group key={key} x={x} y={y} name="upline-slot">
+                      <Circle
+                        x={size / 2}
+                        y={size / 2}
+                        radius={(size - rim) / 2}
+                        fill="#FFFFFF"
+                        stroke={goldStops ? "#E5AD25" : "#000000"}
+                        strokeWidth={rim}
+                        strokeLinearGradientStartPoint={goldStops ? { x: -size * .25, y: -size * .433 } : undefined}
+                        strokeLinearGradientEndPoint={goldStops ? { x: size * .25, y: size * .433 } : undefined}
+                        strokeLinearGradientColorStops={goldStops}
+                        listening={false}
+                      />
+                      {customFrame && (
+                        <Image image={customFrame} width={size} height={size} listening={false} />
+                      )}
+                      <Group
+                        clipFunc={(ctx) => {
+                          ctx.arc(size / 2, size / 2, innerSize / 2, 0, Math.PI * 2, false);
+                          ctx.closePath();
+                        }}
+                      >
+                        <Image
+                          image={image}
+                          x={inset}
+                          y={inset}
+                          width={innerSize}
+                          height={innerSize}
+                          crop={getTopUplineHeadCrop(image)}
+                          name="upline"
+                          onTap={premium || previewOnly ? undefined : () => setIsOpen(true)}
+                          onClick={premium || previewOnly ? undefined : () => setIsOpen(true)}
+                        />
+                      </Group>
+                    </Group>
+                  );
+                })}
+
+  </>;
+
   return (
     <div
-      className={
-        previewOnly
-          ? "flex w-full flex-col items-center justify-start overflow-visible"
-          : "flex flex-col justify-start items-center w-full h-[calc(100dvh-60px)] overflow-hidden"
-      }
+      className={`${canvasView.page} ${previewOnly ? "" : "poster-editor"} ${editing ? "poster-editing" : ""}`}
+      style={previewOnly ? undefined : { overflowY: "auto" }}
+      data-target-raftaar={targetFooter ? "active" : undefined}
     >
       <MembershipPrompt open={membershipOpen} service="poster" onClose={() => setMembershipOpen(false)} />
       {toast && <Toast message={toast.message} type={toast.type} />}
 
-      <div
-        className={
-          previewOnly
-            ? "relative w-full flex-shrink-0 px-0 py-0"
-            : "relative w-full lg:w-1/3 flex-shrink-0 px-4 py-3"
-        }
-      >
+      {/* The footer buttons already provide space on both sides of the dots. */}
+      <div className={`poster-upper ${canvasView.column} ${swipeEnabled ? "pb-0":""}`}>
         <div
           ref={stageContainerRef}
+          {...slides.handlers}
+          data-rankb-swipe={rankControls ? "" : undefined}
+          data-rankb-mode={isRank_B ? footerMode : undefined}
           data-guide="editor-canvas"
           data-no-ui-translate="true"
-          className={
-            previewOnly
-              ? "relative mx-auto flex-shrink-0 overflow-hidden rounded-none border border-[#d6dce8] bg-transparent shadow-[0_8px_20px_rgba(15,23,42,0.12)] dark:border-[#344158]"
-              : "relative mx-auto flex-shrink-0 overflow-hidden rounded-none border border-[#d6dce8] bg-transparent shadow-[0_14px_34px_rgba(15,23,42,0.16)] dark:border-[#344158]"
-          }
+          className={canvasView.frame}
           style={{
             width:
               previewOnly && previewSize ? previewSize : isReel
-                ? "min(320px, 92vw, max(126px, calc((100dvh - 355px) * 0.5625)))" : "min(320px, 92vw)",
-            height: `${STAGE_HEIGHT * stageScale}px`,
+              ? "min(320px, 90vw, max(152px, calc((100dvh - 412px) * 0.5625)))" : CANVAS.editorDisplayWidth,
             ...(isRank_B ? {borderWidth:0} : {}),
+            height: `${STAGE_HEIGHT * stageScale}px`,
             overflow: "hidden",
             touchAction: "none",
           }}
         >
-          {showBackgroundStatus && (bgStatus === "loading" || bgStatus === "retrying") &&
+          {!(isRank_B && currentFrame) && (bgStatus === "loading" || bgStatus === "retrying") &&
             !isVideoUnavailable && (
               <div
                 className="absolute inset-0 z-10 overflow-hidden pointer-events-none"
@@ -3098,7 +2277,7 @@ function GeneralEditPage({
                 </div>
               </div>
             )}
-          {showBackgroundStatus && bgStatus === "failed" && selected?.url && !isVideoUnavailable && (
+          {!(isRank_B && currentFrame) && bgStatus === "failed" && selected?.url && !isVideoUnavailable && (
             <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-background/95 px-5 text-center">
               <p className="text-sm font-semibold text-foreground">
                 Design image could not load.
@@ -3122,6 +2301,7 @@ function GeneralEditPage({
               </p>
             </div>
           )}
+          <div ref={slides.live} className={isRank_B ? "rb-slide" : "contents"}>
           <div
             aria-hidden={isVideoUnavailable}
             style={{
@@ -3133,9 +2313,6 @@ function GeneralEditPage({
             }}
           >
             <Stage
-              // ref={stageRef}
-              // width={STAGE_WIDTH}
-              // height={STAGE_HEIGHT}
               ref={stageRef}
               width={STAGE_WIDTH}
               height={STAGE_HEIGHT}
@@ -3145,7 +2322,7 @@ function GeneralEditPage({
             >
               <Layer>
                 <Image
-                  name={isReel ? "rank-b-media" : undefined}
+                  name={isRank_B ? "rank-b-media" : undefined}
                   image={bgImage}
                   x={0}
                   y={0}
@@ -3153,1830 +2330,170 @@ function GeneralEditPage({
                   height={STAGE_HEIGHT}
                 />
 
-                {isThankyouRank ? (
-                  <Image
-                    image={tankyoubadge}
-                    x={190}
-                    y={38}
-                    width={100}
-                    height={40}
-                  />
-                ) : null}
-                {isClosing ? (
-                  <Image
-                    image={spdone}
-                    x={isRight ? 15 : 162.5}
-                    y={165}
-                    width={135}
-                    height={33}
-                  />
-                ) : null}
+                {isThankyouRank && <Image image={tankyoubadge} {...artwork.thankYouBadge} />}
+                {isClosing && <Image image={spdone} {...artwork.closingBadge} />}
 
                 {selectedVideoUrl ? (
                   <VideoCanvas
+                    onFrame={isRank_B ? onFrame : undefined}
                     src={selectedVideoUrl}
                     playing={videoPlaying}
                     width={STAGE_WIDTH}
                     height={STAGE_HEIGHT}
                     onError={() => showToast("Video failed to load.", "error")}
                     videoElRef={videoElRef}
-                    onFrame={isRank_B ? onRankBFrame : undefined}
-                  />
-                ) : null}
-                <Group y={isReel ? 11 : 0}>
-                {/* {isMlmToday ? null : ( */}
-                <CompanyLogoCanvas
-                  image={Imagel2}
-                  x={1}
-                  y={2}
-                  width={woflogo1}
-                  height={hoflogo1}
-                />
-                {/* )} */}
-                {/* {isMlmToday ? null : ( */}
-                {isAwpl && isMlmToday ? null : (
-                  <CompanyLogoCanvas
-                    image={Imagel3}
-                    x={logo2size === "square" ? 292 : 268}
-                    y={2}
-                    width={woflogo2}
-                    height={hoflogo2}
-                  />
-                )}
-                {/* )} */}
-
-                {isProduct
-                  ? null
-                  : (() => {
-                    const allSlots = [
-                      { img: Imagetop1, url: topuplineURLs?.[0] },
-                      { img: Imagetop2, url: topuplineURLs?.[1] },
-                      { img: Imagetop3, url: topuplineURLs?.[2] },
-                      { img: Imagetop4, url: topuplineURLs?.[3] },
-                      { img: Imagetop5, url: topuplineURLs?.[4] },
-                      { img: Imagetop6, url: topuplineURLs?.[5] },
-                      { img: Imagetop7, url: topuplineURLs?.[6] },
-                      { img: Imagetop8, url: topuplineURLs?.[7] },
-                      { img: Imagetop9, url: topuplineURLs?.[8] },
-                      { img: Imagetop10, url: topuplineURLs?.[9] },
-                      { img: Imagetop11, url: topuplineURLs?.[10] },
-                      { img: Imagetop12, url: topuplineURLs?.[11] },
-                      { img: Imagetop13, url: topuplineURLs?.[12] },
-                      { img: Imagetop14, url: topuplineURLs?.[13] },
-                      { img: Imagetop15, url: topuplineURLs?.[14] },
-                    ];
-
-                    if (isGurupornima) {
-                      const guruSlots = allSlots
-                        .filter((slot) => slot.url)
-                        .slice(0, 15);
-                      const lengthSlot = guruSlots.length;
-
-                      // 1–8 images: 4 + 4
-                      // 9–15 images: 5 + 5 + 5
-                      const guruRows =
-                        lengthSlot <= 8
-                          ? [
-                            guruSlots.slice(0, 4),
-                            guruSlots.slice(4, 8),
-                          ].filter((row) => row.length)
-                          : [
-                            guruSlots.slice(0, 5),
-                            guruSlots.slice(5, 10),
-                            guruSlots.slice(10, 15),
-                          ].filter((row) => row.length);
-
-                      const GURU_SLOT_SIZE = lengthSlot <= 8 ? 62 : 52;
-                      const GURU_SLOT_PADDING = 3;
-                      const GURU_INNER_SIZE =
-                        GURU_SLOT_SIZE - GURU_SLOT_PADDING * 2;
-                      const GURU_COLUMN_GAP = 6;
-                      const GURU_ROW_GAP = 4;
-                      const GURU_START_Y = lengthSlot <= 4 ? 80 : 40;
-
-                      // Keep positions stable while the individual images load.
-
-                      return guruRows.flatMap((row, rowIndex) => {
-                        const rowWidth =
-                          row.length * GURU_SLOT_SIZE +
-                          Math.max(0, row.length - 1) * GURU_COLUMN_GAP;
-                        const rowStartX = (STAGE_WIDTH - rowWidth) / 2;
-                        const y =
-                          GURU_START_Y +
-                          rowIndex * (GURU_SLOT_SIZE + GURU_ROW_GAP);
-
-                        return row.map((slot, columnIndex) => {
-                          const x =
-                            rowStartX +
-                            columnIndex * (GURU_SLOT_SIZE + GURU_COLUMN_GAP);
-
-                          return (
-                            <React.Fragment
-                              key={`guru-top-upline-${rowIndex}-${columnIndex}`}
-                            >
-                              <Image
-                                image={ImagetopFrame}
-                                x={x}
-                                y={y}
-                                width={GURU_SLOT_SIZE}
-                                height={GURU_SLOT_SIZE}
-                              />
-                              {slot.img ? (
-                                <Group
-                                  x={x}
-                                  y={y}
-                                  clipFunc={(ctx) => {
-                                    ctx.arc(
-                                      GURU_SLOT_SIZE / 2,
-                                      GURU_SLOT_SIZE / 2,
-                                      GURU_INNER_SIZE / 2,
-                                      0,
-                                      Math.PI * 2,
-                                      false,
-                                    );
-                                    ctx.closePath();
-                                  }}
-                                >
-                                  <Image
-                                    image={slot.img}
-                                    x={GURU_SLOT_PADDING}
-                                    y={GURU_SLOT_PADDING}
-                                    width={GURU_INNER_SIZE}
-                                    height={GURU_INNER_SIZE}
-                                    crop={getTopUplineHeadCrop(slot.img)}
-                                    onTap={() => setIsOpen(true)}
-                                    onClick={() => setIsOpen(true)}
-                                  />
-                                </Group>
-                              ) : null}
-                            </React.Fragment>
-                          );
-                        });
-                      });
-                    }
-
-                    const slots = allSlots.filter((slot) => slot.img);
-                    const HowMuchTopupline = topuplineURLs.length;
-                    const SLOT_SIZE =
-                      HowMuchTopupline <= 8
-                        ? 25
-                        : HowMuchTopupline <= 12
-                          ? 19
-                          : HowMuchTopupline >= 12
-                            ? 15
-                            : 15;
-                    const SLOT_PADDING = 2;
-                    const INNER_SIZE = SLOT_SIZE - SLOT_PADDING * 2;
-                    const totalWidth = slots.length * SLOT_SIZE;
-                    const extraOffset = slots.length === 7 ? -10 : 0;
-                    const startX =
-                      (STAGE_WIDTH - totalWidth) / 2 + extraOffset;
-                    return slots.map((slot, i) => {
-                      const x = startX + i * SLOT_SIZE;
-                      return (
-                        <React.Fragment key={i}>
-                          <Image
-                            image={ImagetopFrame}
-                            x={x}
-                            y={2}
-                            width={SLOT_SIZE}
-                            height={SLOT_SIZE}
-                          />
-                          <Group
-                            x={x}
-                            y={2}
-                            clipFunc={(ctx) => {
-                              ctx.arc(
-                                SLOT_SIZE / 2,
-                                SLOT_SIZE / 2,
-                                INNER_SIZE / 2,
-                                0,
-                                Math.PI * 2,
-                                false,
-                              );
-                              ctx.closePath();
-                            }}
-                          >
-                            <Image
-                              image={slot.img}
-                              x={SLOT_PADDING}
-                              y={SLOT_PADDING}
-                              width={INNER_SIZE}
-                              height={INNER_SIZE}
-                              crop={getTopUplineHeadCrop(slot.img)}
-                              onTap={() => setIsOpen(true)}
-                              onClick={() => setIsOpen(true)}
-                            />
-                          </Group>
-                        </React.Fragment>
-                      );
-                    });
-                  })()}
-
-                </Group>
-                {isReel ? (
-                  <RankBReelBody right={isRight} layout={rankBLayout}
-                    achiever={formname.toUpperCase()} city={formcity.toUpperCase()}
-                    photo={ImageRank} photoRef={rankImageRef} attrs={rankAttrs}
-                    onFlip={handleImageClick("rank")} badge={Sticker} rank={rankbadge}
-                    trip={tripbadge} tripDetail={trip_detail_image} amount={amountText}
-                    digits={digitImageMap} GoldenAmount={GoldenAmountImages} computeWidth={computeAmountWidth} />
-                ) : <>
-                {isMeeting ||
-                  isSubGeneralType ||
-                  isMlmToday ||
-                  isSubGeneralType2 ? null : (
-                  <Text
-                    fontFamily="Montserrat"
-                    x={
-
-                      isCapping
-                        ? isRight
-                          ? 24
-                          : 162
-                        : isIncome
-                          ? isRight
-                            ? 25
-                            : 125
-                          : isAnyversary
-                            ? isRight
-                              ? 7
-                              : 138
-                            : isAchievement
-                              ? 77
-                              : isClosing
-                                ? isRight
-                                  ? 6
-                                  : 151
-                                : isWelcome
-                                  ? isRight
-                                    ? 6
-                                    : 151
-                                  : isBonanza
-                                    ? isRight
-                                      ? 4
-                                      : 156
-                                    : isRank_B
-                                      ? isRight
-                                        ? 4
-                                        : 145
-                                      : isRank
-                                        ? isRight
-                                          ? 6
-                                          : 151
-                                        : isRight
-                                          ? 35
-                                          : 127
-                    }
-                    y={
-                      isCapping
-                        ? isRight
-                          ? 101
-                          : 101
-                        : isAnyversary
-                          ? isRight
-                            ? 155
-                            : 155
-                          : isAchievement
-                            ? 97
-                            : isWelcome
-                              ? isRight
-                                ? 106
-                                : 106
-                              : isBonanza
-                                ? 97
-                                : isRank_B
-                                  ? isRight
-                                    ? 102.7
-                                    : 102.7
-                                  : 96
-                    }
-                    width={isCapping ? 130 : isAnyversary ? 175 : 165}
-                    height={5}
-                    text={`${formname.toUpperCase() || ActualProfilename}`}
-                    fontSize={fs(isAnyversary ? 8 : 9.5)}
-                    fill="white"
-                    fontStyle="1000"
-                    letterSpacing={0.1}
-                    verticalAlign="middle"
-                    align="center"
-                  />
-                )}
-
-                {isMeeting ||
-                  isSubGeneralType ||
-                  isMlmToday ||
-                  isSubGeneralType2 ? null : (
-                  <Text
-                    fontFamily="Montserrat"
-                    x={
-                      isCapping
-                        ? isRight
-                          ? 35
-                          : 185
-                        : isIncome
-                          ? isRight
-                            ? 65
-                            : 165
-                          : isAnyversary
-                            ? isRight
-                              ? 45
-                              : 180
-                            : isAchievement
-                              ? 110
-                              : isClosing
-                                ? isRight
-                                  ? 35
-                                  : 185
-                                : isWelcome
-                                  ? isRight
-                                    ? 35
-                                    : 185
-                                  : isBonanza
-                                    ? isRight
-                                      ? 40
-                                      : 190
-                                    : isRank_B
-                                      ? isRight
-                                        ? 35
-                                        : 180
-                                      : isRank
-                                        ? isRight
-                                          ? 35
-                                          : 185
-                                        : isRight
-                                          ? 98
-                                          : 188
-                    }
-                    y={
-                      isCapping
-                        ? isRight
-                          ? 111
-                          : 111
-                        : isAnyversary
-                          ? 176
-                          : isAchievement
-                            ? 113
-                            : isWelcome
-                              ? isRight
-                                ? 124
-                                : 126
-                              : isBonanza
-                                ? isRight
-                                  ? 112
-                                  : 112
-                                : isRank_B
-                                  ? isRight
-                                    ? 113.7
-                                    : 113.7
-                                  : 112
-                    }
-                    width={100}
-                    height={5}
-                    text={"FROM/" + `${formcity.toUpperCase() || ""}`}
-                    fontSize={fs(7)}
-                    fill="white"
-                    fontStyle="bold"
-                    letterSpacing={0.1}
-                    verticalAlign="middle"
-                    align="center"
-                  />
-                )}
-
-                {isWelcome ? (
-                  <Image
-                    image={Imagel2}
-                    x={isRight ? 70 : 180}
-                    y={178}
-                    width={60}
-                    height={60}
-                  />
-                ) : null}
-
-                {
-                  isMotivational ? (
-                    <Image
-                      ref={profileImageRef}
-                      image={renderedProfileImage}
-                      x={isRight ? 180 : 0}
-                      y={34}
-                      width={175}
-                      height={230}
-                      scaleX={profileAttrs.scaleX}
-                      offsetX={profileAttrs.offsetX}
-                      scaleY={profileAttrs.scaleY}
-                      offsetY={profileAttrs.offsetY}
-                      // draggable
-                      onClick={handleImageClick("profile")}
-                      onTap={handleImageClick("profile")}
-                    />
-                  ) :
-
-                    isSubGeneralType ? (
-                      <Image
-                        ref={profileImageRef}
-                        image={renderedProfileImage}
-                        x={isRight ? 190 : -10}
-                        y={56}
-                        width={175}
-                        height={230}
-                        scaleX={profileAttrs.scaleX}
-                        offsetX={profileAttrs.offsetX}
-                        scaleY={profileAttrs.scaleY}
-                        offsetY={profileAttrs.offsetY}
-                        // draggable
-                        onClick={handleImageClick("profile")}
-                        onTap={handleImageClick("profile")}
-                      />
-                    ) : isSubGeneralType2 || isAchievement ? null : (
-                      <Image
-                        ref={rankImageRef}
-                        image={isMeeting ? ImageChief : ImageRank}
-                        x={rankAttrs.x}
-                        y={rankAttrs.y}
-                        width={rankAttrs.width}
-                        height={rankAttrs.height}
-                        scaleX={rankAttrs.scaleX}
-                        offsetX={rankAttrs.offsetX}
-                        scaleY={rankAttrs.scaleY}
-                        offsetY={rankAttrs.offsetY}
-                        filters={
-                          isWelcomeClosing ? [FadeBottomFilter] : [FadeEdgesFilter]
-                        }
-                        // draggable
-                        onClick={handleImageClick("rank")}
-                        onTap={handleImageClick("rank")}
-                      />
-                    )}
-
-
-                {/* { 
-                  isSubGeneralType  ? (
-                  <Image
-                    ref={profileImageRef}
-                    image={renderedProfileImage}
-                    x={ isRight ? 190 : -10}
-                    y={56}
-                    width={175}
-                    height={230}
-                    scaleX={profileAttrs.scaleX}
-                    offsetX={profileAttrs.offsetX}
-                    scaleY={profileAttrs.scaleY}
-                    offsetY={profileAttrs.offsetY}
-                    // draggable
-                    onClick={handleImageClick("profile")}
-                    onTap={handleImageClick("profile")}
-                  />
-                ) : isSubGeneralType2 || isAchievement ? null : (
-                  <Image
-                    ref={rankImageRef}
-                    image={isMeeting ? ImageChief : ImageRank}
-                    x={rankAttrs.x}
-                    y={rankAttrs.y}
-                    width={rankAttrs.width}
-                    height={rankAttrs.height}
-                    scaleX={rankAttrs.scaleX}
-                    offsetX={rankAttrs.offsetX}
-                    scaleY={rankAttrs.scaleY}
-                    offsetY={rankAttrs.offsetY}
-                    filters={
-                      isWelcomeClosing ? [FadeBottomFilter] : [FadeEdgesFilter]
-                    }
-                    // draggable
-                    onClick={handleImageClick("rank")}
-                    onTap={handleImageClick("rank")}
-                  />
-                )} */}
-
-                {isMeeting || isSubGeneralType || isSubGeneralType2 ? null : (
-                  <Image
-                    ref={stickerImageRef}
-                    image={Sticker}
-                    x={stickerAttrs.x}
-                    y={stickerAttrs.y}
-                    width={stickerAttrs.width}
-                    height={stickerAttrs.height}
-                    scaleX={stickerAttrs.scaleX}
-                    offsetX={stickerAttrs.offsetX}
-                    scaleY={stickerAttrs.scaleY}
-                    offsetY={stickerAttrs.offsetY}
-                  // draggable
-                  // onClick={handleImageClick("sticker")}
-                  // onTap={handleImageClick("sticker")}
-                  // onDragMove={makeDragMove("sticker")}
-                  // onDragEnd={handleDragEnd("sticker")}
-                  // onTouchMove={makePinchMove("sticker")}
-                  // onTouchEnd={handlePinchEnd}
-                  // onTouchCancel={handleTouchCancel}
-                  // onTransformEnd={handleTransformEnd("sticker")}
-                  />
-                )}
-
-                {isRank ? (
-                  <Image
-                    image={rankbadge}
-                    x={isRank_B ? (isRight ? 4 : 146) : isRight ? 12 : 145}
-                    y={isRank_B ? 148 : 134}
-                    width={170}
-                    height={55}
-                  />
-                ) : null}
-
-                {isBonanza ? (
-                  <Image
-                    x={isRight ? 100 : 170}
-                    y={isRight ? 210 : 200}
-                    width={70}
-                    height={70}
-                    image={imgBonanza}
-                  />
-                ) : null}
-                {isBonanza ? (
-                  <Image
-                    x={isRight ? 135 : 235}
-                    y={isRight ? 230 : 220}
-                    width={30}
-                    height={30}
-                    image={imgBonanzafamily}
-                  />
-                ) : null}
-
-                {isTraining ? (
-                  <Image
-                    x={isRight ? 10 : 155}
-                    y={isRight ? 115 : 115}
-                    width={150}
-                    height={100}
-                    image={imgTraining}
-                  />
-                ) : null}
-
-                {isMeeting ? (
-                  <Image
-                    x={isRight ? 10 : 155}
-                    y={isRight ? 62 : 62}
-                    width={150}
-                    height={90}
-                    image={imgMeeting}
-                  />
-                ) : null}
-
-                {isTraining ? (
-                  <Text
-                    fontFamily="Montserrat"
-                    x={isRight ? 178 : 8}
-                    y={231}
-                    width={150}
-                    height={30}
-                    text={String(trainingDate?.toUpperCase() || "")}
-                    fontSize={fs(12)}
-                    fill="white"
-                    fontStyle="1000"
-                    letterSpacing={0}
-                    verticalAlign="center"
-                    align="center"
-                  />
-                ) : null}
-
-                {isAchievement ? (
-                  <Text
-                    fontFamily="Montserrat"
-                    x={110}
-                    y={232}
-                    width={130}
-                    height={30}
-                    text={String(AchiveName.toUpperCase() || "")}
-                    fontSize={fs(18)}
-                    fill="gold"
-                    fontStyle="1000"
-                    letterSpacing={0}
-                    verticalAlign="center"
-                    align="center"
-                  />
-                ) : null}
-
-                {isIncome ? (
-                  <Text
-                    fontFamily="Montserrat"
-                    x={isRight ? 60 : 135}
-                    y={isRight ? 215 : 225}
-                    width={130}
-                    height={30}
-                    text={`${incomeDay} ${incomeType.toUpperCase()}`}
-                    fontSize={fs(18)}
-                    fill="white"
-                    fontStyle="1000"
-                    letterSpacing={0}
-                    verticalAlign="center"
-                    align="center"
                   />
                 ) : null}
 
                 {isRank_B ? (
-                  <Image
-                    image={trip_detail_image}
-                    x={isRank_B ? (isRight ? -25 : 132) : isRight ? 12 : 145}
-                    y={isRank_B ? 198 : 134}
-                    width={215}
-                    height={11.3}
-                  />
-                ) : null}
-                {isRank ? (
-                  <Image
-                    image={tripbadge}
-                    x={isRank_B ? (isRight ? 105 : 132) : isRight ? 51 : 130}
-                    y={isRank_B ? 193 : 180}
-                    width={isRank_B ? 83 : 120}
-                    height={isRank_B ? 83 : 70}
-                  />
-                ) : null}
+                  rankArt
+                ) : premium ? (
+                  <BonanzaPremiumArtwork right={isRight} portrait={ImageRank} promoter={ImageProfile}
+                    font={posterFont || "Arial"} portraitRef={rankImageRef} promoterRef={profileImageRef}
+                    portraitFlipped={awardFlipped} promoterFlipped={footerImgFlip}
+                    onFlipPortrait={previewOnly ? undefined : flipAward}
+                    onFlipPromoter={previewOnly ? undefined : flipFooterPortrait}
+                    plate={premiumPlate} footer={premiumFooter} name={formname} city={formcity}
+                    promoterName={profileName?.toUpperCase()} designation={[designation, companyNameFrt].filter(Boolean).join(", ").toUpperCase()}
+                    mobile={showMobile === "yes" ? profileMobile : ""} days={imgBonanza} family={imgBonanzafamily} />
+                ) : <>
+                {template.isAchievementB && <AchievementBArtwork right={isRight} name={formname || ""} city={formcity}
+                  flipped={awardFlipped} onFlip={flipAward} portrait={ImageRank} sample={!rankPhoto} sticker={awardSticker} title={awardTitle} prize={awardPrize} />}
+                {artwork.showRecipient && (
+                  <>
+                    <Text {...artwork.recipientName} text={`${formname.toUpperCase() || ActualProfilename}`} />
+                    <Text {...artwork.recipientCity} text={mlmForm?.achiever?.city ? "FROM/" + formcity.toUpperCase() : formcity} />
+                  </>
+                )}
+                {isWelcome && <Image image={Imagel2} {...artwork.welcomeLogo} />}
 
-                {isSubGeneralType ||
-                  isSubGeneralType2 ||
-                  Template_Type === "Anniversary_Birthday" ||
-                  isBonanza ||
-                  // Template_Type === "Capping" ||
-                  isWelcome ||
-                  isMeeting ||
-                  isTraining ? null : (
+                {template.isTrendingMotivation && (
+                  <TrendingMotivationArtwork right={isRight} photo={ImageProfile} photoRef={profileImageRef}
+                    flipped={footerImgFlip} onFlip={previewOnly ? undefined : flipFooterPortrait}
+                    badge={motivationBadge} name={profileName.toUpperCase()}
+                    designation={[designation, companyNameFrt].filter(Boolean).join(", ").toUpperCase()}
+                    mobile={showMobile === "yes" ? profileMobile : ""} />
+                )}
+                {/* Ordinary Motivational cutouts have one stable box for both
+                    orientations. The generic flip code writes different x/width
+                    values directly onto its Konva node. Keep it off this photo. */}
+                {motivationBox && (
+                  <Portrait name="motivation-portrait" nodeRef={profileImageRef}
+                    image={renderedProfileImage} box={motivationBox} trimSides={false}
+                    flipped={isRight !== footerImgFlip}
+                    onFlip={previewOnly ? undefined : flipFooterPortrait} />
+                )}
+                {artwork.showProfile && Template_Type !== "Motivational" && (
+                  <Image
+                    ref={profileImageRef}
+                    image={renderedProfileImage}
+                    {...artwork.profile}
+                    scaleX={profileAttrs.scaleX}
+                    offsetX={profileAttrs.scaleX < 0 ? artwork.profile.width : 0}
+                    scaleY={profileAttrs.scaleY}
+                    offsetY={profileAttrs.offsetY}
+                    onClick={handleImageClick("profile")}
+                    onTap={handleImageClick("profile")}
+                  />
+                )}
+                {artwork.showRankImage && (
+                  <Image
+                    ref={rankImageRef}
+                    image={isMeeting ? ImageChief : ImageRank}
+                    {...rankAttrs}
+                    crop={guideCrop}
+                    filters={isWelcomeClosing ? [FadeBottomFilter] : [FadeEdgesFilter]}
+                    onClick={handleImageClick("rank")}
+                    onTap={handleImageClick("rank")}
+                  />
+                )}
+                {artwork.showSticker && (
+                  <Image ref={stickerImageRef} image={Sticker} {...stickerAttrs} />
+                )}
+                {isRank && <Image image={rankbadge} {...artwork.rankBadge} />}
+                {isBonanza && <Image image={imgBonanza} {...artwork.bonanza} />}
+                {isBonanza && <Image image={imgBonanzafamily} {...artwork.bonanzaFamily} />}
+                {isTraining && <Image image={imgTraining} {...artwork.training} />}
+                {isMeeting && <Image image={imgMeeting} {...artwork.meeting} />}
+                {isTraining && <Text {...artwork.trainingDate} {...addField(mlmForm?.selectedDate)} text={String(trainingDate?.toUpperCase() || "")} />}
+                {isAchievement && <Text {...artwork.achievementName} {...addField(achievementForm?.name)} fontSize={achievementForm?.name ? artwork.achievementName.fontSize : fs(9)} text={AchiveName.toUpperCase()} />}
+                {isIncome && <Text {...artwork.incomePeriod} {...addField(incomeFormData?.noOfDay)} fontSize={incomeFormData?.noOfDay ? artwork.incomePeriod.fontSize : fs(10)} text={incomeFormData?.noOfDay ? `${incomeDay} ${incomeType.toUpperCase()}` : incomeDay} />}
+                {isRank && <Image image={tripbadge} {...artwork.tripBadge} />}
+
+                {artwork.showAmount && (
                   <GoldenAmountImages
+                    stageWidth={STAGE_WIDTH}
                     amountText={amountText}
                     digitImageMap={digitImageMap}
-                    // startX={(() => {
-                    //   const SPACING = 1.5;
-                    //   const dh = isIncome ? 26 : isClosing ? 30 : 32;
-                    //   if (isIncome)  return isRight ? 20  : 135;
-                    //   if (isClosing) return isRight ? 49  : 145;
-                    //   if (!isRight)  return 0;
-
-                    //   const maxW = computeAmountWidth("₹XX,XX,XXX", dh, SPACING);
-                    //   const curW = computeAmountWidth(amountText, dh, SPACING);
-                    //   return Math.max(0, 125 + (maxW - curW));
-                    // })()}
-                    startX={
-                      isCapping
-                        ? isRight
-                          ? charslen?.length === 10
-                            ? 141
-                            : charslen?.length === 9
-                              ? 141
-                              : charslen?.length === 8
-                                ? 138
-                                : charslen?.length === 7
-                                  ? 158
-                                  : charslen?.length === 6
-                                    ? 163
-                                    : 179
-                          : 10
-                        : isIncome
-                          ? isRight
-                            ? 20
-                            : 135
-                          : isClosing
-                            ? isRight
-                              ? 30
-                              : 175
-                            : isRight
-                              ? charslen?.length === 10
-                                ? 143
-                                : charslen?.length === 9
-                                  ? 143
-                                  : charslen?.length === 8
-                                    ? 140
-                                    : charslen?.length === 7
-                                      ? 160
-                                      : charslen?.length === 6
-                                        ? 165
-                                        : 181
-                              : isRank_B
-                                ? charslen?.length === 6
-                                  ? 22
-                                  : charslen?.length === 7
-                                    ? 17
-                                    : charslen?.length === 9
-                                      ? 5
-                                      : charslen?.length === 10
-                                        ? 5
-                                        : 22
-                                : 1.5
-                    }
-                    y={
-                      isCapping
-                        ? 247
-                        : isIncome
-                          ? 132
-                          : isClosing
-                            ? 132
-                            : charslen?.length === 10
-                              ? 250
-                              : isRank_B
-                                ? 236.5
-                                : 250
-                    }
-                    digitHeight={
-                      isCapping
-                        ? 36
-                        : isIncome
-                          ? 26
-                          : isClosing
-                            ? 28
-                            : charslen?.length === 10
-                              ? 32
-                              : isRank_B
-                                ? 29
-                                : 32
-                    }
-                    spacing={charslen?.length === 6 ? 1.5 : 0}
+                    {...artwork.amount}
                   />
                 )}
-
-                {/* {isIncome ? (
-                  <Group x={isRight ? 100 : 170} y={107}>
-                    <Image
-                      x={10}
-                      y={120}
-                      width={50}
-                      height={50}
-                      image={MainIncomeProof}
-                    />
-                    <Image
-                      x={5}
-                      y={115}
-                      width={60}
-                      height={60}
-                      image={AchiveFrame}
-                    />
-                  </Group>
-                ) : null} */}
-
-                {isAchievement ? (
-                  <Image
-                    rotationDeg={-10}
-                    x={10}
-                    y={120}
-                    width={40}
-                    height={40}
-                    image={Imagef1}
-                  />
-                ) : null}
-                {isAchievement ? (
-                  <Image
-                    rotationDeg={10}
-                    x={265}
-                    y={115}
-                    width={40}
-                    height={40}
-                    image={Imagef2}
-                  />
-                ) : null}
-                {isAchievement ? (
-                  <Image
-                    rotationDeg={10}
-                    x={265}
-                    y={175}
-                    width={40}
-                    height={40}
-                    image={Imagef3}
-                  />
-                ) : null}
-                {isAchievement ? (
-                  <Group x={76} y={120} width={200} height={100}>
-                    <Image width={165} height={90} image={MainAchieveImage} />
-                    <Image
-                      width={182}
-                      x={-2}
-                      y={-2}
-                      height={110}
-                      image={AchiveFrame}
-                    />
-                  </Group>
-                ) : null}
-
-                {isMeeting ? (
+                {isAchievement && (
                   <>
-                    <Text
-                      fontFamily="Montserrat"
-                      x={isRight ? -13 : 135}
-                      y={175}
-                      width={200}
-                      height={30}
-                      text={meetingData?.chiefName.toUpperCase()}
-                      fontSize={fs(13)}
-                      fontStyle="1000"
-                      fill="white"
-                      letterSpacing={0}
-                      verticalAlign="center"
-                      align="center"
-                    />
-                    <Text
-                      fontFamily="Montserrat"
-                      x={isRight ? -13 : 135}
-                      y={190}
-                      width={200}
-                      height={30}
-                      text={meetingData?.chiefDesignation.toUpperCase()}
-                      fontSize={fs(9)}
-                      fontStyle="500"
-                      fill="white"
-                      letterSpacing={0}
-                      verticalAlign="center"
-                      align="center"
-                    />
+                    <Image image={Imagef1} {...artwork.achievementFeatures[0]} />
+                    <Image image={Imagef2} {...artwork.achievementFeatures[1]} />
+                    <Image image={Imagef3} {...artwork.achievementFeatures[2]} />
+                    <Group {...artwork.achievementGroup}>
+                      <Image image={MainAchieveImage} {...artwork.achievementImage} />
+                      <Image image={AchiveFrame} {...artwork.achievementFrame} />
+                    </Group>
                   </>
-                ) : null}
-
-                {isMeeting ? (
-                  isRight ? (
-                    <Group x={50} y={210}>
-                      <Text
-                        fontFamily="Montserrat"
-                        x={0}
-                        y={1}
-                        text={meetingData?.date}
-                        fontSize={fs(13)}
-                        fontStyle="1000"
-                        fill="white"
-                        letterSpacing={0}
-                        verticalAlign="start"
-                        align="start"
-                      />
-                      <Text
-                        fontFamily="Montserrat"
-                        x={0}
-                        y={21}
-                        text={meetingData?.time}
-                        fontSize={fs(13)}
-                        fontStyle="1000"
-                        fill="white"
-                        letterSpacing={0}
-                        verticalAlign="start"
-                        align="start"
-                      />
-                    </Group>
-                  ) : (
-                    <Group x={190} y={210}>
-                      <Text
-                        fontFamily="Montserrat"
-                        x={0}
-                        y={3}
-                        text={meetingData?.date}
-                        fontSize={fs(13)}
-                        fontStyle="1000"
-                        fill="white"
-                        letterSpacing={0}
-                        verticalAlign="end"
-                        align="end"
-                      />
-                      <Text
-                        fontFamily="Montserrat"
-                        x={0}
-                        y={21}
-                        text={meetingData?.time}
-                        fontSize={fs(13)}
-                        fontStyle="1000"
-                        fill="white"
-                        letterSpacing={0}
-                        verticalAlign="end"
-                        align="end"
-                      />
-                    </Group>
-                  )
-                ) : null}
-
-                {meetingData?.hostMode === "add" && isMeeting ? (
-                  <Group X={isRight ? 5 : 100} Y={0.9}>
-                    <Text
-                      fontFamily="Montserrat"
-                      x={20}
-                      y={285.5}
-                      width={180}
-                      height={30}
-                      text={meetingData?.hostName.toUpperCase()}
-                      fontSize={fs(7)}
-                      fontStyle="1000"
-                      fill="white"
-                      letterSpacing={0}
-                      verticalAlign="center"
-                      align="center"
-                    />
-                    <Text
-                      fontFamily="Montserrat"
-                      x={20}
-                      y={295}
-                      width={180}
-                      height={30}
-                      text={ActualDesignation}
-                      fontSize={fs(6)}
-                      fontStyle="1000"
-                      fill="white"
-                      letterSpacing={0}
-                      verticalAlign="center"
-                      align="center"
-                    />
-                    {showMobile === "yes" ? (
-                      <Text
-                        fontFamily="Montserrat"
-                        x={20}
-                        y={303}
-                        width={180}
-                        height={30}
-                        text={`+91${profileMobile}` || "+91XXXXXXXXXX"}
-                        fontSize={fs(6)}
-                        fontStyle="1000"
-                        fill={`white`}
-                        letterSpacing={0}
-                        verticalAlign="center"
-                        align="center"
-                      />
-                    ) : null}
-                  </Group>
-                ) : null}
-
-                </>}
-                {customFooter || embeddedWishes ? (
-                  <RankBFooter mode={footerMode} reel={isReel} right={isRight} strip={customFooter ? strip : null}
-                    layout={rankBLayout} color={selected?.rankBFooterColor}
-                    company={String(mlmProfile?.companyName || "").trim().toUpperCase()}
-                    name={profileName?.toUpperCase()} detail={[designation, mlmProfile?.companyName].filter(Boolean).join(", ").toUpperCase()}
-                    mobile={showMobile === "yes" && profileMobile ? "+91 " + String(profileMobile).replace(/^\+?91(?=\d{10}$)/, "") : ""}
-                    photo={renderedProfileImage} photoRef={profileImageRef} flipped={footerImgFlip}
-                    onFlip={flipPromoter}/>
-                ) : <>
-                {isMeeting ||
-                  isSubGeneralType ||
-                  !showImageFooter ? null : isRight ? (
-                    <Image
-                      scaleX={-1}
-                      scaleY={1}
-                      image={Imagefooter}
-                      x={320}
-                      y={280}
-                      listening={true}
-                      width={350}
-                      height={41}
-                      onClick={() => setIsOpenFtr(true)}
-                      onTap={() => setIsOpenFtr(true)}
-                    />
-                  ) : (
-                  <Image
-                    image={Imagefooter}
-                    x={0}
-                    y={280}
-                    listening
-                    width={350}
-                    height={41}
-                    onClick={() => setIsOpenFtr(true)}
-                    onTap={() => setIsOpenFtr(true)}
-                  />
                 )}
 
-                {isSubGeneralType && showImageFooter ? (
-                  isRight ? (
-                    <Image
-                      image={Imagefooter}
-                      listening={true}
-                      x={0}
-                      y={280}
-                      width={350}
-                      height={41}
-                      onClick={() => setIsOpenFtr(true)}
-                      onTap={() => setIsOpenFtr(true)}
-                    />
-                  ) : (
-                    <Image
-                      scaleX={-1}
-                      scaleY={1}
-                      image={Imagefooter}
-                      listening={true}
-                      x={320}
-                      y={280}
-                      width={350}
-                      height={41}
-                      onClick={() => setIsOpenFtr(true)}
-                      onTap={() => setIsOpenFtr(true)}
-                    />
-                  )
-                ) : null}
-                {isSubGeneralType ||
-                  (isMeeting && meetingData?.hostMode === "none") ||
-                  !ImageProfile
-                  ? null
-                  : (() => {
-                    const fW = isMeeting ? 60 : 87.5;
-                    const fH = isMeeting ? 70 : 115;
-                    const fY = isMeeting ? 250 : 210;
-                    const baseX = isRight
-                      ? isMeeting
-                        ? 60
-                        : 86
-                      : isMeeting
-                        ? 260
-                        : 234;
-                    const baseScaleX = isRight ? -1 : 1;
-                    const leftEdge = baseScaleX === -1 ? baseX - fW : baseX;
-                    const curScaleX = footerImgFlip
-                      ? -baseScaleX
-                      : baseScaleX;
-                    const curOffsetX = curScaleX === -1 ? fW : 0;
-                    return (
+                {meetingLayout && (
+                  <>
+                    <Text {...meetingLayout.chiefName} text={meetingData?.chiefName.toUpperCase()} />
+                    <Text {...meetingLayout.chiefDesignation} text={meetingData?.chiefDesignation.toUpperCase()} />
+                    <Group {...meetingLayout.scheduleGroup}>
+                      <Text {...meetingLayout.date} {...addField(meeting?.date)} text={meetingData?.date} />
+                      <Text {...meetingLayout.time} {...addField(meeting?.time)} text={meetingData?.time} />
+                    </Group>
+                    {meetingLayout.showHost && (
+                      <Group {...meetingLayout.hostGroup}>
+                        <Text {...meetingLayout.hostName} text={meetingData?.hostName.toUpperCase()} />
+                        <Text {...meetingLayout.hostDesignation} text={ActualDesignation} />
+                        {showMobile === "yes" && (
+                          <Text {...meetingLayout.hostMobile} text={contactNumber} />
+                        )}
+                      </Group>
+                    )}
+                  </>
+                )}
+
+                {swipeEnabled ? (
+                  <FooterTrack key={selectedFooterFrame.id} container={stageContainerRef}
+                    width={STAGE_WIDTH} height={STAGE_HEIGHT} startY={footerFrameLayout.y}
+                    frames={footerFrames} index={footerIndex} select={onSelectFooter}
+                    currentImage={Imagefooter} suppressTap={suppressFooterTap}
+                    onSwipe={() => setSwipeLearned(true)}>
+                    {renderFooter}
+                  </FooterTrack>
+                ) : renderFooter(Imagefooter, true)}
+                </>}
+
+                {meetingLayout && (
+                  <>
+                    <Text {...meetingLayout.team} {...addField(meeting?.teamName)} text={meetingData?.teamName.toUpperCase()} />
+                    <Group {...meetingLayout.venue.group}>
                       <Image
-                        ref={profileImageRef}
-                        image={renderedProfileImage}
-                        x={leftEdge}
-                        y={fY}
-                        scaleX={curScaleX}
-                        offsetX={curOffsetX}
-                        width={fW}
-                        height={fH}
-                        onClick={() => {
-                          setFooterImgFlip((f) => !f);
-                          setDismissedFlipHints((previous) => ({
-                            ...previous,
-                            profile: true,
-                          }));
-                        }}
-                        onTap={() => {
-                          setFooterImgFlip((f) => !f);
-                          setDismissedFlipHints((previous) => ({
-                            ...previous,
-                            profile: true,
-                          }));
-                        }}
+                        {...meetingLayout.venue.icon}
+                        image={meetingLayout.venue.iconName ? meetingIcons[meetingLayout.venue.iconName] : null}
                       />
-                    );
-                  })()}
-
-                {isMeeting ? (
-                  isRight ? (
-                    <Text
-                      fontFamily="Montserrat"
-                      x={12}
-                      y={40}
-                      width={180}
-                      height={30}
-                      text={meetingData?.teamName.toUpperCase()}
-                      fontSize={fs(9)}
-                      fontStyle="1000"
-                      fill="white"
-                      letterSpacing={0}
-                      verticalAlign="center"
-                      align="center"
-                    />
-                  ) : (
-                    <Text
-                      fontFamily="Montserrat"
-                      x={125}
-                      y={40}
-                      width={180}
-                      height={30}
-                      text={meetingData?.teamName.toUpperCase()}
-                      fontSize={fs(9)}
-                      fontStyle="1000"
-                      fill="white"
-                      letterSpacing={0}
-                      verticalAlign="center"
-                      align="center"
-                    />
-                  )
-                ) : null}
-
-                {isMeeting ? (
-                  meetingData?.meetingMode === "online" ? (
-                    meetingData?.platformType === "instagram" ||
-                      meetingData?.platformType === "youtube" ||
-                      meetingData?.platformType === "facebook" ? (
-                      <Group
-                        x={
-                          meetingData?.hostMode === "add"
-                            ? isRight
-                              ? 180
-                              : 0
-                            : isRight
-                              ? 135
-                              : 0
-                        }
-                        y={285}
-                      >
-                        <Image
-                          image={
-                            meetingData?.platformType === "instagram"
-                              ? insta
-                              : meetingData?.platformType === "youtube"
-                                ? yt
-                                : meetingData?.platformType === "facebook"
-                                  ? fb
-                                  : null
-                          }
-                          x={isRight ? 0 : 10}
-                          y={0}
-                          width={25}
-                          height={25}
-                        />
-                        <Text
-                          fontFamily="Montserrat"
-                          x={isRight ? 35 : 45}
-                          y={8}
-                          text={meetingData?.platformInput}
-                          fontSize={fs(12)}
-                          fontStyle="1000"
-                          fill="white"
-                          letterSpacing={0}
-                          verticalAlign="start"
-                          align="start"
-                        />
-                      </Group>
-                    ) : (
-                      <Group x={isRight ? 175 : 0} y={285}>
-                        <Image
-                          image={
-                            meetingData?.platformType === "zoom"
-                              ? zooml
-                              : meetingData?.platformType === "meet"
-                                ? meetl
-                                : null
-                          }
-                          x={isRight ? 0 : 10}
-                          y={0}
-                          width={25}
-                          height={25}
-                        />
-                        <Text
-                          fontFamily="Montserrat"
-                          x={isRight ? 35 : 45}
-                          y={4}
-                          text={meetingData?.meetingId}
-                          fontSize={fs(9)}
-                          fontStyle="1000"
-                          fill="white"
-                          letterSpacing={0}
-                          verticalAlign="start"
-                          align="start"
-                        />
-                        <Text
-                          fontFamily="Montserrat"
-                          x={isRight ? 35 : 45}
-                          y={15}
-                          text={meetingData?.meetingPassword}
-                          fontSize={fs(9)}
-                          fontStyle="1000"
-                          fill="white"
-                          letterSpacing={0}
-                          verticalAlign="start"
-                          align="start"
-                        />
-                      </Group>
-                    )
-                  ) : (
-                    <Group x={isRight ? 140 : 15} y={285}>
-                      <Image image={locl} x={0} y={0} width={25} height={25} />
-                      <Text
-                        fontFamily="Montserrat"
-                        x={30}
-                        y={5}
-                        text={meetingData?.address1}
-                        fontSize={fs(10)}
-                        fontStyle="1000"
-                        fontVariant="italic"
-                        fill="white"
-                        letterSpacing={0}
-                        verticalAlign="center"
-                        align="center"
-                      />
-                      <Text
-                        fontFamily="Montserrat"
-                        x={30}
-                        y={15}
-                        text={meetingData?.address2}
-                        fontSize={fs(7.5)}
-                        fontStyle="1000"
-                        fontVariant="italic"
-                        fill="white"
-                        letterSpacing={0}
-                        verticalAlign="end"
-                        align="end"
-                      />
+                      {meetingLayout.venue.lines.map(({ field, props }) => (
+                        <Text key={field} {...props} {...addField(meeting?.[field])} text={meetingData?.[field]} />
+                      ))}
                     </Group>
-                  )
-                ) : null}
-
-                {isMeeting &&
-                  meetingData?.hostMode === "none" &&
-                  showMobile === "yes" ? (
-                  <Group x={isRight ? 0 : 240} y={298}>
-                    <Text
-                      fontFamily="Montserrat"
-                      x={3}
-                      y={0}
-                      text={"For More Details Contact On :-"}
-                      fontSize={fs(5.5)}
-                      fontStyle="1000"
-                      fontVariant="italic"
-                      fill="white"
-                      letterSpacing={0}
-                      verticalAlign="center"
-                      align="center"
-                    />
-                    <Text
-                      fontFamily="Montserrat"
-                      x={12}
-                      y={6}
-                      text={`+91${profileMobile}` || "+91XXXXXXXXXX"}
-                      fontSize={fs(7.5)}
-                      fontStyle="1000"
-                      fill={`white`}
-                      letterSpacing={0}
-                      verticalAlign="end"
-                      align="end"
-                    />
-                  </Group>
-                ) : null}
-                {/* original Footer  */}
-                {isMeeting || isSubGeneralType ? null : isRight ? (
-                  <>
-                    {showMobile === "yes" && (
-                      <>
-                        <Text
-                          fontFamily="Montserrat"
-                          x={
-                            isProduct
-                              ? 245
-                              : isSubGeneralType2
-                                ? 240
-                                : isRank_B
-                                  ? 233
-                                  : 252
-                          }
-                          y={isRank_B ? 294 : 298}
-                          width={150}
-                          height={5}
-                          text="CALL FOR ASSOCIATION"
-                          fontSize={fs(4.5)}
-                          fill={`white`}
-                          fontStyle="bold"
-                          verticalAlign="middle"
-                          onClick={() => setIsOpenFtr(true)}
-                          onTap={() => setIsOpenFtr(true)}
-                        />
-                        <Text
-                          fontFamily="Montserrat"
-                          x={
-                            isProduct
-                              ? 247
-                              : isSubGeneralType2
-                                ? 235
-                                : isRank_B
-                                  ? 230
-                                  : 250
-                          }
-                          y={isRank_B ? 294 : 297}
-                          width={150}
-                          height={20}
-                          text={`+91${profileMobile}` || "+91XXXXXXXXXX"}
-                          fontSize={fs(7.5)}
-                          fill={`white`}
-                          fontStyle="bold"
-                          verticalAlign="middle"
-                          onClick={() => setIsOpenFtr(true)}
-                          onTap={() => setIsOpenFtr(true)}
-                        />
-                      </>
+                    {meetingLayout.showContact && showMobile === "yes" && (
+                      <Group {...meetingLayout.contactGroup}>
+                        <Text {...meetingLayout.contactLabel} text="For More Details Contact On :-" />
+                        <Text {...meetingLayout.contactMobile} text={contactNumber} />
+                      </Group>
                     )}
-
-                    {(() => {
-                      let iconX = 0;
-                      const iconPositions = {};
-                      if (SocialURLs.Youtube) {
-                        iconPositions.youtube = iconX;
-                        iconX += 7;
-                      }
-                      if (SocialURLs.Instagram) {
-                        iconPositions.instagram = iconX;
-                        iconX += 7;
-                      }
-                      if (SocialURLs.Facebook) {
-                        iconPositions.facebook = iconX;
-                        iconX += 7;
-                      }
-                      if (SocialURLs.X) {
-                        iconPositions.x = iconX;
-                        iconX += 7;
-                      }
-                      const textStartX = iconX + 3;
-                      const socialGroupWidth = socialText
-                        ? textStartX + socialText.length * 3.5
-                        : 0;
-                      const parentCenterX = isSubGeneralType
-                        ? 140 - 300 / 2
-                        : 178 - 300 / 2;
-                      return (
-                        <Group
-                          x={parentCenterX}
-                          y={
-                            isProduct
-                              ? 300
-                              : isSubGeneralType || isSubGeneralType2
-                                ? 295
-                                : isRank_B
-                                  ? 295
-                                  : 300
-                          }
-                        >
-                          <Text
-                            fontFamily="Montserrat"
-                            x={23}
-                            y={0}
-                            width={200}
-                            height={2}
-                            text={ActualProfilename}
-                            // main Actual
-                            fontSize={fs(profileNameFontSize)}
-                            fill="white"
-                            fontStyle="1000"
-                            align="center"
-                            verticalAlign="middle"
-                            onClick={() => setIsOpenFtr(true)}
-                            onTap={() => setIsOpenFtr(true)}
-                          />
-                          <Text
-                            fontFamily="Montserrat"
-                            x={25}
-                            y={10.5}
-                            width={200}
-                            height={2}
-                            text={ActualDesignation}
-                            fontSize={fs(6.5)}
-                            fill="white"
-                            fontStyle="bold"
-                            align="center"
-                            verticalAlign="middle"
-                            onClick={() => setIsOpenFtr(true)}
-                            onTap={() => setIsOpenFtr(true)}
-                          />
-                        </Group>
-                      );
-                    })()}
-                  </>
-                ) : (
-                  <>
-                    {showMobile === "yes" && (
-                      <>
-                        <Text
-                          fontFamily="Montserrat"
-                          x={isRank_B ? 38 : 30}
-                          y={isRank_B ? 295 : 298}
-                          width={150}
-                          height={5}
-                          text="CALL FOR ASSOCIATION" //ORIGINAL CALL
-                          fontSize={fs(4.5)}
-                          fill={`white`}
-                          fontStyle="bold"
-                          verticalAlign="middle"
-                          onClick={() => setIsOpenFtr(true)}
-                          onTap={() => setIsOpenFtr(true)}
-                        />
-                        <Text
-                          fontFamily="Montserrat"
-                          x={isRank_B ? 36 : 28}
-                          y={isRank_B ? 295 : 297}
-                          width={150}
-                          height={20}
-                          text={`+91${profileMobile}` || "+91XXXXXXXXXX"}
-                          fontSize={fs(7.5)}
-                          fill={`white`}
-                          fontStyle="bold"
-                          verticalAlign="middle"
-                          onClick={() => setIsOpenFtr(true)}
-                          onTap={() => setIsOpenFtr(true)}
-                        />
-                      </>
-                    )}
-                    {(() => {
-                      let iconX = 0;
-                      const iconPositions = {};
-                      if (SocialURLs.Youtube) {
-                        iconPositions.youtube = iconX;
-                        iconX += 10;
-                      }
-                      if (SocialURLs.Instagram) {
-                        iconPositions.instagram = iconX;
-                        iconX += 10;
-                      }
-                      if (SocialURLs.Facebook) {
-                        iconPositions.facebook = iconX;
-                        iconX += 10;
-                      }
-                      if (SocialURLs.X) {
-                        iconPositions.x = iconX;
-                        iconX += 10;
-                      }
-                      const textStartX = iconX + 2;
-                      const socialGroupWidth = socialText
-                        ? textStartX + socialText.length * 3.5
-                        : 0;
-                      const parentCenterX = isSubGeneralType
-                        ? 285 - 300 / 2
-                        : 200 - 300 / 2;
-                      return (
-                        <Group
-                          x={parentCenterX}
-                          y={
-                            isProduct
-                              ? 300
-                              : isSubGeneralType || isSubGeneralType2
-                                ? 295
-                                : isRank_B
-                                  ? 296
-                                  : 299
-                          }
-                        >
-                          <Text
-                            fontFamily="Montserrat"
-                            x={isRank_B ? 16.5 : 19.5}
-                            y={0}
-                            width={200}
-                            height={2}
-                            text={ActualProfilename}
-                            fontSize={fs(profileNameFontSize)}
-                            fill="white"
-                            fontStyle="1000"
-                            align="center"
-                            verticalAlign="middle"
-                            onClick={() => setIsOpenFtr(true)}
-                            onTap={() => setIsOpenFtr(true)}
-                          />
-                          <Text
-                            fontFamily="Montserrat"
-                            x={isRank_B ? 16.5 : 19.5}
-                            y={showSocial === "no" ? 10.5 : 9.5}
-                            width={200}
-                            height={2}
-                            text={ActualDesignation}
-                            fontSize={fs(6.5)}
-                            fill="white"
-                            fontStyle="bold"
-                            align="center"
-                            verticalAlign="middle"
-                            onClick={() => setIsOpenFtr(true)}
-                            onTap={() => setIsOpenFtr(true)}
-                          />
-                          {showSocial === "never"
-                            ? socialText && (
-                              <Group x={(200 - socialGroupWidth) / 2} y={12}>
-                                {SocialURLs.Youtube && (
-                                  <Image
-                                    image={yt}
-                                    x={iconPositions.youtube}
-                                    y={0}
-                                    width={9}
-                                    height={9}
-                                  />
-                                )}
-                                {SocialURLs.Instagram && (
-                                  <Image
-                                    image={insta}
-                                    x={iconPositions.instagram}
-                                    y={0}
-                                    width={9}
-                                    height={9}
-                                  />
-                                )}
-                                {SocialURLs.Facebook && (
-                                  <Image
-                                    image={fb}
-                                    x={iconPositions.facebook}
-                                    y={0}
-                                    width={9}
-                                    height={9}
-                                  />
-                                )}
-                                {SocialURLs.X && (
-                                  <Image
-                                    image={xlogo}
-                                    x={iconPositions.x}
-                                    y={0}
-                                    width={9}
-                                    height={9}
-                                  />
-                                )}
-                                <Text
-                                  fontFamily="Montserrat"
-                                  x={textStartX}
-                                  y={0}
-                                  width={100 - textStartX}
-                                  height={9}
-                                  text={socialText}
-                                  fontSize={fs(6)}
-                                  fill="white"
-                                  fontStyle="bold"
-                                  align="left"
-                                  verticalAlign="middle"
-                                  onClick={() => setIsOpenFtr(true)}
-                                  onTap={() => setIsOpenFtr(true)}
-                                />
-                              </Group>
-                            )
-                            : null}
-                        </Group>
-                      );
-                    })()}
                   </>
                 )}
 
-                {isSubGeneralType ? (
-                  isRight ? (
-                    <>
-                      {showMobile === "yes" && (
-                        <>
-                          <Text
-                            fontFamily="Montserrat"
-                            x={isTrendingMotivation ? 193 : 35}
-                            y={isTrendingMotivation ? 296.5 : 298}
-                            width={150}
-                            height={5}
-                            text="CALL FOR ASSOCIATION"
-                            fontSize={fs(isTrendingMotivation ? 7 : 4.5)}
-                            fill={isTrendingMotivation ? `black` : `white`}
-                            fontStyle="bold"
-                            verticalAlign="middle"
-                            onClick={() => setIsOpenFtr(true)}
-                            onTap={() => setIsOpenFtr(true)}
-                          />
-                          <Text
-                            fontFamily="Montserrat"
-                            x={isTrendingMotivation ? 195 : 30}
-                            y={isTrendingMotivation ? 297.8 : 297}
-                            width={150}
-                            height={20}
-                            text={`+91${profileMobile}` || "+91XXXXXXXXXX"}
-                            fontSize={fs(isTrendingMotivation ? 10 : 7.5)}
-                            fill={isTrendingMotivation ? `black` : `white`}
-                            fontStyle="bold"
-                            verticalAlign="middle"
-                            onClick={() => setIsOpenFtr(true)}
-                            onTap={() => setIsOpenFtr(true)}
-                          />
-                        </>
-                      )}
-                      {(() => {
-                        let iconX = 0;
-                        const iconPositions = {};
-                        if (SocialURLs.Youtube) {
-                          iconPositions.youtube = iconX;
-                          iconX += 7;
-                        }
-                        if (SocialURLs.Instagram) {
-                          iconPositions.instagram = iconX;
-                          iconX += 7;
-                        }
-                        if (SocialURLs.Facebook) {
-                          iconPositions.facebook = iconX;
-                          iconX += 7;
-                        }
-                        if (SocialURLs.X) {
-                          iconPositions.x = iconX;
-                          iconX += 7;
-                        }
-                        const textStartX = iconX + 3;
-                        const socialGroupWidth = socialText
-                          ? textStartX + socialText.length * 3.5
-                          : 0;
-                        return (
-                          <Group
-                            x={isTrendingMotivation
-                              ? 119 : 105}
-                            y={
-                              isTrendingMotivation
-                                ? 291
-                                : isProduct
-                                  ? 300
-                                  : isSubGeneralType || isSubGeneralType2
-                                    ? 295
-                                    : isRank_B
-                                      ? 290
-                                      : 300
-                            }
-                          >
-                            
-                            <Text
-                              fontFamily="Montserrat"
-                              x={isTrendingMotivation ? 15 : 23}
-                              y={isTrendingMotivation ? -18 : 0}
-                              width={200}
-                              height={2}
-                              text={ActualProfilename}
-                              fontSize={fs(profileNameFontSize)}
-                              fill="white"
-                              fontStyle="1000"
-                              align="center"
-                              verticalAlign="middle"
-                              onClick={() => setIsOpenFtr(true)}
-                              onTap={() => setIsOpenFtr(true)}
-                            />
-                            <Text
-                              fontFamily="Montserrat"
-                              x={isTrendingMotivation ? 15 : 25}
-                              y={isTrendingMotivation ? -7.5 : 10.5}
-                              width={200}
-                              height={2}
-                              text={ActualDesignation}
-                              fontSize={fs(7)}
-                              fill="white"
-                              fontStyle="bold"
-                              align="center"
-                              verticalAlign="middle"
-                              onClick={() => setIsOpenFtr(true)}
-                              onTap={() => setIsOpenFtr(true)}
-                            />
-                          </Group>
-                        );
-                      })()}
-                    </>
-                  ) : (
-                    <>
-                      {showMobile === "yes" && (
-                        <>
-                          <Text
-                            fontFamily="Montserrat"
-                            x={isTrendingMotivation ? 240 : 240}
-                            y={isTrendingMotivation ? 280 : isRank_B ? 295 : 298}
-                            width={150}
-                            height={5}
-                            text="CALL FOR ASSOCIATION"
-                            fontSize={fs(4.5)}
-                            fill={`white`}
-                            fontStyle="bold"
-                            verticalAlign="middle"
-                            onClick={() => setIsOpenFtr(true)}
-                            onTap={() => setIsOpenFtr(true)}
-                          />
-                          <Text
-                            fontFamily="Montserrat"
-                            x={isTrendingMotivation ? 235 : 235}
-                            y={isTrendingMotivation ? 279 : isRank_B ? 295 : 297}
-                            width={150}
-                            height={20}
-                            text={`+91${profileMobile}` || "+91XXXXXXXXXX"}
-                            fontSize={fs(7.5)}
-                            fill={`white`}
-                            fontStyle="bold"
-                            verticalAlign="middle"
-                            onClick={() => setIsOpenFtr(true)}
-                            onTap={() => setIsOpenFtr(true)}
-                          />
-                        </>
-                      )}
-                      {(() => {
-                        let iconX = 0;
-                        const iconPositions = {};
-                        if (SocialURLs.Youtube) {
-                          iconPositions.youtube = iconX;
-                          iconX += 10;
-                        }
-                        if (SocialURLs.Instagram) {
-                          iconPositions.instagram = iconX;
-                          iconX += 10;
-                        }
-                        if (SocialURLs.Facebook) {
-                          iconPositions.facebook = iconX;
-                          iconX += 10;
-                        }
-                        if (SocialURLs.X) {
-                          iconPositions.x = iconX;
-                          iconX += 10;
-                        }
-                        const textStartX = iconX + 2;
-                        const socialGroupWidth = socialText
-                          ? textStartX + socialText.length * 3.5
-                          : 0;
-                        return (
-                          <Group
-                            x={0}
-                            y={
-                              isProduct
-                                ? 300
-                                : isSubGeneralType || isSubGeneralType2
-                                  ? 295
-                                  : isRank_B
-                                    ? 290
-                                    : 300
-                            }
-                          >
-                            <Text
-                              fontFamily="Montserrat"
-                              x={isTrendingMotivation ? -5 : -10}
-                              y={isTrendingMotivation ? -18 : 0}
-                              width={200}
-                              height={2}
-                              text={ActualProfilename}
-                              fontSize={fs(profileNameFontSize)}
-                              fill="white"
-                              fontStyle="1000"
-                              align="center"
-                              verticalAlign="middle"
-                              onClick={() => setIsOpenFtr(true)}
-                              onTap={() => setIsOpenFtr(true)}
-                            />
-                            <Text
-                              fontFamily="Montserrat"
-                              x={isTrendingMotivation ? -5 : -10}
-                              y={
-                                isTrendingMotivation
-                                  ? -7.5
-                                  : showSocial === "no"
-                                    ? 10.5
-                                    : 9.5
-                              }
-                              width={200}
-                              height={2}
-                              text={ActualDesignation}
-                              fontSize={fs(7)}
-                              fill="white"
-                              fontStyle="bold"
-                              align="center"
-                              verticalAlign="middle"
-                              onClick={() => setIsOpenFtr(true)}
-                              onTap={() => setIsOpenFtr(true)}
-                            />
-                            {showSocial === "never"
-                              ? socialText && (
-                                <Group
-                                  x={(200 - socialGroupWidth) / 2}
-                                  y={12}
-                                >
-                                  {SocialURLs.Youtube && (
-                                    <Image
-                                      image={yt}
-                                      x={iconPositions.youtube}
-                                      y={0}
-                                      width={9}
-                                      height={9}
-                                    />
-                                  )}
-                                  {SocialURLs.Instagram && (
-                                    <Image
-                                      image={insta}
-                                      x={iconPositions.instagram}
-                                      y={0}
-                                      width={9}
-                                      height={9}
-                                    />
-                                  )}
-                                  {SocialURLs.Facebook && (
-                                    <Image
-                                      image={fb}
-                                      x={iconPositions.facebook}
-                                      y={0}
-                                      width={9}
-                                      height={9}
-                                    />
-                                  )}
-                                  {SocialURLs.X && (
-                                    <Image
-                                      image={xlogo}
-                                      x={iconPositions.x}
-                                      y={0}
-                                      width={9}
-                                      height={9}
-                                    />
-                                  )}
-                                  <Text
-                                    fontFamily="Montserrat"
-                                    x={textStartX}
-                                    y={0}
-                                    width={100 - textStartX}
-                                    height={9}
-                                    text={socialText}
-                                    fontSize={fs(6)}
-                                    fill="white"
-                                    fontStyle="bold"
-                                    align="left"
-                                    verticalAlign="middle"
-                                    onClick={() => setIsOpenFtr(true)}
-                                    onTap={() => setIsOpenFtr(true)}
-                                  />
-                                </Group>
-                              )
-                              : null}
-                          </Group>
-                        );
-                      })()}
-                    </>
-                  )
-                ) : null}
-
-                </>}
-                {/* Watermark */}
-                {/* <Text
-                text="Design By : +919341947815"
-                x={isRight ? 313 : 2}
-                y={100}
-                fontSize={5}
-                fontStyle="500"
-                fontFamily="Arial"
-                fill="#fff"
-                rotation={-90}
-                listening={false}
-              /> */}
+                {/* Draw above the body so tall portraits cannot cover the header. */}
+                {headerArtwork}
 
                 <Transformer
                   ref={transformerRef}
@@ -4991,56 +2508,43 @@ function GeneralEditPage({
             </Stage>
           </div>
 
-          {rankBControls && <FooterSwipe {...rankBControls} right={isRight} reel={isReel} onFlip={flipPromoter}/>}
-          {(stripPending || missingCompany) && (
-            <div role="status" className="absolute inset-x-0 bottom-0 z-20 flex min-h-10 items-center justify-center gap-3 bg-slate-900 px-3 text-center text-xs text-white">
-              {missingCompany ? "Set your company name in Profile." : stripStatus === "failed"
-                ? <>Footer unavailable <button type="button" className="underline" onClick={retryStrip}>Retry</button></>
-                : "Loading footer…"}
-            </div>
-          )}
+          </div>
+          {rankControls && <canvas aria-hidden="true" className="rb-bitmap" ref={slides.bitmap} hidden/>}
+          {(swipeEnabled || (rankControls && !rankGuideDone)) && !editing && !swipeLearned && <GestureHand className="footer-swipe-hand" key={footerKey} />}
           {/* Editor-only DOM hints: not children of Konva Stage, so never exported. */}
-          {!previewOnly && !isVideoUnavailable && !!bgImage && (
+          {!previewOnly && (!isRank_B || !rankGuideDone) && !isVideoUnavailable && !!(bgImage || selectedVideoUrl) && (
             <div
-              className={isRank_B ? "absolute inset-0 z-[15] pointer-events-none" : "absolute inset-0 z-[15] top-20 pointer-events-none"}
+              className="absolute inset-0 z-[15] pointer-events-none"
               aria-hidden="true"
             >
-              {!dismissedFlipHints.rank && flipHintPositions.rank && (
-                <FlipTapHint
-                  target="rank"
-                  position={isReel ? {...flipHintPositions.rank, y:flipHintPositions.rank.y * STAGE_WIDTH / STAGE_HEIGHT} : flipHintPositions.rank}
-                  delayMs={480}
-                  topf={1}
+              {hasRankPhoto && !dismissedFlipHints.rank && rankHint && (
+                <FlipTapHint target="rank"
+                  position={isRank_B ? {x:(boxes.portrait.x+boxes.portrait.width/2)/REEL_RATIO,
+                    y:(boxes.portrait.y+boxes.portrait.height*.60)*320/boxes.h} : rankHint}
+                  {...FLIP_HINTS.rank}
                 />
               )}
 
-              {!dismissedFlipHints.profile && flipHintPositions.profile && (
-                <FlipTapHint
-                  target="profile"
-                  position={isReel ? {...flipHintPositions.profile, y:flipHintPositions.profile.y * STAGE_WIDTH / STAGE_HEIGHT} : flipHintPositions.profile}
-                  delayMs={0}
-                  topf={isRank_B ? 0 : 7}
+              {!companyOnly && hasProfilePhoto && !dismissedFlipHints.profile && (isRank_B || flipHintPositions.profile) && (
+                <FlipTapHint target="profile"
+                  position={isRank_B ? {x:(activeBoxes.promoter.x+activeBoxes.promoter.width/2)/REEL_RATIO,
+                    y:(boxes.h-activeBoxes.promoter.height*.60)*320/boxes.h} : flipHintPositions.profile}
+                  {...FLIP_HINTS.profile}
                 />
               )}
             </div>
           )}
 
-          {/* Preview-only logo: outside the Konva Stage so exports stay clean. */}
-          {/* {bgStatus === "loaded" && (
-          <div
-            className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none select-none"
-            aria-hidden="true"
-          >
-            <img
-              src="/mlmboo2l.png"
-              alt=""
-              draggable="false"
-              className="w-9 h-9 object-contain"
-              style={{ opacity: 0.18, filter: "grayscale(1)" }}
-            />
-          </div>
-        )} */}
-
+          {isRank_B && !previewOnly && !editing && selected && !isVideoUnavailable && (
+            <RankBHints boxes={activeBoxes} details={details} photo={rankPhoto} amount={amountText}
+              addProfile={!companyOnly && !profilePhoto} />
+          )}
+          {!isRank_B && details.hasSalesForm && !previewOnly && !editing && !details.complete && selected && !isVideoUnavailable && (
+            <PosterHints details={details} template={template} artwork={artwork} right={isRight}
+              meetingLayout={meetingLayout} plate={premiumPlate} footer={premiumFooter} scale={stageScale}
+              hasPhoto={isAchievement ? !!achievementForm?.mainImage : !!rankPhoto} amount={amountText} award={award}
+              portrait={template.isAchievementB ? awardPortrait : rankAttrs} />
+          )}
           {selectedVideoUrl && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <button
@@ -5074,117 +2578,61 @@ function GeneralEditPage({
             </div>
           )}
         </div>
-        {rankBControls && <FooterDots {...rankBControls}/>}
+        {!previewOnly && !editing && details.complete && premium && !premiumReady && (
+          <div className="text-center text-sm" role="status">
+            {!premiumFooterUrl || !premiumPlateUrl ? "This design is missing its footer or name badge. Choose another design." :
+              premiumFooterStatus === "failed" || premiumPlateStatus === "failed" ?
+                <button onClick={() => { if (premiumFooterStatus === "failed") retryPremiumFooter(); if (premiumPlateStatus === "failed") retryPremiumPlate(); }}>Retry artwork</button> :
+              !mlmForm?.achiever?.image || rankImageStatus === "failed" ? <button onClick={() => details.open()}>Choose achiever photo</button> :
+              [daysStatus, familyStatus].includes("failed") ? "Trip artwork could not load. Reopen the design to retry." :
+              profileStatus === "failed" ? "Choose your profile photo again." : "Preparing poster…"}
+          </div>
+        )}
+        {!previewOnly && !editing && details.complete && template.isTrendingMotivation && !motivationReady && (
+          <div className="text-center text-sm" role="status">
+            {!motivationBadgeUrl ? "This design is missing its badge. Choose another design." :
+              motivationBadgeStatus === "failed" ? <button onClick={retryMotivationBadge}>Retry badge</button> :
+              !profileImageSources.length || profileStatus === "failed" ? "Choose a profile photo to finish this design." :
+              "Preparing poster…"}
+          </div>
+        )}
+        {!previewOnly && !editing && details.complete && template.isAchievementB && !awardReady && (
+          <div className="text-center text-sm" role="status">
+            {[titleStatus, prizeStatus, stickerStatus, footerStatus].includes("failed") ?
+              <button onClick={() => { if (titleStatus === "failed") retryTitle(); if (prizeStatus === "failed") retryPrize(); if (stickerStatus === "failed") retrySticker(); if (footerStatus === "failed") retryFooter(); }}>Retry achievement artwork</button> :
+              rankImageStatus === "failed" ? <button onClick={() => details.open()}>Choose achiever photo again</button> :
+              !award ? <button onClick={() => details.open()}>Choose achievement</button> :
+              "Preparing achievement poster…"}
+          </div>
+        )}
+        {rankControls && <div className="flex items-center justify-center pt-1">
+          {slides.controls}
+        </div>}
+        {!previewOnly && stripBroken && <div role="status" className="text-center text-xs">
+          Showing Original. <button type="button" className="underline" onClick={retryStrip}>Retry footer</button>
+        </div>}
+        {!previewOnly && waiting?.[2]==="failed" && <div role="status" className="text-center text-xs text-rose-600">
+          Could not load {waiting[3]}.
+        </div>}
+        {swipeEnabled && <FooterDots frames={footerFrames} index={footerIndex} select={onSelectFooter} />}
       </div>
 
       {!previewOnly && (
         <>
           {isAmountModalOpen && (
-            <div
-              style={{
-                position: "fixed",
-                inset: 0,
-                background: "rgba(0,0,0,0.55)",
-                zIndex: 1000,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-              onClick={() => setIsAmountModalOpen(false)}
-            >
-              <div
-                style={{
-                  background: "var(--overlay)",
-                  color: "var(--overlay-foreground)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 24,
-                  padding: 20,
-                  width: "92%",
-                  maxWidth: 420,
-                  boxShadow: "0 12px 40px rgba(0,0,0,0.18)",
-                }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: 14,
-                  }}
-                >
-                  <div style={{ fontSize: 16, fontWeight: 700 }}>
-                    Amount Graphics
-                  </div>
-                  <button
-                    onClick={() => setIsAmountModalOpen(false)}
-                    style={{
-                      border: "none",
-                      background: "transparent",
-                      fontSize: 22,
-                      cursor: "pointer",
-                      color: "var(--muted-foreground)",
-                    }}
-                  >
-                    ×
-                  </button>
-                </div>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                    gap: 12,
-                  }}
-                >
-                  {AMOUNT_GRADIENT_OPTIONS.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      onClick={() => {
-                        setAmountPatternId(option.id);
-                        setIsAmountModalOpen(false);
-                      }}
-                      style={{
-                        cursor: "pointer",
-                        border:
-                          option.id === amountPatternId
-                            ? "2px solid #2563eb"
-                            : "1px solid var(--border)",
-                        borderRadius: 16,
-                        padding: 10,
-                        background: "var(--surface-secondary)",
-                        color: "var(--surface-secondary-foreground)",
-                        textAlign: "left",
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: "100%",
-                          height: 70,
-                          borderRadius: 14,
-                          background: option.preview,
-                          overflow: "hidden",
-                          boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.16)",
-                        }}
-                      />
-                      <div
-                        style={{
-                          marginTop: 10,
-                          fontSize: 13,
-                          fontWeight: 600,
-                          color: "var(--surface-secondary-foreground)",
-                        }}
-                      >
-                        {option.name}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <AmountStylePicker
+              amountPatternId={amountPatternId}
+              onSelect={setAmountPatternId}
+              onClose={() => setIsAmountModalOpen(false)}
+            />
           )}
 
-          <div className="flex w-full lg:w-1/3 items-center justify-between gap-3 px-4 pt-2 pb-1 flex-shrink-0">
+          {editing && (
+            <DetailsForm tile={details.tile} initial={details.sheet.initial} profileImage={realPhoto}
+              showMobile={showMobile === "yes"} requested={details.sheet.requested}
+              onApply={details.save} onPreview={details.preview}/>
+          )}
+          <div className="poster-lower flex w-full lg:w-1/3 items-center justify-between gap-3 px-4 pb-1 flex-shrink-0">
             <div
               className="flex min-w-0 flex-1 items-center gap-3 overflow-x-auto hide-scrollbar"
               data-guide="editor-photos"
@@ -5195,7 +2643,12 @@ function GeneralEditPage({
                   <button
                     key={`${img}-${index}`}
                     type="button"
-                    onClick={() => setmiddaleImage(img)}
+                    onClick={() => {
+                      setmiddaleImage(img);
+                      if (details.personal && details.saved.contact.image) {
+                        details.save({...details.saved, contact:{...details.saved.contact, image:null}});
+                      }
+                    }}
                     className={`h-[38px] w-[38px] flex-shrink-0 overflow-hidden rounded-[5px] border bg-transparent p-[2px] transition-all ${isActive
                       ? "border-[#2F80EA] ring-1 ring-[#2F80EA]/20"
                       : "border-[#D6DCE8] dark:border-[#40506A]"
@@ -5261,7 +2714,7 @@ function GeneralEditPage({
                 aria-label="Download"
                 onClick={openDownload}
                 aria-busy={checkingPoster}
-                disabled={!canExport || musicExporting || checkingPoster}
+                disabled={!selected || exportLoading || musicExporting || checkingPoster || isVideoUnavailable || (details.complete && !canExport)}
                 className="flex h-11 w-11 items-center justify-center rounded-full bg-[#2F80EA] text-white shadow-[0_10px_22px_rgba(44,115,232,0.28)] transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <svg
@@ -5284,325 +2737,35 @@ function GeneralEditPage({
 
           <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
 
-          {/* ── Music selection modal ──────────────────────────────────────────── */}
           {musicModalOpen && (
-            <div
-              className="fixed inset-0 z-[600] flex items-end justify-center bg-black/45 backdrop-blur-sm"
-              onClick={() => setMusicModalOpen(false)}
-            >
-              <div
-                className="flex w-full max-w-[420px] flex-col rounded-t-[28px] bg-[#f8f9fd] dark:bg-[#111827] shadow-2xl"
-                style={{ maxHeight: "78vh" }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <audio
-                  ref={audioPlayerRef}
-                  onEnded={() => setPlayingAudioId(null)}
-                />
-
-                <div className="mx-auto mt-2 h-1.5 w-12 rounded-full bg-[#d8dde8]" />
-
-                <div className="flex items-center justify-between px-4 pt-4 pb-3">
-                  <h3 className="text-[15px] font-bold text-[#1f2937] dark:text-white">
-                    Add music
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (selectedMusic) {
-                        handleRemoveMusic();
-                      } else {
-                        setMusicModalOpen(false);
-                      }
-                    }}
-                    className="text-[14px] font-medium text-[#2F80EA]"
-                  >
-                    {selectedMusic ? "Remove" : "None"}
-                  </button>
-                </div>
-
-                <div className="px-4 pb-3">
-                  <div className="flex items-center gap-3 rounded-[16px] border border-[#d7ddeb] dark:border-[#2d3a50] bg-white dark:bg-[#1b2536] px-4 py-3">
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="text-[#98a2b3]"
-                    >
-                      <circle cx="11" cy="11" r="8" />
-                      <path d="m21 21-4.35-4.35" />
-                    </svg>
-                    <input
-                      type="text"
-                      value={audioSearch}
-                      onChange={(e) => handleAudioSearchChange(e.target.value)}
-                      placeholder="Search tracks"
-                      maxLength={30}
-                      className="w-full bg-transparent text-[15px] text-[#344054] dark:text-white outline-none placeholder:text-[#98a2b3] dark:placeholder:text-[#91a0b8]"
-                    />
-                  </div>
-                </div>
-
-                <div
-                  role="group"
-                  aria-label="Music categories"
-                  className="flex w-full min-w-0 shrink-0 items-center gap-2 overflow-x-auto overflow-y-hidden px-4 pb-4 hide-scrollbar"
-                >
-                  {audioCategoryOptions.map((option) => {
-                    const active = audioCategory === option.key;
-                    return (
-                      <button
-                        key={option.key}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setAudioCategory(option.key)}
-                        className={`inline-flex h-10 min-w-[64px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-4 text-[13px] font-medium leading-none transition-colors ${active
-                          ? "border-[#2F80EA] bg-[#2F80EA] text-white"
-                          : "border-[#d7ddeb] dark:border-[#2d3a50] bg-white dark:bg-[#1b2536] text-[#667085] dark:text-[#b9c5d8]"
-                          }`}
-                      >
-                        {option.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="px-4 pb-3">
-                  <button
-                    type="button"
-                    onClick={() => musicInputRef.current?.click()}
-                    disabled={deviceLoading}
-                    className={`flex w-full items-center gap-3 rounded-[18px] border border-dashed px-3 py-3 text-left ${deviceLoading ? "border-[#9ec3ff] bg-[#edf4ff]" : "border-[#bcd1f5] dark:border-[#365378] bg-white dark:bg-[#151d2b]"}`}
-                  >
-                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#e9eef8] text-[#9aa4b2]">
-                      {deviceLoading ? (
-                        <svg
-                          className="animate-spin"
-                          width="18"
-                          height="18"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                        >
-                          <circle
-                            cx="12"
-                            cy="12"
-                            r="10"
-                            stroke="currentColor"
-                            strokeWidth="3"
-                            className="opacity-25"
-                          />
-                          <path
-                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                            fill="currentColor"
-                            className="opacity-75"
-                          />
-                        </svg>
-                      ) : (
-                        <svg
-                          width="18"
-                          height="18"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                          <path d="M7 10l5-5 5 5" />
-                          <path d="M12 5v12" />
-                        </svg>
-                      )}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-semibold text-[#1f2937] dark:text-white">
-                        Upload from device
-                      </span>
-                      <span className="block text-[12px] text-[#98a2b3] dark:text-[#9eabc0]">
-                        MP3, M4A or WAV · up to 60 sec
-                      </span>
-                    </span>
-                    <span className="text-[14px] font-medium text-[#2F80EA]">
-                      Browse
-                    </span>
-                  </button>
-                  {deviceLoading && (
-                    <div className="mt-2 overflow-hidden rounded-full bg-[#d8e4fb]">
-                      <div
-                        className="h-1.5 rounded-full bg-[#2F80EA] transition-all duration-300"
-                        style={{ width: `${audioUploadProgress}%` }}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                <div
-                  ref={audioListRef}
-                  onScroll={handleAudioListScroll}
-                  className="min-h-0 flex-1 overflow-y-auto px-4 pb-4"
-                >
-                  <div className="space-y-2">
-                    {audioLoading && firestoreAudios.length === 0 && (
-                      <div className="flex items-center justify-center gap-3 py-10">
-                        <div className="h-6 w-6 rounded-full border-2 border-[#d0d5dd] border-t-[#2F80EA] animate-spin" />
-                        <span className="text-sm text-[#667085] dark:text-[#b9c5d8]">
-                          Loading tracks...
-                        </span>
-                      </div>
-                    )}
-
-                    {!audioLoading && firestoreAudios.length === 0 && (
-                      <div className="rounded-[18px] border border-dashed border-[#d7ddeb] dark:border-[#2d3a50] bg-white dark:bg-[#151d2b] px-4 py-8 text-center text-sm text-[#98a2b3]">
-                        {audioSearch
-                          ? "No tracks found for your search."
-                          : "No tracks available yet."}
-                      </div>
-                    )}
-
-                    {firestoreAudios.map((track) => {
-                      const isActive = selectedMusic?.name === track.Name_Music;
-                      const isLoadingT = presetLoadingUrl === track.id;
-                      const isPlaying =
-                        playingAudioId === track.id &&
-                        audioPlayerRef.current &&
-                        !audioPlayerRef.current.paused;
-                      const trackName = track.Name_Music || "Unknown Track";
-
-                      return (
-                        <div
-                          key={track.id}
-                          className={`flex items-center gap-3 rounded-[18px] px-3 py-3 transition-colors ${isActive
-                            ? "bg-[#dfe9f8] dark:bg-[#173057]"
-                            : "bg-white dark:bg-[#151d2b]"
-                            }`}
-                        >
-                          <button
-                            onClick={() => handlePlayAudio(track)}
-                            className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full ${isActive || isPlaying
-                              ? "bg-[#2F80EA] text-white"
-                              : "bg-[#eef2f8] dark:bg-[#223047] text-[#667085] dark:text-[#b9c5d8]"
-                              }`}
-                          >
-                            {isPlaying ? (
-                              <svg
-                                width="14"
-                                height="14"
-                                viewBox="0 0 24 24"
-                                fill="currentColor"
-                              >
-                                <rect
-                                  x="6"
-                                  y="4"
-                                  width="4"
-                                  height="16"
-                                  rx="1"
-                                />
-                                <rect
-                                  x="14"
-                                  y="4"
-                                  width="4"
-                                  height="16"
-                                  rx="1"
-                                />
-                              </svg>
-                            ) : (
-                              <svg
-                                width="14"
-                                height="14"
-                                viewBox="0 0 24 24"
-                                fill="currentColor"
-                              >
-                                <polygon points="5 3 19 12 5 21 5 3" />
-                              </svg>
-                            )}
-                          </button>
-
-                          <button
-                            type="button"
-                            className="min-w-0 flex-1 text-left"
-                            onClick={() => handleSelectFirestoreTrack(track)}
-                          >
-                            <p className="truncate text-[14px] font-semibold text-[#1f2937] dark:text-white">
-                              {trackName}
-                            </p>
-                            <p className="text-[12px] text-[#98a2b3] dark:text-[#9eabc0]">
-                              {track.Category || track.Type || "Instrumental"}
-                              {track.duration ? ` · ${track.duration}` : ""}
-                            </p>
-                          </button>
-
-                          <button
-                            onClick={() => handleSelectFirestoreTrack(track)}
-                            disabled={isLoadingT}
-                            className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border ${isActive
-                              ? "border-[#2F80EA] bg-[#2F80EA] text-white"
-                              : "border-[#d0d5dd] bg-white text-transparent"
-                              }`}
-                          >
-                            {isLoadingT ? (
-                              <svg
-                                className="animate-spin"
-                                width="12"
-                                height="12"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                              >
-                                <circle
-                                  cx="12"
-                                  cy="12"
-                                  r="10"
-                                  stroke="currentColor"
-                                  strokeWidth="3"
-                                  className="opacity-25"
-                                />
-                                <path
-                                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                                  fill="currentColor"
-                                  className="opacity-75"
-                                />
-                              </svg>
-                            ) : isActive ? (
-                              <svg
-                                width="12"
-                                height="12"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              >
-                                <polyline points="20 6 9 17 4 12" />
-                              </svg>
-                            ) : null}
-                          </button>
-                        </div>
-                      );
-                    })}
-
-                    {audioLoading && firestoreAudios.length > 0 && (
-                      <div className="flex justify-center py-3">
-                        <div className="h-5 w-5 rounded-full border-2 border-[#d0d5dd] border-t-[#2F80EA] animate-spin" />
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="border-t border-[#e7ebf3] dark:border-[#2a3548] bg-[#f8f9fd] dark:bg-[#111827] px-4 py-4">
-                  <Button
-                    onClick={() => setMusicModalOpen(false)}
-                    className="h-14 w-full rounded-2xl bg-[#2F80EA] text-base font-semibold text-white shadow-none"
-                  >
-                    Apply music
-                  </Button>
-                </div>
-              </div>
-            </div>
+            <MusicPicker
+              selectedMusic={selectedMusic}
+              onClose={() => setMusicModalOpen(false)}
+              onRemove={handleRemoveMusic}
+              library={{
+                tracks: firestoreAudios,
+                loading: audioLoading,
+                loadingTrackId: presetLoadingUrl,
+                search: audioSearch,
+                category: audioCategory,
+                listRef: audioListRef,
+                onSearchChange: handleAudioSearchChange,
+                onCategoryChange: setAudioCategory,
+                onScroll: handleAudioListScroll,
+                onSelect: handleSelectFirestoreTrack,
+              }}
+              playback={{
+                playerRef: audioPlayerRef,
+                trackId: playingAudioId,
+                onPlay: handlePlayAudio,
+                onEnded: () => setPlayingAudioId(null),
+              }}
+              upload={{
+                busy: deviceLoading,
+                progress: audioUploadProgress,
+                onBrowse: () => musicInputRef.current?.click(),
+              }}
+            />
           )}
 
           {/* Hidden music file input — triggered by the compact music toggle near the download button */}
@@ -5625,154 +2788,20 @@ function GeneralEditPage({
             }}
           />
 
-          {/* ── Video recording progress overlay ─────────────────────────────── */}
           {videoExporting && (
-            <div className="fixed inset-0 z-[500] flex items-center justify-center bg-black/75 backdrop-blur-sm">
-              <div className="relative bg-background dark:bg-[#141824] rounded-3xl p-7 w-[88vw] max-w-[380px] shadow-2xl border border-border">
-                <div className="flex items-center justify-center mb-5">
-                  <div className="w-14 h-14 rounded-2xl bg-accent/10 border border-accent/20 flex items-center justify-center">
-                    {/* Video camera icon */}
-                    <svg
-                      className="w-7 h-7 text-accent"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M4 8h9a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"
-                      />
-                    </svg>
-                  </div>
-                </div>
-                <h3 className="text-[16px] font-bold text-foreground text-center mb-1">
-                  Recording Video
-                </h3>
-                <p className="text-[12px] text-muted-foreground text-center mb-5">
-                  {progressLabel || "Preparing..."}
-                </p>
-                <div className="space-y-2 mb-4">
-                  <div className="flex justify-between items-center">
-                    <span className="text-[11px] text-muted-foreground">
-                      Progress
-                    </span>
-                    <span className="text-[13px] font-bold text-accent tabular-nums">
-                      {displayProgress}%
-                    </span>
-                  </div>
-                  <div className="w-full h-3 bg-muted/40 rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{
-                        width: `${displayProgress}%`,
-                        background:
-                          "linear-gradient(90deg, #2F80EA, #2F80EA, #2F80EA)",
-                      }}
-                    />
-                  </div>
-                  {/* Segment markers for each second */}
-                  <div className="flex justify-between px-0.5">
-                    {[0, 25, 50, 75, 100].map((m) => (
-                      <span
-                        key={m}
-                        className="text-[9px] text-muted-foreground/50 tabular-nums"
-                      >
-                        {m}%
-                      </span>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 bg-accent/5 border border-accent/15 rounded-2xl px-4 py-2.5 mb-1">
-                  <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0" />
-                  <span className="text-[11px] text-foreground/80 font-medium">
-                    Recording canvas with animations
-                  </span>
-                </div>
-                <p className="text-[10px] text-muted-foreground/50 text-center mt-3">
-                  Do not close this screen
-                </p>
-              </div>
-            </div>
+            <ExportProgress mode="recording" percent={displayProgress} label={progressLabel} />
           )}
-
-          {/* ── Music + photo export progress overlay ────────────────────────── */}
           {musicExporting && (
-            <div className="fixed inset-0 z-[500] flex items-center justify-center bg-black/75 backdrop-blur-sm">
-              <div className="relative bg-background dark:bg-[#141824] rounded-3xl p-7 w-[88vw] max-w-[380px] shadow-2xl border border-border">
-                <div className="flex items-center justify-center mb-5">
-                  <div className="w-14 h-14 rounded-2xl bg-accent/10 border border-accent/20 flex items-center justify-center">
-                    <svg
-                      className="w-7 h-7 text-accent animate-spin"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                    >
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="3"
-                      />
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                      />
-                    </svg>
-                  </div>
-                </div>
-                <h3 className="text-[16px] font-bold text-foreground text-center mb-1">
-                  Creating Video
-                </h3>
-                <p className="text-[12px] text-muted-foreground text-center mb-5">
-                  {progressLabel || "Processing..."}
-                </p>
-                <div className="space-y-2 mb-4">
-                  <div className="flex justify-between items-center">
-                    <span className="text-[11px] text-muted-foreground">
-                      Progress
-                    </span>
-                    <span className="text-[12px] font-bold text-accent tabular-nums">
-                      {displayProgress}%
-                    </span>
-                  </div>
-                  <div className="w-full h-2.5 bg-muted/40 rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-500"
-                      style={{
-                        width: `${displayProgress}%`,
-                        background: "linear-gradient(90deg, #2F80EA, #4f6fd0)",
-                      }}
-                    />
-                  </div>
-                </div>
-                {progressLogs?.length > 0 && (
-                  <div className="bg-black/20 dark:bg-black/40 rounded-xl p-3 space-y-0.5 max-h-[60px] overflow-hidden">
-                    {progressLogs?.slice(-3).map((l, i) => (
-                      <p
-                        key={i}
-                        className="text-[10px] text-muted-foreground/60 font-mono truncate"
-                      >
-                        {l}
-                      </p>
-                    ))}
-                  </div>
-                )}
-                <p className="text-[10px] text-muted-foreground/50 text-center mt-3">
-                  Do not close this screen
-                </p>
-              </div>
-            </div>
+            <ExportProgress mode="music" percent={displayProgress} label={progressLabel} logs={progressLogs} />
           )}
 
-          <div inert={exportLoading || musicExporting} className="w-full lg:w-1/3 flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div inert={exportLoading || musicExporting} className="poster-lower w-full lg:w-1/3 flex-1 min-h-[148px] flex flex-col overflow-hidden">
             <ListOfTemplates
               selected={selected}
               setSelected={setSelected}
               onTabChange={setActiveTabFromList}
+              hostMode={isMeeting ? details.applied?.meeting?.hostMode : undefined}
+              closingUnit={isClosing ? details.applied?.closing : undefined}
             />
           </div>
 
@@ -5780,8 +2809,16 @@ function GeneralEditPage({
 
           {/* ── Caption modal ───────────────────────────────────────────── */}
           <CaptionModal
+            key={String(captionModalOpen)}
             isOpen={captionModalOpen}
             onClose={() => setCaptionModalOpen(false)}
+            designOptions={captionModalOpen && isRank_B ? <RankBDownload
+              art={rankArt} header={headerArtwork} background={currentFrame ? videoElRef.current : bgImage}
+              reel={isReel} modes={modes} index={choice} height={STAGE_HEIGHT}
+              select={i=>{if(!exportInProgressRef.current){choose(i);setSwipeLearned(true);}}}
+            /> : null}
+            designKey={isRank_B ? footerMode : ""}
+            downloadBlocked={isRank_B && (!canExport || checkingPoster || headerLoading)}
             onDownload={activeExportFn}
             achieverInfo={
               isRank || isBonanza
@@ -5791,9 +2828,9 @@ function GeneralEditPage({
                   amount: amountText,
                   rankname: selll?.Subtype,
                   selectType: selll?.type,
-                  fromwish: footerMode === "company" ? mlmProfile?.companyName : ActualProfilename,
-                  formdesignation: footerMode === "company" ? "" : ActualDesignation,
-                  formmobile: isRank_B ? (footerMode !== "company" && showMobile === "yes" ? profileMobile : "") : mlmProfile?.mobile,
+                  fromwish: companyOnly ? company : ActualProfilename,
+                  formdesignation: companyOnly ? "" : ActualDesignation,
+                  formmobile: isRank_B ? (!companyOnly && showMobile === "yes" ? profileMobile : "") : mlmProfile?.mobile,
                 }
                 : null
             }

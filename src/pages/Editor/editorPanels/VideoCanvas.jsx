@@ -8,6 +8,7 @@ const VideoCanvas = React.memo(function VideoCanvas({
   width,
   height,
   onError,
+  onFrame,
   videoElRef,
 }) {
   const imageRef = useRef(null);
@@ -23,6 +24,14 @@ const VideoCanvas = React.memo(function VideoCanvas({
     el.src = src;
     return el;
   }, [src]);
+
+  useEffect(() => {
+    if (!onFrame || !videoEl) return;
+    const ready = () => onFrame(videoEl);
+    if (videoEl.readyState >= 2) ready();
+    else videoEl.addEventListener("loadeddata",ready,{once:true});
+    return () => videoEl.removeEventListener("loadeddata",ready);
+  },[videoEl,onFrame]);
 
   useEffect(() => {
     if (videoElRef) videoElRef.current = videoEl || null;
@@ -103,6 +112,7 @@ const VideoCanvas = React.memo(function VideoCanvas({
   return (
     <Image
       ref={imageRef}
+      name={onFrame ? "rank-b-media" : undefined}
       image={videoEl}
       x={0}
       y={0}

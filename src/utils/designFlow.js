@@ -5,7 +5,9 @@ export const EDIT_DESIGN = "mlmlive:edit-poster";
 const text = value => String(value ?? "").trim();
 export const videoSource = g => g?.backgroundVideoUrl || g?.videoUrl || "";
 export const graphicLinks = tile => (Array.isArray(tile?.GraphicsLink) ? tile.GraphicsLink : [])
-  .filter(g => g && (text(g.url) || text(videoSource(g))));
+  .filter(g => g && (text(g.url) || text(videoSource(g)) ||
+    ((tile?.type || tile?.SelectType) === "Rank_Promotion_B" &&
+      (text(g.reelBackgroundUrl) || text(g.reelBackgroundVideoUrl)))));
 
 let recentTile;
 export function rememberTile(tile, selection, companyId) {

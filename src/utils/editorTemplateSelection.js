@@ -14,6 +14,8 @@ export function getEditorGraphicSelectionKey(graphic, templateId = "") {
     graphic?.backgroundVideoUrl ||
     graphic?.videoUrl ||
     graphic?.suggestionImage ||
+    graphic?.reelBackgroundUrl ||
+    graphic?.reelBackgroundVideoUrl ||
     "";
 
   return JSON.stringify([

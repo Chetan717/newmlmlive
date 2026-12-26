@@ -74,9 +74,9 @@ export function usePosterDetails({tile, profile, selected, profileImage, showMob
   const complete = canDownloadDetails(tile, saved, profileImage, showMobile);
   const personal = profileOnly(tile.type);
   const hasSalesForm = Boolean(tile.type) && !personal;
-  function open(requested = false) {
+  function open(requested = false, field) {
     if (!hasSalesForm || disabled || !selected || sheet) return;
-    setSheet({initial: saved, requested});
+    setSheet({initial: field === "profile" ? {...saved,form:{...saved.form,tab:"self"}} : saved, requested});
   }
   function save(value) {
     // Keep the latest draft even if a previously complete field was cleared.

@@ -124,7 +124,6 @@ function MainEditor() {
       //   />
       // )} */}
       <TopuplineSelect
-        templateType={selll?.type}
         frames={frames}
         onFrameSelect={(frame) => setSelectedTopFrame(frame)}
         setIsOpen={setIsOpen}

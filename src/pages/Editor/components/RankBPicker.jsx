@@ -1,78 +1,51 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
-import VirtualTemplateGrid from "./VirtualTemplateGrid";
-import { rankBChoices, chooseRankB } from "../rankB";
+import RankBGrid, { FormatFilter } from "./RankBGrid";
+import { webRankBLists, RANK_B_REELS_ENABLED, pickView } from "../rankB";
 
-export default function RankBPicker({ rows, loading, error, preferredKey, onPick, Tile }) {
-  const choices = useMemo(() => rankBChoices(rows), [rows]);
+export default function RankBPicker({rows, loading, error, preferredKey, initialFormat, initialMedia, onPick, Tile}) {
+  const groups = useMemo(() => webRankBLists(rows), [rows]);
   const [current, setCurrent] = useState(null);
   const choice = useRef(null);
-  const scroll = useRef(null);
-  const format = current?.rankBFormat || "square";
+  const [size,setSize] = useState("all");
   const media = current?.backgroundVideoUrl ? "video" : "image";
-  const available = (size) => choices[size].image.length + choices[size].video.length > 0;
-
-  const pick = (item) => {
+  const filter=groups[media].some(g=>g.rankBFormat===size)?size:"all";
+  const visible=useMemo(()=>filter==="all"?groups[media]:groups[media].filter(g=>g.rankBFormat===filter), [filter,groups,media]);
+  function pick(item) {
+    if (choice.current === item) return;
     choice.current = item;
     setCurrent(item);
     onPick(item);
-  };
+  }
 
-  // A late CDN response must not undo a choice made from the initial seed.
   useLayoutEffect(() => {
-    if (!rows.length && loading) return;
+    if (loading && !rows.length) return;
     const last = choice.current;
     const key = last?.rankBKey || preferredKey.current;
-    const size = last?.rankBFormat || "square";
-    const tab = last?.backgroundVideoUrl ? "video" : "image";
-    const first = chooseRankB(choices, size, tab, key);
-    const other = chooseRankB(choices, size === "square" ? "reel" : "square", tab, key);
-    const next = first?.rankBKey === key ? first : other?.rankBKey === key ? other : first || other;
-    if (last !== next) {
-      choice.current = next;
-      setCurrent(next);
-      onPick(next);
-    }
-  }, [choices, loading, rows.length, preferredKey, onPick]);
+    const format = RANK_B_REELS_ENABLED ? last?.rankBFormat || initialFormat || "square" : "square";
+    const tab = last ? (last.backgroundVideoUrl ? "video" : "image")
+      : initialMedia === "video" ? "video" : "image";
+    const primary = pickView(groups[tab], key, format);
+    const other = pickView(groups[tab === "video" ? "image" : "video"], key, format);
+    pick(primary?.rankBKey === key ? primary : other?.rankBKey === key ? other : primary || other);
+  }, [groups, loading, rows.length, preferredKey, initialFormat, initialMedia, onPick]);
 
-  const chooseSize = (size) => {
-    if (format === size) return;
-    pick(chooseRankB(choices, size, media, current?.rankBKey));
-    if (scroll.current) scroll.current.scrollTop = 0;
-  };
-  const chooseTab = (tab) => {
-    if (media === tab) return;
-    const items = choices[format][tab];
-    pick(items.find((item) => item.rankBKey === current?.rankBKey) || items[0]);
-    if (scroll.current) scroll.current.scrollTop = 0;
-  };
+  function chooseTab(tab) {
+    if (tab === media) return;
+    const same=groups[tab].filter(g=>g.rankBFormat===filter);
+    if (!same.length) setSize("all");
+    pick(pickView(same.length?same:groups[tab], current?.rankBKey, current?.rankBFormat));
+  }
   const tabStyle =
     "min-h-9 flex-1 rounded-lg px-1 text-[12px] font-semibold text-gray-600 dark:text-gray-300 aria-pressed:bg-white aria-pressed:text-[#176cd1] aria-pressed:shadow-sm disabled:opacity-40 dark:aria-pressed:bg-gray-800 dark:aria-pressed:text-blue-300";
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="mx-4 my-2 flex shrink-0 items-center gap-1 rounded-xl bg-[#eef2f7] p-1 dark:bg-[#182234]">
-        {available("reel") && (
-          <>
-            {["square", "reel"].map((size) => (
-              <button
-                type="button"
-                key={size}
-                aria-pressed={format === size}
-                disabled={!available(size)}
-                className={tabStyle}
-                onClick={() => chooseSize(size)}
-              >
-                {size === "square" ? "Square 1:1" : "Reel 9:16"}
-              </button>
-            ))}
-            <span className="h-5 w-px bg-gray-300 dark:bg-gray-600" />
-          </>
-        )}
+    <div className="rb-picker">
+      <div className="my-2 flex shrink-0 items-center gap-1 rounded-xl bg-[#eef2f7] p-1 dark:bg-[#182234]">
         {["image", "video"].map((tab) => (
           <button
             type="button"
             key={tab}
             aria-pressed={media === tab}
-            disabled={!choices[format][tab].length}
+            disabled={!groups[tab].length}
             className={tabStyle}
             onClick={() => chooseTab(tab)}
           >
@@ -80,11 +53,12 @@ export default function RankBPicker({ rows, loading, error, preferredKey, onPick
           </button>
         ))}
       </div>
-      <div
-        data-template-scroll="true"
-        ref={scroll}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6"
-      >
+      {RANK_B_REELS_ENABLED && <FormatFilter value={filter} items={groups[media]} onChange={value=>{
+        setSize(value);
+        if(value!=="all" && current?.rankBFormat!==value){
+          pick(pickView(groups[media].filter(g=>g.rankBFormat===value),current?.rankBKey,value));
+        }
+      }}/>}
         {error && (
           <p role="alert" className="p-2 text-sm text-red-500">
             {error}
@@ -93,11 +67,10 @@ export default function RankBPicker({ rows, loading, error, preferredKey, onPick
         {!current && !error && (
           <p className="p-2 text-center text-xs">{loading ? "Loading designs…" : "No designs available"}</p>
         )}
-        <VirtualTemplateGrid
-          items={choices[format][media]}
+        <RankBGrid key={media+filter} items={visible}
           renderTile={(item, index) => (
             <Tile
-              key={JSON.stringify([item.rankBKey, format, media, index])}
+              key={JSON.stringify([item.rankBKey, item.rankBFormat, media, index])}
               item={item}
               isSelected={current === item}
               isVideo={media === "video"}
@@ -105,7 +78,6 @@ export default function RankBPicker({ rows, loading, error, preferredKey, onPick
             />
           )}
         />
-      </div>
     </div>
   );
 }

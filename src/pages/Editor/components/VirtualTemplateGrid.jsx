@@ -13,7 +13,7 @@ function getColumnCount() {
  * rows that are on screen. This prevents 500+ images from being in the DOM
  * after a customer scrolls through hundreds of templates.
  */
-export default function VirtualTemplateGrid({ items, renderTile }) {
+export default function VirtualTemplateGrid({ items, renderTile, paired = false }) {
   const hostRef = useRef(null);
   const frameRef = useRef(null);
   const [layout, setLayout] = useState({ width: 320, columns: 4, topRow: 0, bottomRow: 11 });
@@ -23,7 +23,7 @@ export default function VirtualTemplateGrid({ items, renderTile }) {
     const scrollParent = host?.closest('[data-template-scroll="true"]');
     if (!host || !scrollParent) return;
     const width = host.clientWidth || 320;
-    const columns = getColumnCount();
+    const columns = paired && getColumnCount() === 5 ? 4 : getColumnCount();
     const rowHeight = ((width - (columns - 1) * GAP) / columns) + GAP;
     const scrollRect = scrollParent.getBoundingClientRect();
     const hostRect = host.getBoundingClientRect();
@@ -33,7 +33,7 @@ export default function VirtualTemplateGrid({ items, renderTile }) {
     setLayout((old) => old.width === width && old.columns === columns &&
       old.topRow === topRow && old.bottomRow === bottomRow
       ? old : { width, columns, topRow, bottomRow });
-  }, []);
+  }, [paired]);
 
   useLayoutEffect(() => {
     recalculate();
@@ -72,7 +72,7 @@ export default function VirtualTemplateGrid({ items, renderTile }) {
     <div ref={hostRef} className="relative w-full" style={{ height: Math.max(0, totalRows * rowHeight - GAP) }}>
       <div
         className="absolute inset-x-0 grid grid-cols-4 gap-2 sm:grid-cols-5 md:grid-cols-6"
-        style={{ top: Math.floor(firstIndex / columns) * rowHeight }}
+        style={{ gridTemplateColumns: paired ? `repeat(${columns}, minmax(0, 1fr))` : undefined, top: Math.floor(firstIndex / columns) * rowHeight }}
       >
         {visible.map((item, index) => renderTile(item, firstIndex + index))}
       </div>

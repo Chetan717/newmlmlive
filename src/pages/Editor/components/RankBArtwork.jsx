@@ -1,261 +1,153 @@
 import React from "react";
 import { Group, Image, Text, Rect } from "react-konva";
-import { REEL_HEIGHT, STRIP_HEIGHT, rankBStripLayout } from "../rankB";
+import { REEL_RATIO, fitIncome, footerInk } from "../rankB";
+import { AMOUNT_GLYPHS } from "../editorConfig/canvasAssets";
+import GoldenAmountImages from "../editorPanels/GoldenAmountImages";
 
-// All coordinates are in the same 320-wide design space as the existing editor.
-// Fit each text line to its own reserved area, independent of the device width.
-let metrics;
-function Line({
-  value,
-  cx,
-  cy,
-  width,
-  size,
-  fill = "#fff",
-  weight = "bold",
-  family = "Montserrat",
-  ...props
-}) {
-  const text = String(value ?? "")
-    .trim()
-    .replace(/\s+/g, " ");
+let measure;
+function Line({name, value, cx, cy, width, size, ink = "#fff", outline, family = "Arial", weight = "bold"}) {
+  const text = String(value ?? "").trim().replace(/\s+/g, " ");
   if (!text) return null;
-  metrics ||= document.createElement("canvas").getContext("2d");
-  metrics.font = `${weight} ${size}px ${family}, sans-serif`;
-  const actual = metrics.measureText(text).width;
-  const fontSize = Math.min(size, (size * (width - 1)) / Math.max(1, actual));
-  return (
-    <Text
-      x={cx - width / 2}
-      y={cy - size * 0.72}
-      width={width}
-      height={size * 1.44}
-      text={text}
-      align="center"
-      verticalAlign="middle"
-      wrap="none"
-      fontStyle={weight}
-      fontSize={fontSize}
-      fill={fill}
-      fontFamily={family}
-      listening={false}
-      {...props}
-    />
-  );
+  measure ||= document.createElement("canvas").getContext("2d");
+  measure.font = `${weight} ${size}px ${family}`;
+  const fontSize = size * Math.min(1, (width - 6) / Math.max(1,measure.measureText(text).width));
+  return <Text name={name} text={text} x={cx-width/2} y={cy-size*.7} width={width} height={size*1.4}
+    align="center" verticalAlign="middle" wrap="none" fontFamily={family} fontSize={fontSize}
+    fontStyle={weight} fill={ink} listening={false}
+    stroke={outline} strokeWidth={outline ? Math.max(1.8,fontSize*.115) : 0}
+    fillAfterStrokeEnabled={true} lineJoin="round"/>;
 }
 
-function Art({ image, x, y, width, height }) {
-  if (!image?.width || !image?.height) return null;
-  const scale = Math.min(width / image.width, height / image.height);
-  const w = image.width * scale,
-    h = image.height * scale;
-  return (
-    <Image
-      image={image}
-      x={x + (width - w) / 2}
-      y={y + (height - h) / 2}
-      width={w}
-      height={h}
-      listening={false}
-    />
-  );
-}
-
-// Compare the two ends of the embedded strip once, after CORS-safe decoding.
-// On phone-panel artwork the light block is on the achiever side; the trophy
-// artwork has the light block opposite the achiever. No filename or color key.
+// Detect cream "Best Wishes" panels separately from the printed phone frame.
+// Sampling one row of small patches never requires a second download.
 export function readRankBFooter(image, right) {
-  const fallback = { phonePanel: false, ink: "#111" };
-  if (!image) return fallback;
+  const fallback = { wishes:false, ink:"#fff", companyX:right ? 328 : 752 };
+  const w = image?.videoWidth || image?.naturalWidth || image?.width;
+  const h = image?.videoHeight || image?.naturalHeight || image?.height;
+  if (!w || !h) return fallback;
   try {
-    const w = image.videoWidth || image.naturalWidth || image.width;
-    const h = image.videoHeight || image.naturalHeight || image.height;
-    if (!w || !h) return fallback;
-    const tile = document.createElement("canvas");
-    tile.width = 48;
-    tile.height = 4;
-    const ctx = tile.getContext("2d");
-    ctx.drawImage(image, 0, h * 0.95, w, h * 0.04, 0, 0, 48, 4);
-    const pixels = ctx.getImageData(0, 0, 48, 4).data;
-    function light(from, to) {
-      let sum = 0;
-      for (let y = 0; y < 4; y++)
-        for (let x = from; x < to; x++) {
-          const i = (y * 48 + (right ? 47 - x : x)) * 4;
-          sum += pixels[i] * 0.213 + pixels[i + 1] * 0.715 + pixels[i + 2] * 0.072;
-        }
-      return sum / (4 * (to - from));
+    const c = document.createElement("canvas");
+    c.width = 54; c.height = 6;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(image, 0,h-Math.min(h, w/9),w,Math.min(h,w/9),0,0,54,6);
+    const px = ctx.getImageData(0,0,54,6).data;
+    const light = (a,b) => {
+      let sum=0;
+      for (let i=a;i<b;i++) for (let y=1;y<5;y++) {
+        const j=(y*54+i)*4;
+        sum+=.213*px[j]+.715*px[j+1]+.072*px[j+2];
+      }
+      return sum/(4*(b-a));
+    };
+    const left=light(7,17), rightEdge=light(37,47);
+    const middle=light(24,30);
+    const wishes=middle>155 && Math.max(left,rightEdge)>153 && Math.abs(left-rightEdge)>45;
+    return {wishes, ink:middle>148 ? "#121619" : "#fff",
+      companyX:Math.abs(left-rightEdge)>45 ? left>rightEdge ? 328 : 752 : fallback.companyX};
+  } catch { return fallback; }
+}
+
+// Trim transparent margins at low resolution once per decoded cutout.
+// Keep the head and shoulders in frame, anchored to the income bar or footer.
+const bounds = new WeakMap();
+function visiblePixels(image) {
+  if (bounds.has(image)) return bounds.get(image);
+  const w=image.naturalWidth || image.width, h=image.naturalHeight || image.height;
+  let crop={x:0,y:0,width:w,height:h};
+  try {
+    const c=document.createElement("canvas");
+    c.width=c.height=128;
+    const ctx=c.getContext("2d");
+    ctx.drawImage(image,0,0,128,128);
+    const p=ctx.getImageData(0,0,128,128).data;
+    let l=128,r=0,t=128,b=0;
+    for (let y=0;y<128;y++) for (let x=0;x<128;x++) {
+      if (p[4*(128*y+x)+3]<18) continue;
+      l=Math.min(l,x); r=Math.max(r,x); t=Math.min(t,y); b=Math.max(b,y);
     }
-    const panel = light(6, 13),
-      field = light(23, 32);
-    return rankBStripLayout(panel, field);
-  } catch {
-    return fallback;
-  }
+    if (l<r && t<b) {
+      l=Math.max(0,l-1); r=Math.min(128,r+2); t=Math.max(0,t-1); b=Math.min(128,b+2);
+      crop={x:w*l/128,y:h*t/128,width:w*(r-l)/128,height:h*(b-t)/128};
+    }
+  } catch { /* An opaque or restricted canvas can still use its original dimensions. */ }
+  bounds.set(image,crop);
+  return crop;
 }
 
-export function RankBFooter({
-  mode,
-  reel,
-  right,
-  strip,
-  layout,
-  color,
-  company,
-  name,
-  detail,
-  mobile,
-  photo,
-  photoRef,
-  flipped,
-  onFlip,
-}) {
-  const onlyCompany = mode === "company";
-  const panel = reel && layout.phonePanel;
-  const ink = reel || mode === "original" ? layout.ink : color === "white" ? "#fff" : "#000";
-  const bottom = reel ? REEL_HEIGHT : 320;
-  const y = bottom - STRIP_HEIGHT;
-  const mirror = (x) => (right ? 320 - x : x);
-  const center = mirror(panel ? 155 : 179);
-  const scaleX = (right ? -1 : 1) * (flipped ? -1 : 1);
-  const pw = 90,
-    ph = 110;
-  const showPhone = !!mobile;
-  return (
+export function Portrait({image, box, onFlip, flipped, name, nodeRef, trimSides = true}) {
+  if (!image?.width) return null;
+  const src=visiblePixels(image);
+  // Full height for normal bust cutouts. Limit side cropping on wide photos,
+  // and crop tall portraits from below so the head stays visible.
+  const scale=Math.min(box.width/src.width*(trimSides ? 1.19 : 1), box.height/src.height*1.3,
+    Math.max(box.width/src.width, box.height/src.height));
+  const width=Math.min(box.width,src.width*scale), height=Math.min(box.height,src.height*scale);
+  const crop={...src, x:src.x+(src.width-width/scale)/2,width:width/scale,height:height/scale};
+  return <Image ref={nodeRef} name={name} image={image} crop={crop}
+    x={box.x+(box.width-width)/2} y={box.y+box.height-height} width={width} height={height}
+    scaleX={flipped ? -1:1} offsetX={flipped ? width : 0} onTap={onFlip} onClick={onFlip}/>;
+}
+
+function Art({image, box, name}) {
+  if (!image?.width) return null;
+  const src=visiblePixels(image);
+  const scale=Math.min(box.width/src.width,box.height/src.height);
+  const width=src.width*scale, height=src.height*scale;
+  return <Image image={image} name={name} crop={src} x={box.x+(box.width-width)/2}
+    y={box.y+(box.height-height)/2} width={width} height={height} listening={false}/>;
+}
+
+export function RankBArtwork({boxes:b,right,reel,layout,mode,strip,stripLayout,stripRight,stripBoxes,color,font="Arial",company,profileName,detail,mobile,
+  promoter,promoterRef,flipPromoter,promoterFlipped,achiever,city,portrait,portraitRef,flipPortrait,
+  portraitFlipped,frame,rank,trip,tripDetail,amount,digits}) {
+  const custom=!reel && mode!=="original" && !!strip;
+  const trophy=custom || reel || layout.wishes;
+  const companyOnly=mode==="company";
+  const footerRight=custom ? stripRight : right;
+  const footer=custom ? stripBoxes : b;
+  const autoInk=custom ? stripLayout.ink : layout.ink;
+  const ink=footerInk(color, autoInk);
+  // Keep the requested fill even on a very light or dark footer. Use a
+  // contrasting outer stroke only when the chosen colour needs help.
+  const outline=(autoInk==="#fff") !== (ink==="#fff") ? autoInk : undefined;
+  return <Group name="rank-b-art" scaleX={1/REEL_RATIO} scaleY={1/REEL_RATIO}>
+    <Portrait name="achiever" nodeRef={portraitRef} image={portrait} box={b.portrait}
+      flipped={portraitFlipped} onFlip={flipPortrait}/>
+    <Line name="recipient" value={achiever} cx={b.center} cy={b.nameY}
+      width={reel ? 950 : 492} size={reel ? 74 : 36} weight="900" family={font}/>
+    <Line name="recipient-detail" value={city} cx={b.center} cy={b.secondY}
+      width={reel ? 935 : 488} size={reel ? 45 : 23} family={font}/>
+    <Art name="rank" image={rank} box={b.rank}/>
+    {frame && <Image image={frame} name="income-frame" {...b.frame} listening={false} />}
+    {trip && <>
+      <Art name="trip-detail" image={tripDetail} box={b.tripText}/>
+      <Art name="trip-badge" image={trip} box={b.trip}/>
+    </>}
+    {amount && <Group name="rank-b-income">
+      <GoldenAmountImages stageWidth={1080} amountText={amount} digitImageMap={digits}
+        {...fitIncome(amount,b.amount,AMOUNT_GLYPHS)}/>
+    </Group>}
     <Group name="rank-b-footer">
-      {!reel && strip && (
-        <Image image={strip} listening={false} x={0} y={y} width={320} height={STRIP_HEIGHT} />
-      )}
-      {onlyCompany ? (
-        <Line
-          name="company-only"
-          value={company}
-          cx={mirror(panel ? 218 : 224)}
-          cy={y + 18}
-          width={panel ? 184 : 173}
-          size={13}
-          fill={ink}
-        />
-      ) : (
-        <>
-          {photo && (
-            <Image
-              name="promoter-photo"
-              ref={photoRef}
-              image={photo}
-              width={pw}
-              height={ph}
-              x={right ? 0 : 320 - pw}
-              y={bottom - ph}
-              scaleX={scaleX}
-              offsetX={scaleX < 0 ? pw : 0}
-              onClick={onFlip}
-              onTap={onFlip}
-            />
-          )}
-          <Line
-            name="promoter-name"
-            value={name}
-            cx={center}
-            cy={y + (panel || !showPhone ? 12 : 7.5)}
-            width={panel ? 109 : 97}
-            size={panel ? 8.8 : 7.7}
-            family="Georgia"
-            fill={ink}
-          />
-          <Line
-            value={detail}
-            cx={center}
-            cy={y + (panel || !showPhone ? 23 : 16.5)}
-            width={panel ? 108 : 96}
-            size={panel ? 6.2 : 5.3}
-            fill={ink}
-          />
-          {showPhone &&
-            (panel ? (
-              <>
-                <Line
-                  value="CALL FOR ASSOCIATION"
-                  cx={mirror(65)}
-                  cy={y + 13}
-                  width={66}
-                  size={4}
-                  fill="#111"
-                />
-                <Line value={mobile} cx={mirror(65)} cy={y + 22} width={65} size={6.5} fill="#111" />
-              </>
-            ) : (
-              <>
-                <Rect x={center - 39} y={y + 21.5} width={78} height={0.35} fill={ink} opacity={0.55} />
-                <Line value={mobile} cx={center} cy={y + 28} width={91} size={7.1} fill={ink} />
-              </>
-            ))}
-        </>
-      )}
+      {custom && <Image name="profile-strip" image={strip} x={0} y={b.h-120} width={1080} height={120} listening={false}/>}
+      {companyOnly ? <>
+        {(reel || strip) && <Line name="company-only" value={company}
+          cx={footer.companyX} cy={b.h-60}
+          width={552} size={43} family={font} weight="800" ink={ink} outline={outline}/>}
+      </> : <>
+        <Portrait name="promoter-photo" nodeRef={promoterRef} image={promoter} box={footer.promoter}
+          flipped={footerRight !== promoterFlipped} onFlip={flipPromoter}/>
+        <Line name="promoter-name" value={profileName} cx={footer.profileX} cy={b.h-(trophy ? mobile ? 95 : 77 : 80)}
+          width={trophy ? 314 : 433} size={trophy ? 25 : 31} family={trophy ? "Georgia" : font} weight={trophy ? "bold" : "900"} ink={ink} outline={outline}/>
+        <Line name="promoter-detail" value={detail} cx={footer.profileX} cy={b.h-(trophy ? mobile ? 64 : 43 : 48)}
+          width={trophy ? 310 : 430} size={trophy ? 18 : 21} ink={ink} outline={outline}/>
+        {mobile && (trophy ? <>
+          <Rect x={footer.profileX-133} y={b.h-45} width={266} height={1} opacity={.6} fill={ink}/>
+          <Line name="phone" value={mobile} cx={footer.profileX} cy={b.h-25} width={300} size={24} ink={ink} outline={outline}/>
+        </> : <>
+          <Line name="phone-label" value="CALL FOR ASSOCIATION" cx={footer.phoneX} cy={b.h-77} width={191} size={12} ink={ink} outline={outline}/>
+          <Line name="phone" value={mobile} cx={footer.phoneX} cy={b.h-58} width={198} size={20} ink={ink} outline={outline}/>
+        </>)}
+      </>}
     </Group>
-  );
-}
-
-export function RankBReelBody({
-  right,
-  layout,
-  achiever,
-  city,
-  photo,
-  photoRef,
-  attrs,
-  onFlip,
-  badge,
-  rank,
-  trip,
-  tripDetail,
-  amount,
-  digits,
-  GoldenAmount,
-  computeWidth,
-}) {
-  const panel = layout.phonePanel;
-  const mirror = (x, w = 0) => (right ? 320 - x - w : x);
-  const bodyCenter = panel ? 160 : mirror(168);
-  const rate = computeWidth(amount, 1, 0);
-  const amountWidth = panel && trip ? 145 : 176;
-  const dh = Math.min(30, amountWidth / Math.max(1, rate));
-  const amountCenter = mirror(panel && trip ? 84 : 95);
-  const amountX = amountCenter - (rate * dh) / 2;
-  return (
-    <Group name="rank-b-reel">
-      <Line
-        value={achiever}
-        cx={bodyCenter}
-        cy={panel ? 193 : 198}
-        width={panel ? 255 : 275}
-        size={panel ? 17 : 20}
-        family={panel ? "Georgia" : "Montserrat"}
-      />
-      <Line
-        value={city ? "CITY - " + city : ""}
-        cx={bodyCenter}
-        cy={panel ? 211 : 219}
-        width={255}
-        size={12}
-      />
-      {photo && (
-        <Image name="achiever" ref={photoRef} image={photo} {...attrs} onTap={onFlip} onClick={onFlip} />
-      )}
-      <Art image={rank} x={mirror(154, 155)} y={300} width={155} height={75} />
-      {tripDetail && <Art image={tripDetail} x={mirror(133, 184)} y={432} width={184} height={23} />}
-      {badge && <Image image={badge} x={mirror(0, 200)} y={470} width={200} height={60} listening={false} />}
-      {trip && <Art image={trip} x={mirror(panel ? 152 : 185, 72)} y={450} width={72} height={80} />}
-      {amount && (
-        <GoldenAmount
-          amountText={amount}
-          digitImageMap={digits}
-          startX={amountX}
-          y={507 - dh / 2}
-          digitHeight={dh}
-          spacing={0}
-        />
-      )}
-    </Group>
-  );
+  </Group>;
 }

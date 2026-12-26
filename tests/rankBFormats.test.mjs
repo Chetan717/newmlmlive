@@ -42,11 +42,11 @@ test("Rank B provides independent images and videos for each size", () => {
     assert.equal(reel.video[0][key], paired[key]);
   }
 });
-test("Swipes keep the built-in square layout second and never add a strip to a reel", () => {
+test("Profile first on square, original first on reel", () => {
   const { square, reel } = rankBChoices([paired]);
   for (const tab of ["image", "video"]) {
     assert.deepEqual(rankBFooters(square[tab][0]), ["profile", "original", "company"]);
-    assert.deepEqual(rankBFooters(reel[tab][0]), ["profile", "company"]);
+    assert.deepEqual(rankBFooters(reel[tab][0]), ["original", "company"]);
   }
 });
 test("Legacy squares without a strip stay on their original footer", () => {
@@ -139,4 +139,83 @@ test("A looping preview is rewound to frame zero before recording the reel", asy
   video.seeking = false;
   video.dispatchEvent(new Event("seeked"));
   await ready;
+});
+
+import { rankBGallery, pickView, rankBBoxes, fitIncome, rankBUplines } from "../src/pages/Editor/rankB.js";
+import { getEditorAmount } from "../src/pages/Editor/editorConfig/editorPreferences.js";
+test("Paired designs stay adjacent in both lists, disabled graphics are omitted",()=>{
+ const rows=[{id:17,url:"only.png"},paired,{...paired,id:44,active:false},{...paired,id:45},{id:46,reelBackgroundVideoUrl:"only.mp4"}];
+ for(const tab of ["image","video"]){
+   const list=rankBGallery(rows,tab);
+   assert.deepEqual(list.map(g=>g.id),[42,42,45,45,tab==="image"?17:46]);
+   assert.deepEqual(list.slice(0,4).map(g=>g.rankBFormat),["square","reel","square","reel"]);
+   assert.equal(pickView(list,list[2].rankBKey,"reel"),list[3]);
+ }
+});
+test("Income up to eight digits fits the box with the rupee sign, Indian grouping and suffix",()=>{
+ const ratios={digitAspect:0.62,symbolAspects:{"₹":.78,",":.32,"/-":.8}};
+ for(const right of [false,true])for(const reel of [false,true])for(const trip of [false,true]){
+   const {amount, h, trip:badge} = rankBBoxes(right,reel,reel,trip);
+   let prev=Infinity;
+   for(const [raw,expected] of [["1","₹1/-"],["9999999","₹99,99,999/-"],["10000000","₹1,00,00,000/-"],["99999999","₹9,99,99,999/-"]]){
+     const {amountText}=getEditorAmount({mlmForm:{achiever:{amount:raw}}});
+     assert.equal(amountText,expected);
+     const {startX,y,digitHeight}=fitIncome(amountText,amount,ratios);
+     assert(digitHeight<=prev && digitHeight>0);
+     prev=digitHeight;
+     const end=startX+amountText.match(/\/-|./g).reduce((s,t)=>s+digitHeight*(ratios.symbolAspects[t]??.62),0);
+     assert(startX>=amount.x && end<=amount.x+amount.width);
+     assert(y>h-285 && y+digitHeight<=h-136);
+     assert(!trip || (right ? startX>=badge.x+badge.width : end<=badge.x));
+   }
+ }
+});
+test("Artwork mirrors sides without a badge touching the income digits or either portrait",()=>{
+ for(const reel of [false,true]) for(const trophy of [false,true]){
+  const a=rankBBoxes(false,reel,trophy,true), b=rankBBoxes(true,reel,trophy,true);
+  for(const key of ["portrait","promoter","trip","rank","amount","frame"]){
+    assert.equal(a[key].x+b[key].x+a[key].width,1080);
+    assert.equal(a[key].y,b[key].y);
+  }
+  assert(a.portrait.x+a.portrait.width<=a.rank.x);
+  assert(a.trip.x+a.trip.width<=a.promoter.x);
+  assert(a.portrait.x+a.portrait.width<=a.trip.x);
+  assert(a.trip.y>=a.tripText.y+a.tripText.height);
+ }
+});
+test("Uplines are kept between logos in either orientation",()=>{
+ for(const right of [false,true])for(const count of [1,6,8,12]){
+   const slots=rankBUplines(Array(count).fill(true),right,false);
+   assert.equal(slots.length,count);
+   assert(slots[0].x*REEL_RATIO>138 && (slots.at(-1).x+slots.at(-1).size)*REEL_RATIO<942);
+ }
+});
+
+import { footerInk, galleryRows, SLIDE_MS } from "../src/pages/Editor/rankB.js";
+test("Admin selection overrides light and dark footer detection",()=>{
+  for(const color of ["white","WhITe ", "#FFFFFF","#fff"])assert.equal(footerInk(color,"#111"),"#fff");
+  for(const color of ["black"," BLACK ", "#000","#000000"])assert.equal(footerInk(color,"#fff"),"#000");
+  for(const color of ["", null, "auto",undefined])assert.equal(footerInk(color,"#123"),"#123");
+});
+test("Auto advance stays within 3 to 4 seconds",()=>assert.ok(SLIDE_MS>=3000 && SLIDE_MS<=4000));
+for(const media of ["image","video"])test(media+" cards retain 1:1 and 9:16 through filtering and resizing",()=>{
+  const both=rankBGallery([paired,{...paired,id:11},{...paired,id:12},{...paired,id:16,reelBackgroundUrl:"",reelBackgroundVideoUrl:""}],media);
+  for(const filter of ["all","square","reel"]) for(const width of [260,320,375,578,721])for(const big of [true,false]){
+    const items=filter==="all"?both:both.filter(x=>x.rankBFormat===filter);
+    const {rows,height,gap}=galleryRows(items,width,big);
+    let n=0;
+    for (const r of rows){
+      assert.equal(r.start,n);
+      assert.ok(r.widths.reduce((a,x)=>a+x,0)+gap*(r.widths.length-1)<=width+.01);
+      for(const w of r.widths)assert.ok(Math.abs(w/r.height-(items[n++].rankBFormat==="square"?1:9/16))<1e-5);
+    }
+    assert.ok(Math.abs(height-rows.at(-1).y-rows.at(-1).height)<.01);
+    assert.equal(n,items.length);
+  }
+});
+
+test("Short viewports fit a full row without changing the reel aspect ratio",()=>{
+  const {rows}=galleryRows(rankBGallery([paired]).filter(g=>g.rankBFormat==="reel"),328,false,120);
+  assert.ok(rows[0].height<=113);
+  assert.equal(rows[0].widths[0]/rows[0].height,9/16);
 });

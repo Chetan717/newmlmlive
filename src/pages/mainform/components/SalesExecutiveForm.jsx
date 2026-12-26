@@ -186,6 +186,7 @@ export default function SalesExecutiveForm({ initial, tile: selll, onPreview, on
     return () => { active = false; };
   }, [thankYou, company?.id]);
   const ranks = useMemo(() => normalizeCompanyDesignations(freshCompany || company), [company, freshCompany]);
+  const rankB = selll.type === "Rank_Promotion_B";
   const saved = initial.form;
   const personal = profileOnly(selll.type);
   const [tab, setTab] = useState(saved.tab || "team");
@@ -609,17 +610,17 @@ export default function SalesExecutiveForm({ initial, tile: selll, onPreview, on
                         isClosing ? `Enter ${closeFilter} Amount` : "Amount (₹)"
                       }
                       placeholder="XXXX"
-                      type="number"
+                      type={rankB ? "text" : "number"}
                       icon={CircleDollar}
                       value={achiever.amount || ""}
                       onChange={(v) => {
                         setAchiever((p) => ({
                           ...p,
-                          amount: sanitizeAmount(v),
+                          amount: rankB ? v.replace(/[^0-9]/g, "").slice(0, 8) : sanitizeAmount(v),
                         }));
                       }}
                       error={errors.achieverAmount}
-                      maxLength={7}
+                      maxLength={rankB ? 18 : 7}
                       inputMode="numeric"
                     />
                   )}
