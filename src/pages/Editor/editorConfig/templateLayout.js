@@ -164,7 +164,7 @@ function imageAttrs(frame, isRight, mirrored) {
 }
 
 export function getProfilePhotoAttrs(isRight, phase) {
-  return imageAttrs(PROFILE_PHOTO[phase], isRight, isRight);
+  return imageAttrs(PROFILE_PHOTO[phase], isRight, false);
 }
 
 export function getRankPhotoAttrs(template, isRight) {
@@ -172,9 +172,9 @@ export function getRankPhotoAttrs(template, isRight) {
   // Bonanza keeps its photo width on Welcome and Closing subtypes.
   if (template.isBonanza && (frame.when === "isWelcome" || frame.when === "isClosing")) {
     const bonanza = RANK_PHOTOS.find(({ when }) => when === "isBonanza");
-    return imageAttrs({ ...frame, width: bonanza.width }, isRight, isRight);
+    return imageAttrs({ ...frame, width: bonanza.width }, isRight, false);
   }
-  return imageAttrs(frame, isRight, isRight);
+  return imageAttrs(frame, isRight, false);
 }
 
 export function getRankBadgeHeight(template, badgeSize) {

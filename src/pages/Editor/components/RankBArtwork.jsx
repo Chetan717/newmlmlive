@@ -103,7 +103,6 @@ export function RankBArtwork({boxes:b,right,reel,layout,mode,strip,stripLayout,s
   const custom=!reel && mode!=="original" && !!strip;
   const trophy=custom || reel || layout.wishes;
   const companyOnly=mode==="company";
-  const footerRight=custom ? stripRight : right;
   const footer=custom ? stripBoxes : b;
   const autoInk=custom ? stripLayout.ink : layout.ink;
   const ink=footerInk(color, autoInk);
@@ -135,7 +134,7 @@ export function RankBArtwork({boxes:b,right,reel,layout,mode,strip,stripLayout,s
           width={552} size={43} family={font} weight="800" ink={ink} outline={outline}/>}
       </> : <>
         <Portrait name="promoter-photo" nodeRef={promoterRef} image={promoter} box={footer.promoter}
-          flipped={footerRight !== promoterFlipped} onFlip={flipPromoter}/>
+          flipped={promoterFlipped} onFlip={flipPromoter}/>
         <Line name="promoter-name" value={profileName} cx={footer.profileX} cy={b.h-(trophy ? mobile ? 95 : 77 : 80)}
           width={trophy ? 314 : 433} size={trophy ? 25 : 31} family={trophy ? "Georgia" : font} weight={trophy ? "bold" : "900"} ink={ink} outline={outline}/>
         <Line name="promoter-detail" value={detail} cx={footer.profileX} cy={b.h-(trophy ? mobile ? 64 : 43 : 48)}

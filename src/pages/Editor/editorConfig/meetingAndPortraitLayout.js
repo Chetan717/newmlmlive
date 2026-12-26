@@ -99,8 +99,8 @@ export function getFooterPortraitLayout({
   if (isMeeting) portrait = footerPortraits.meeting;
   else if (isTrendingTarget) portrait = footerPortraits.targetRaftaar;
 
-  const baseScale = isRight ? -1 : 1;
-  const scaleX = footerImgFlip ? -baseScale : baseScale;
+  // The frame may be mirrored; the portrait keeps the uploaded orientation.
+  const scaleX = footerImgFlip ? -1 : 1;
   return {
     x: isRight ? portrait.rightX - portrait.width : portrait.leftX,
     y: portrait.y,

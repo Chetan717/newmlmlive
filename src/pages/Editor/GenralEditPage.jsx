@@ -405,7 +405,8 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     isRank,
   } = template;
   const premium = Template_Type === "Bonanza_Premium";
-  const standardMotivation = Template_Type === "Motivational" && !template.isTrendingMotivation;
+  // All large profile cutouts share one layout on first paint and on tap.
+  const fixedProfile = isSubGeneralType && !template.isTrendingMotivation;
   const posterFont = useBonanzaFont(premium || isRank_B);
   const isReel = isRank_B && selected?.rankBFormat === "reel";
   const STAGE_HEIGHT = isReel ? REEL_HEIGHT : CANVAS.height;
@@ -473,10 +474,10 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const rankBadgeSize = Template_Type === "Rank_Promotion" ? selected?.badgeSize : "small";
   const rankBadgeHeight = getRankBadgeHeight(template, rankBadgeSize);
 
-  const [profileAttrs, setProfileAttrs] = useState(() => getProfilePhotoAttrs(isRight, "initial"));
+  const [profileAttrs, setProfileAttrs] = useState(() => getProfilePhotoAttrs(isRight, "active"));
   const rankInitialAttrs = useMemo(
     () => getRankPhotoAttrs(template, isRight),
-    [isRight, Template_Type],
+    [isRight, Template_Type, selll?.Subtype],
   );
   const [rankAttrs, setRankAttrs] = useState(() => rankInitialAttrs);
 
@@ -486,13 +487,10 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   );
   const [stickerAttrs, setStickerAttrs] = useState(() => stickerInitialAttrs);
 
-  useEffect(() => {
-    setProfileAttrs((prev) => ({
-      ...prev,
-      ...getProfilePhotoAttrs(isRight, "active"),
-    }));
+  useLayoutEffect(() => {
+    setProfileAttrs(getProfilePhotoAttrs(isRight, "active"));
     setRankAttrs(rankInitialAttrs);
-  }, [isRight, Template_Type, rankInitialAttrs]);
+  }, [isRight, Template_Type, rankInitialAttrs, selected?.id, selected?.url, selected?.backgroundVideoUrl, selected?.videoUrl]);
 
   useEffect(() => {
     setStickerAttrs(stickerInitialAttrs);
@@ -1952,12 +1950,12 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const meetingLayout = isMeeting ? getMeetingLayout(isRight, meetingData, fs) : null;
   const meetingIcons = { location: locl, instagram: insta, youtube: yt, facebook: fb, zoom: zooml, meet: meetl };
   const [awardFlipped, setAwardFlipped] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setAwardFlipped(false);
-    if (premium || isRank_B || standardMotivation) setFooterImgFlip(false);
+    setFooterImgFlip(false);
     setSwipeLearned(false);
     setDismissedFlipHints({ profile: false, rank: false });
-  }, [Template_Type, selected?.url, selected?.id, premium, selected?.position, standardMotivation, isRank_B]);
+  }, [Template_Type, selll?.Subtype, selected?.url, selected?.id, selected?.position, selectedVideoUrl]);
   const awardPortrait = achievementLayout(isRight).portrait;
   const rankHint = template.isAchievementB && ImageRank
     ? { x: awardPortrait.x + awardPortrait.width / 2, y: awardPortrait.y + awardPortrait.height * 0.55 }
@@ -2004,7 +2002,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
         : handleExport;
 
   const artwork = getArtworkLayout(template, isRight, charslen?.length, fs);
-  const motivationBox = standardMotivation
+  const profileBox = fixedProfile
     ? { ...artwork.profile, x: homePos.profile.x, width: homePos.profile.width } : null;
   const usePremiumHeader = premium || isRank_B;
   function headerLogoBox(image, index) {
@@ -2374,16 +2372,16 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                     designation={[designation, companyNameFrt].filter(Boolean).join(", ").toUpperCase()}
                     mobile={showMobile === "yes" ? profileMobile : ""} />
                 )}
-                {/* Ordinary Motivational cutouts have one stable box for both
-                    orientations. The generic flip code writes different x/width
-                    values directly onto its Konva node. Keep it off this photo. */}
-                {motivationBox && (
-                  <Portrait name="motivation-portrait" nodeRef={profileImageRef}
-                    image={renderedProfileImage} box={motivationBox} trimSides={false}
-                    flipped={isRight !== footerImgFlip}
+                {/* The photo's side changes its position only. Mirror on an
+                    explicit tap, using the fitted width for the pivot. */}
+                {profileBox && (
+                  <Portrait name={isThankyouRank || Template_Type === "ThankYou_Birthday_Anniversary"
+                      ? "thank-you-portrait" : "motivation-portrait"}
+                    nodeRef={profileImageRef} image={renderedProfileImage}
+                    box={profileBox} trimSides={false} flipped={footerImgFlip}
                     onFlip={previewOnly ? undefined : flipFooterPortrait} />
                 )}
-                {artwork.showProfile && Template_Type !== "Motivational" && (
+                {artwork.showProfile && !profileBox && !template.isTrendingMotivation && (
                   <Image
                     ref={profileImageRef}
                     image={renderedProfileImage}
