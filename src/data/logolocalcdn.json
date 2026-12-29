@@ -880,5 +880,33 @@
           "size": "square"
         }
       ]
+    },
+     {
+      "ID": "CtKglx6axrUA6oDG2xRM",
+      "name": "RISEON",
+      "logos": [
+        {
+          "link": "https://cdn.mlmposter.com/companies/logos/1798529236935_il132i.webp",
+          "size": "square"
+        },
+        {
+          "link": "https://cdn.mlmposter.com/companies/logos/1798529236935_il132i.webp",
+          "size": "square"
+        }
+      ]
+    },
+     {
+      "ID": "pBGNPAjssdHi7y2I8wca",
+      "name": "NYULIFE",
+      "logos": [
+        {
+          "link": "https://cdn.mlmposter.com/companies/logos/1798530341519_xqn0d8.webp",
+          "size": "square"
+        },
+        {
+          "link": "https://cdn.mlmposter.com/companies/logos/1798530341519_xqn0d8.webp",
+          "size": "square"
+        }
+      ]
     }
 ]
