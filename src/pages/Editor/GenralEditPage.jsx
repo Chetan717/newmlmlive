@@ -1,3 +1,4 @@
+import { Volume2 } from "lucide-react";
 import { normalizeCompanyDesignations } from "../../utils/designFlow";
 import { usePosterDetails, PosterHints, DetailsForm } from "./PosterDetails";
 import samplePortrait from "../../assets/poster-default-portrait.webp";
@@ -16,7 +17,7 @@ import { DEFAULT_AMOUNT_STYLE } from "./editorConfig/amountStyles.js";
 import { FadeBottomFilter, FadeEdgesFilter } from "./editorConfig/imageFilters.js";
 import AmountStylePicker from "./editorPanels/AmountStylePicker.jsx";
 import ExportProgress from "./editorPanels/ExportProgress.jsx";
-import VideoCanvas, { VideoSoundButton } from "./editorPanels/VideoCanvas.jsx";
+import VideoCanvas, { VideoSoundButton, useVideoSound } from "./editorPanels/VideoCanvas.jsx";
 import { getArtworkLayout, getUplineBorder, getUplineSlots, originalLogoBox, getHeaderLogoSlots } from "./editorConfig/artworkLayout.js";
 import {
   getFooterFrameLayout,
@@ -818,6 +819,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   if (bgStatus === "loaded" || bgImage) bgFirstLoadDoneRef.current = true;
   const selectedVideoUrl =
     selected?.backgroundVideoUrl || selected?.videoUrl || null;
+  const sound = useVideoSound(videoElRef, selectedMusic?.file, setVideoPlaying, showToast);
   const isVideoUnavailable =
     !previewOnly && activeTabFromList === "video" && !selectedVideoUrl;
 
@@ -2031,6 +2033,13 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                     height={STAGE_HEIGHT}
                     onError={() => showToast("Video failed to load.", "error")}
                     videoElRef={videoElRef}
+                    bindSound={sound.bindSound}
+                    onVideoTap={!editing && !exportLoading && !musicModalOpen && !captionModalOpen
+                      ? () => {
+                          if (!justDraggedRef.current && performance.now() >= suppressFooterTap.current)
+                            sound.tapVideo();
+                        }
+                      : undefined}
                   />
                 ) : null}
 
@@ -2237,13 +2246,15 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
           {selectedVideoUrl && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <button
-                onClick={() => {
-                  setVideoPlaying((p) => !p);
-                }}
-                title={videoPlaying ? "Pause" : "Play"}
+                type="button"
+                onClick={sound.pressCenter}
+                title={sound.prompt ? "Play with sound" : videoPlaying ? "Pause" : "Play"}
+                aria-label={sound.prompt ? "Play with sound" : videoPlaying ? "Pause" : "Play"}
                 className="pointer-events-auto w-14 h-14 rounded-full bg-black/45 backdrop-blur-sm text-white flex items-center justify-center shadow-lg transition-all active:scale-90 hover:bg-black/60"
               >
-                {videoPlaying ? (
+                {sound.prompt ? (
+                  <Volume2 size={23} aria-hidden="true" />
+                ) : videoPlaying ? (
                   <svg
                     width="22"
                     height="22"
@@ -2355,8 +2366,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
 
             <div className="flex flex-shrink-0 items-center gap-2">
               {selectedVideoUrl && (
-                <VideoSoundButton key={selectedVideoUrl} videoElRef={videoElRef}
-                  music={selectedMusic?.file} onPlay={() => setVideoPlaying(true)} onError={showToast} />
+                <VideoSoundButton audible={sound.audible} toggle={sound.toggle} />
               )}
               <button
                 data-guide="editor-music"
@@ -2490,6 +2500,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
               selected={selected}
               setSelected={setSelected}
               onTabChange={setActiveTabFromList}
+              onVideoPick={sound.selectVideo}
               hostMode={isMeeting ? details.applied?.meeting?.hostMode : undefined}
               closingUnit={isClosing ? details.applied?.closing : undefined}
             />

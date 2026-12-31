@@ -1,12 +1,30 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Image } from "react-konva";
 import { Volume2, VolumeX } from "lucide-react";
 import { VIDEO_EXPORT } from "../editorConfig/mediaExport.js";
 
 const VideoCanvas = React.memo(function VideoCanvas({
-  src, playing, width, height, onError, onFrame, videoElRef,
+  src, playing, width, height, onError, onFrame, videoElRef, onVideoTap, bindSound,
 }) {
   const imageRef = useRef(null);
+  const press = useRef(null);
+  // Handle only the moving background. Konva controls above it keep their own gestures.
+  function begin({ evt }) {
+    const p = evt.touches?.[0] || evt;
+    press.current = evt.touches?.length > 1 || evt.button > 0
+      ? null : { x: p.clientX, y: p.clientY };
+  }
+  function move({ evt }) {
+    const start = press.current, p = evt.touches?.[0] || evt.changedTouches?.[0] || evt;
+    if (start && (evt.touches?.length > 1 || Math.hypot(p.clientX - start.x, p.clientY - start.y) > 10))
+      press.current = null;
+  }
+  function tap(event) {
+    move(event);
+    if (!press.current) return;
+    press.current = null;
+    onVideoTap?.();
+  }
   // A distinct element for each selected template. Assign the source in the
   // effect so a StrictMode cleanup/restart also restores it.
   const videoEl = useMemo(() => {
@@ -31,6 +49,10 @@ const VideoCanvas = React.memo(function VideoCanvas({
       videoEl.load();
     };
   }, [src, videoEl, videoElRef]);
+
+  useEffect(() => {
+    if (videoEl && bindSound) return bindSound(videoEl, src);
+  }, [bindSound, videoEl, src]);
 
   useEffect(() => {
     if (!videoEl) return;
@@ -91,21 +113,61 @@ const VideoCanvas = React.memo(function VideoCanvas({
 
   if (!videoEl) return null;
   return <Image ref={imageRef} name={onFrame ? "rank-b-media" : undefined}
-    image={videoEl} x={0} y={0} width={width} height={height} listening={false} />;
+    image={videoEl} x={0} y={0} width={width} height={height} listening={!!onVideoTap}
+    onTouchStart={begin} onMouseDown={begin} onTouchMove={move} onMouseMove={move}
+    onTap={tap} onClick={tap} />;
 });
 
-// A user tap permits sound even in mobile WebViews that require muted autoplay.
-// This control affects monitoring only. MP4 audio is taken from the input bytes.
-export function VideoSoundButton({ videoElRef, music, onPlay, onError }) {
+// Keep preview audio separate from MP4 export. Only deliberate selections
+// request sound. Browsers that block autoplay can retry on a direct video tap.
+export function useVideoSound(videoElRef, music, setPlaying, onError) {
   const [audible, setAudible] = useState(false);
+  const [userMuted, setUserMuted] = useState(false);
   const trackRef = useRef(null);
   const enabled = useRef(false);
+  const pending = useRef(null);
+  const attempt = useRef(0);
 
-  useEffect(() => {
-    const video = videoElRef.current;
+  const playWithSound = useCallback(async (automatic = false) => {
+    const video = videoElRef.current, track = trackRef.current;
     if (!video) return;
+    const id = ++attempt.current;
+    enabled.current = true;
+    setAudible(true);
+    setUserMuted(false);
+    setPlaying(true);
+    video.muted = !!track;
+    try {
+      if (track && Number.isFinite(track.duration) && track.duration > 0)
+        track.currentTime = video.currentTime % track.duration;
+      await Promise.all([video.play(), track?.play()]);
+    } catch (error) {
+      if (id !== attempt.current || videoElRef.current !== video || error.name === "AbortError") return;
+      enabled.current = false;
+      setAudible(false);
+      video.muted = true;
+      track?.pause();
+      video.play().catch(() => {});
+      if (!automatic) onError("Tap to retry preview sound.", "error");
+    }
+  }, [videoElRef, setPlaying, onError]);
+
+  // The picker may select the current clip again. Start it inside the
+  // click gesture in that case, otherwise wait for the matching video only.
+  const selectVideo = useCallback(item => {
+    const url = item?.backgroundVideoUrl || item?.videoUrl;
+    if (!url) return;
+    pending.current = url;
+    if (videoElRef.current?.getAttribute("src") === url) {
+      pending.current = null;
+      void playWithSound();
+    }
+  }, [videoElRef, playWithSound]);
+
+  const bindSound = useCallback((video, src) => {
     enabled.current = false;
     setAudible(false);
+    setUserMuted(false);
     video.muted = true;
     const track = music ? new Audio() : null;
     trackRef.current = track;
@@ -115,6 +177,7 @@ export function VideoSoundButton({ videoElRef, music, onPlay, onError }) {
       track.src = URL.createObjectURL(music);
     }
     function mute() {
+      ++attempt.current;
       enabled.current = false;
       video.muted = true;
       track?.pause();
@@ -140,7 +203,10 @@ export function VideoSoundButton({ videoElRef, music, onPlay, onError }) {
     video.addEventListener("pause", pause);
     video.addEventListener("waiting", pause);
     video.addEventListener("volumechange", volume);
+    if (pending.current === src) void playWithSound(true);
+    pending.current = null;
     return () => {
+      ++attempt.current;
       video.removeEventListener("playing", resume);
       video.removeEventListener("timeupdate", sync);
       video.removeEventListener("pause", pause);
@@ -154,34 +220,33 @@ export function VideoSoundButton({ videoElRef, music, onPlay, onError }) {
         URL.revokeObjectURL(track.src);
       }
     };
-  }, [videoElRef, music]);
+  }, [music, playWithSound]);
 
-  const toggle = async () => {
+  function toggle() {
     const video = videoElRef.current;
-    const track = trackRef.current;
     if (!video) return;
-    const next = !enabled.current;
-    enabled.current = next;
-    setAudible(next);
-    video.muted = !next || !!track;
-    if (!next) {
-      track?.pause();
-      return;
-    }
-    try {
-      if (track && Number.isFinite(track.duration) && track.duration > 0)
-        track.currentTime = video.currentTime % track.duration;
-      onPlay();
-      await Promise.all([video.play(), track?.play()]);
-    } catch {
-      if (videoElRef.current !== video || !enabled.current || trackRef.current !== track) return;
-      video.muted = true;
-      track?.pause();
-      enabled.current = false;
-      setAudible(false);
-      onError("Tap to retry preview sound.", "error");
-    }
-  };
+    if (!enabled.current) return void playWithSound();
+    ++attempt.current;
+    enabled.current = false;
+    setAudible(false);
+    setUserMuted(true);
+    video.muted = true;
+    trackRef.current?.pause();
+  }
+
+  function tapVideo() {
+    if (!enabled.current || videoElRef.current?.paused) void playWithSound();
+  }
+  function pressCenter() {
+    if (!enabled.current && !userMuted) return void playWithSound();
+    if (videoElRef.current?.paused && enabled.current) return void playWithSound();
+    setPlaying(p => !p);
+  }
+
+  return { bindSound, selectVideo, audible, toggle, tapVideo, pressCenter, prompt: !audible && !userMuted };
+}
+
+export function VideoSoundButton({ audible, toggle }) {
   const title = audible ? "Mute preview" : "Unmute preview";
   return (
     <button type="button" onClick={toggle} title={title} aria-label={title}

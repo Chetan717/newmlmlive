@@ -454,6 +454,7 @@ export default function ListOfTemplates({
   selected,
   setSelected,
   onTabChange,
+  onVideoPick,
   hostMode,
   closingUnit,
 }) {
@@ -1159,7 +1160,10 @@ export default function ListOfTemplates({
 
   const handleTab = useCallback(
     (tab) => {
-      if (tab === activeTab) return;
+      if (tab === activeTab) {
+        if (tab === "video") onVideoPick?.(selectedRef.current);
+        return;
+      }
 
       setActiveTab(tab);
 
@@ -1170,6 +1174,7 @@ export default function ListOfTemplates({
       const items = tab === "video" ? videoItems : imageItems;
 
       const nextItem = items[0] || null;
+      if (tab === "video") onVideoPick?.(nextItem);
 
       const next = nextItem ? cleanItem(nextItem) : null;
 
@@ -1184,7 +1189,7 @@ export default function ListOfTemplates({
       selectedRef.current = next;
       setSelected(next);
     },
-    [activeTab, videoItems, imageItems, onTabChange, setSelected],
+    [activeTab, videoItems, imageItems, onTabChange, setSelected, onVideoPick],
   );
 
   const handleSelect = useCallback(
@@ -1195,11 +1200,12 @@ export default function ListOfTemplates({
       setPendingSelectedKey(nextSelectionKey || null);
 
       const nextSelected = cleanItem(item);
+      if (item.backgroundVideoUrl || item.videoUrl) onVideoPick?.(item);
 
       selectedRef.current = nextSelected;
       setSelected(nextSelected);
     },
-    [setSelected],
+    [setSelected, onVideoPick],
   );
 
   const handleCategorySelect = useCallback(
@@ -1286,7 +1292,7 @@ export default function ListOfTemplates({
     <RankBPicker key={JSON.stringify([filterCompanyId, rawFilterSubType, selType?.id])}
       rows={allItems} loading={loading} error={error} preferredKey={selectedKeyRef}
       initialFormat={selType?.rankBFormat} initialMedia={selType?.rankBMedia}
-      onPick={selectRankB} Tile={Tile} />
+      onPick={selectRankB} onVideoPick={onVideoPick} Tile={Tile} />
   );
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-transparent">
