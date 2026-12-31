@@ -16,7 +16,7 @@ import { DEFAULT_AMOUNT_STYLE } from "./editorConfig/amountStyles.js";
 import { FadeBottomFilter, FadeEdgesFilter } from "./editorConfig/imageFilters.js";
 import AmountStylePicker from "./editorPanels/AmountStylePicker.jsx";
 import ExportProgress from "./editorPanels/ExportProgress.jsx";
-import VideoCanvas from "./editorPanels/VideoCanvas.jsx";
+import VideoCanvas, { VideoSoundButton } from "./editorPanels/VideoCanvas.jsx";
 import { getArtworkLayout, getUplineBorder, getUplineSlots, originalLogoBox, getHeaderLogoSlots } from "./editorConfig/artworkLayout.js";
 import {
   getFooterFrameLayout,
@@ -104,10 +104,10 @@ import { getAchieverDisplayName } from "./utils/canvasDataUtils";
 import {
   IMAGE_EXPORT,
   VIDEO_EXPORT,
-  MUSIC_EXPORT,
+  createVideoSession,
+  saveEditorMP4,
   MUSIC_LIBRARY,
   DOWNLOAD_TIMING,
-  getMusicEncodingArgs,
 } from "./editorConfig/mediaExport.js";
 import { getImageExportPixelRatio } from "./exportUtils";
 import useResilientCanvasImage, {
@@ -121,7 +121,7 @@ import { getBottomFeatheredProfilePhoto } from "./utils/profilePhotoFeather";
 
 const fs = (n) => n;
 
-import { REEL_HEIGHT, REEL_RATIO, rankBFooters, rankBBoxes, rankBUplines, captureRankBOverlay, rewindRankBVideo } from "./rankB";
+import { REEL_HEIGHT, REEL_RATIO, rankBFooters, rankBBoxes, rankBUplines } from "./rankB";
 import { RankBArtwork, readRankBFooter, Portrait } from "./components/RankBArtwork";
 import { RankBHints } from "./components/RankBControls";
 import { useRankBSlides, RankBDownload } from "./components/RankBSlides";
@@ -132,7 +132,6 @@ const isIOS = () =>
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 const EXPORT_PIXEL_RATIO = isIOS() ? IMAGE_EXPORT.pixelRatio.ios : IMAGE_EXPORT.pixelRatio.other;
-const VIDEO_PIXEL_RATIO = isIOS() ? VIDEO_EXPORT.pixelRatio.ios : VIDEO_EXPORT.pixelRatio.other;
 
 const sortMusicTracks = (tracks) =>
   [...tracks].sort((a, b) =>
@@ -344,7 +343,6 @@ function GeneralEditPage({
   );
 
   const [selectedMusic, setSelectedMusic] = useState(null);
-  const [musicExporting, setMusicExporting] = useState(false);
   const [videoExporting, setVideoExporting] = useState(false);
   const [musicModalOpen, setMusicModalOpen] = useState(false);
   const [captionModalOpen, setCaptionModalOpen] = useState(false);
@@ -367,9 +365,8 @@ function GeneralEditPage({
   const [activeTabFromList, setActiveTabFromList] = useState("image");
   const [progressTarget, setProgressTarget] = useState(0);
   const [progressLabel, setProgressLabel] = useState("");
-  const [progressLogs, setProgressLogs] = useState([]);
   const musicInputRef = useRef(null);
-  const ffmpegRef = useRef(null);
+  const videoSession = useMemo(() => createVideoSession(), []);
   const exportInProgressRef = useRef(false);
   const displayProgress = useAnimatedProgress(progressTarget);
 
@@ -445,7 +442,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   const realPhoto = middaleImage || mlmProfile?.profileImageURLs?.find(Boolean) || "";
   const details = usePosterDetails({
     tile: selectedTile, profile: mlmProfile, selected, profileImage: realPhoto, showMobile: showMobile === "yes",
-    disabled: previewOnly || exportLoading || musicExporting || videoExporting || checkingPoster ||
+    disabled: previewOnly || exportLoading || videoExporting || checkingPoster ||
       captionModalOpen || musicModalOpen || membershipOpen,
   });
   const editing = Boolean(details.sheet);
@@ -1113,6 +1110,11 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     setCheckingPoster(true);
     try {
       if (await checkPosterAccess()) {
+        if (selectedVideoUrl || selectedMusic?.file) {
+          // Fetch the codec and original clip together while captions are open.
+          // The normal image editor never requests the video engine.
+          void videoSession.warm(selectedVideoUrl).catch(() => {});
+        }
         setCaptionModalOpen(true);
       }
     } finally {
@@ -1251,188 +1253,84 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     return downloadCompleted;
   };
 
+  // Start after access approval, while the user chooses a caption/footer.
+  // The confirmed download below always checks quota and rechecks the actual
+  // artwork. This preparation never saves files or reserves a download.
+  useEffect(() => () => videoSession.dispose(), [videoSession, selectedVideoUrl]);
+
+  useEffect(() => {
+    if (!captionModalOpen) {
+      if (!exportInProgressRef.current) videoSession.cancelPending();
+      return;
+    }
+    if (previewOnly || (!selectedVideoUrl && !selectedMusic?.file)) return;
+    const timer = window.setTimeout(() => {
+      if (exportInProgressRef.current || selectedForExport.current !== selected) return;
+      void videoSession.render({
+        stage: stageRef.current, video: selectedVideoUrl ? videoElRef.current : null,
+        url: selectedVideoUrl, music: selectedMusic?.file, isReel,
+      }).catch(() => { /* A confirmed tap can retry a failed preparation. */ });
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [captionModalOpen, footerMode, selected, selectedVideoUrl, selectedMusic, isReel, previewOnly, videoSession]);
+
   const handleExportVideo = async () => {
     if (exportInProgressRef.current) return;
     const stage = stageRef.current;
-    const videoEl = videoElRef.current;
-    if (!stage || !videoEl) {
-      showToast("Select a video first.", "error");
+    const video = selectedVideoUrl ? videoElRef.current : null;
+    if (!stage || (selectedVideoUrl && (!video || video.readyState < 1))) {
+      showToast("Wait for the video to load.", "info");
       return;
     }
-    if (
-      typeof MediaRecorder === "undefined" ||
-      typeof stage.toCanvas !== "function"
-    ) {
-      showToast("Video download isn't supported on this device.", "error");
-      return;
-    }
-    // Ensure video is playing (muted so autoplay works)
-    videoEl.muted = true;
-    const startPlay = videoEl.play();
-    if (startPlay && typeof startPlay.catch === "function")
-      startPlay.catch(() => { });
-    setVideoPlaying(true);
-    // if (!checkCredits(VIDEO_CREDIT_COST)) return; {change for free}
     exportInProgressRef.current = true;
-    const dailyReservation = await reserveDownloadSlot();
-    if (!dailyReservation) {
-      exportInProgressRef.current = false;
-      return;
-    }
+    let reservation;
     let downloadCompleted = false;
+    const stillCurrent = () => selectedForExport.current === selected &&
+      stageRef.current === stage && (!video || videoElRef.current === video);
+    const update = (percent, label) => {
+      if (!stillCurrent()) return;
+      setProgressTarget(percent);
+      setProgressLabel(label);
+    };
     setExportLoading(true);
     setVideoExporting(true);
-    setProgressTarget(5);
-    setProgressLabel("Preparing canvas...");
-    setProgressLogs([]);
     setIsImageSelected(false);
     setSelectedImageType(null);
-    // Wait for video to start rendering on canvas
-    await new Promise((res) => setTimeout(res, VIDEO_EXPORT.warmupMs));
-    let rafId = null;
-    let recorder = null;
-    let stream = null;
-    let progressTicker = null;
+    update(4, "Checking download access…");
     try {
-      if (videoEl.paused) {
-        try {
-          await videoEl.play();
-        } catch (_) { }
-      }
-      // Lower resolution on iOS to stay within its stricter per-tab memory
-      // budget — recording continuously at 3x/4x was pushing Safari's
-      // WebProcess into an OOM reload during "create design" video export.
-      const ratio = isReel ? (isIOS() ? 720 / STAGE_WIDTH : REEL_RATIO) : VIDEO_PIXEL_RATIO;
-      const rec = document.createElement("canvas");
-      rec.width = STAGE_WIDTH * ratio;
-      rec.height = STAGE_HEIGHT * ratio;
-      const ctx = rec.getContext("2d");
-      const overlay = isReel ? captureRankBOverlay(stage, ratio) : null;
-      if (isReel) await rewindRankBVideo(videoEl);
-      const drawFrame = () => {
-        try {
-          // Force Konva to redraw ALL layers (video frame + text + image animations)
-          // before capturing — ensures every frame is current, not stale.
-          if (overlay) {
-            ctx.drawImage(videoEl, 0, 0, rec.width, rec.height);
-            ctx.drawImage(overlay, 0, 0, rec.width, rec.height);
-          } else {
-            stage.getLayers().forEach((l) => l.batchDraw());
-            const c = stage.toCanvas({ pixelRatio: ratio });
-            ctx.drawImage(c, 0, 0, rec.width, rec.height);
-          }
-        } catch (_) { }
-        rafId = requestAnimationFrame(drawFrame);
-      };
-      drawFrame();
-      // Canvas captureStream has NO audio tracks — pure visual only, no audio attached.
-      stream = rec.captureStream(VIDEO_EXPORT.framesPerSecond);
-      const mime =
-        VIDEO_EXPORT.mimeTypes.find((type) => MediaRecorder.isTypeSupported(type)) ||
-        VIDEO_EXPORT.mimeType;
-      recorder = new MediaRecorder(stream, {
-        mimeType: mime,
-        videoBitsPerSecond: VIDEO_EXPORT.bitsPerSecond,
+      reservation = await reserveDownloadSlot();
+      if (!reservation || !stillCurrent()) return;
+      update(8, "Checking your design…");
+      // Reading the Konva stage once also works with a paused preview.
+      const { blob, silent } = await videoSession.render({
+        stage, video, url: selectedVideoUrl, music: selectedMusic?.file,
+        isReel, onProgress: update,
       });
-      const chunks = [];
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size) chunks.push(e.data);
-      };
-      const stopped = new Promise((resolve) => {
-        recorder.onstop = resolve;
-      });
-      const clip =
-        isFinite(videoEl.duration) && videoEl.duration > 0
-          ? videoEl.duration
-          : VIDEO_EXPORT.fallbackDurationSeconds;
-      const recordMs = clip * 1000;
-
-      // Tick progress from 10% → 90% over the recording duration
-      setProgressTarget(10);
-      setProgressLabel("Recording video...");
-      const recordStart = Date.now();
-      progressTicker = setInterval(() => {
-        const elapsed = Date.now() - recordStart;
-        const pct = Math.min(Math.round((elapsed / recordMs) * 80) + 10, 90);
-        const remaining = Math.max(0, Math.ceil((recordMs - elapsed) / 1000));
-        setProgressTarget(pct);
-        setProgressLabel(
-          remaining > 0 ? `Recording… ${remaining}s left` : "Finishing up...",
-        );
-      }, VIDEO_EXPORT.progressIntervalMs);
-
-      recorder.start(VIDEO_EXPORT.chunkIntervalMs);
-      if (isReel) await videoEl.play();
-      await new Promise((res) => setTimeout(res, recordMs));
-
-      clearInterval(progressTicker);
-      progressTicker = null;
-      setProgressTarget(93);
-      setProgressLabel("Saving video...");
-
-      if (rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-      if (recorder.state !== "inactive") recorder.stop();
-      await stopped;
-      const blob = new Blob(chunks, { type: VIDEO_EXPORT.mimeType });
-      if (!blob.size) throw new Error("Empty recording");
-
-      setProgressTarget(97);
-      setProgressLabel("Sending to device...");
-
-      if (selectedForExport.current !== selected) throw new Error("Design changed during export.");
-      const fileName = `mlmbooster_${Date.now()}.webm`;
-      if (window.ReactNativeWebView) {
-        const base64 = await new Promise((res, rej) => {
-          const reader = new FileReader();
-          reader.onload = () => res(reader.result);
-          reader.onerror = () => rej(new Error("Could not encode video"));
-          reader.readAsDataURL(blob);
-        });
-        window.ReactNativeWebView.postMessage(
-          JSON.stringify({
-            type: "DOWNLOAD_VIDEO",
-            base64,
-            fileName,
-            mimeType: VIDEO_EXPORT.mimeType,
-          }),
-        );
-      } else {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = fileName;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_TIMING.revokeVideoUrlMs);
-      }
-      setProgressTarget(100);
-      setProgressLabel("Done!");
+      if (!stillCurrent()) return;
+      update(97, "Saving HD MP4…");
+      await saveEditorMP4(blob, stillCurrent);
       downloadCompleted = true;
+      update(100, "Done!");
       celebrateDownload();
-      // await deductCredits(VIDEO_CREDIT_COST, "Video downloaded!"); {change for free}
-    } catch (err) {
-      showToast("Video download failed. Please try again.", "error");
+      if (silent) showToast("Source is silent. Add music for sound.", "info", 5000);
+    } catch (error) {
+      if (stillCurrent()) {
+        const message = !reservation ? "Could not verify download. Retry."
+          : error?.message === "Video engine unavailable" ? "Video engine offline. Check internet."
+          : error?.message === "Incomplete media response" ? "Video unavailable. Reload and retry."
+          : "MP4 export failed. Please retry.";
+        showToast(message, "error", 5000);
+      }
     } finally {
-      if (!downloadCompleted) void releaseDailyDownload(dailyReservation);
-      if (progressTicker) clearInterval(progressTicker);
-      if (rafId) cancelAnimationFrame(rafId);
-      try {
-        if (recorder && recorder.state !== "inactive") recorder.stop();
-      } catch (_) { }
-      try {
-        if (stream) stream.getTracks().forEach((t) => t.stop());
-      } catch (_) { }
-      setExportLoading(false);
+      if (!downloadCompleted) {
+        videoSession.cancelPending();
+        if (reservation) void releaseDailyDownload(reservation);
+      }
       exportInProgressRef.current = false;
-      setTimeout(() => {
-        setVideoExporting(false);
-        setProgressTarget(0);
-        setProgressLabel("");
-      }, DOWNLOAD_TIMING.clearProgressMs);
+      setVideoExporting(false);
+      setExportLoading(false);
+      setProgressTarget(0);
+      setProgressLabel("");
     }
   };
 
@@ -1671,208 +1569,6 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleExportWithMusic = async () => {
-    if (!selectedMusic?.file) {
-      handleExport();
-      return;
-    }
-    if (exportInProgressRef.current) return;
-    // if (!checkCredits(VIDEO_CREDIT_COST)) return; {change for free}
-    exportInProgressRef.current = true;
-    const dailyReservation = await reserveDownloadSlot();
-    if (!dailyReservation) {
-      exportInProgressRef.current = false;
-      return;
-    }
-    let downloadCompleted = false;
-    const withTimeout = (promise, ms, label) =>
-      Promise.race([
-        promise,
-        new Promise((_, reject) =>
-          setTimeout(
-            () =>
-              reject(
-                new Error(
-                  `${label} timed out (${ms / 1000}s). Check your internet and try again.`,
-                ),
-              ),
-            ms,
-          ),
-        ),
-      ]);
-    setMusicExporting(true);
-    setProgressTarget(0);
-    setProgressLogs([]);
-    setIsImageSelected(false);
-    setSelectedImageType(null);
-    await new Promise((res) => setTimeout(res, DOWNLOAD_TIMING.deselectWaitMs));
-    let videoBlob = null;
-    let videoDataUrl = null;
-    try {
-      setProgressTarget(5);
-      setProgressLabel("Loading export engine...");
-      const { FFmpeg } = await import("@ffmpeg/ffmpeg");
-      const { fetchFile, toBlobURL } = await import("@ffmpeg/util");
-      let ffmpeg = ffmpegRef.current;
-      if (!ffmpeg) {
-        ffmpeg = new FFmpeg();
-        ffmpeg.on("log", ({ message }) => {
-          setProgressLogs((prev) => [...prev.slice(-4), message]);
-        });
-        ffmpeg.on("progress", ({ progress: p }) => {
-          const bump = Math.round(Math.min(Math.max(p, 0), 1) * 40) + 50;
-          setProgressTarget((prev) => Math.max(prev, bump));
-        });
-        // The 32 MB codec is fetched only when the user exports a video with
-        // music. Keeping it off the Vercel build prevents normal app traffic
-        // and deployments from carrying the FFmpeg WASM binary.
-        setProgressLabel("Loading codec...");
-        setProgressTarget(8);
-        let loaded = false;
-        let lastErr = null;
-        for (const src of MUSIC_EXPORT.codecSources) {
-          try {
-            const coreURL = await withTimeout(
-              toBlobURL(src.core, "text/javascript"),
-              MUSIC_EXPORT.timeoutsMs.core,
-              "Codec load",
-            );
-            setProgressTarget(11);
-            const wasmURL = await withTimeout(
-              toBlobURL(src.wasm, "application/wasm"),
-              MUSIC_EXPORT.timeoutsMs.wasm,
-              "Engine load",
-            );
-            setProgressTarget(13);
-            await withTimeout(
-              ffmpeg.load({ coreURL, wasmURL }),
-              MUSIC_EXPORT.timeoutsMs.start,
-              "Engine start",
-            );
-            loaded = true;
-            break;
-          } catch (e) {
-            // console.warn("FFmpeg core source failed:", src.label, e);
-            lastErr = e;
-          }
-        }
-        if (!loaded)
-          throw new Error(
-            "Could not load video engine. " +
-            (lastErr?.message || "Network error"),
-          );
-        ffmpegRef.current = ffmpeg;
-      }
-      setProgressTarget(15);
-      setProgressLabel("Reading audio duration...");
-      let duration = null;
-      try {
-        duration = await getAudioDuration(selectedMusic.file);
-      } catch (_) { }
-      if (!duration || duration <= 0)
-        throw new Error(
-          "Could not read audio duration. Try a different audio file.",
-        );
-      duration = Math.min(duration, MUSIC_EXPORT.maxDurationSeconds);
-      setProgressTarget(25);
-      setProgressLabel("Capturing design...");
-      // Same iOS memory-budget concern as the plain video recorder above —
-      // cap the capture resolution used before feeding FFmpeg's WASM buffer.
-      const uri = stageRef.current.toDataURL({
-        pixelRatio: isReel ? (isIOS() ? 720 / STAGE_WIDTH : REEL_RATIO) : VIDEO_PIXEL_RATIO,
-        mimeType: IMAGE_EXPORT.mimeType,
-        quality: IMAGE_EXPORT.quality,
-      });
-      if (!uri || uri.length < MUSIC_EXPORT.minCaptureUrlLength)
-        throw new Error("Could not capture design. Try again.");
-      setProgressTarget(35);
-      setProgressLabel("Preparing files...");
-      await ffmpeg.writeFile(MUSIC_EXPORT.inputImage, await fetchFile(uri));
-      setProgressTarget(45);
-      const ext =
-        (selectedMusic.file?.name || "track.mp3")
-          .split(".")
-          .pop()
-          .toLowerCase() || MUSIC_LIBRARY.fallbackExtension;
-      const audName = `input.${ext}`;
-      await ffmpeg.writeFile(audName, await fetchFile(selectedMusic.file));
-      setProgressTarget(50);
-      setProgressLabel("Encoding video...");
-      let progressTicker = setInterval(() => {
-        setProgressTarget((prev) => (prev < 90 ? prev + 2 : prev));
-      }, MUSIC_EXPORT.progressIntervalMs);
-      try {
-        const args = getMusicEncodingArgs(audName, duration);
-        if (isReel) args[args.indexOf("-vf") + 1] = isIOS() ? "scale=720:1280" : "scale=1080:1920";
-        await ffmpeg.exec(args);
-      } finally {
-        clearInterval(progressTicker);
-      }
-      setProgressTarget(95);
-      setProgressLabel("Saving video...");
-      const data = await ffmpeg.readFile(MUSIC_EXPORT.outputFile);
-      videoBlob = new Blob([data.buffer], { type: MUSIC_EXPORT.mimeType });
-      if (videoBlob.size < MUSIC_EXPORT.minOutputBytes)
-        throw new Error(
-          "Video encoding failed (file too small). Try a different audio file.",
-        );
-      try {
-        await ffmpeg.deleteFile(MUSIC_EXPORT.inputImage);
-      } catch (_) { }
-      try {
-        await ffmpeg.deleteFile(audName);
-      } catch (_) { }
-      try {
-        await ffmpeg.deleteFile(MUSIC_EXPORT.outputFile);
-      } catch (_) { }
-      if (selectedForExport.current !== selected) throw new Error("Design changed during export.");
-      const fileName = `mlmbooster_${Date.now()}.mp4`;
-      if (window.ReactNativeWebView) {
-        setProgressLabel("Sending to device...");
-        videoDataUrl = await new Promise((res, rej) => {
-          const reader = new FileReader();
-          reader.onload = () => res(reader.result);
-          reader.onerror = () =>
-            rej(new Error("Could not encode video for download"));
-          reader.readAsDataURL(videoBlob);
-        });
-        window.ReactNativeWebView.postMessage(
-          JSON.stringify({
-            type: "DOWNLOAD_VIDEO",
-            base64: videoDataUrl,
-            fileName,
-            mimeType: MUSIC_EXPORT.mimeType,
-          }),
-        );
-      } else {
-        const dlUrl = URL.createObjectURL(videoBlob);
-        const link = document.createElement("a");
-        link.href = dlUrl;
-        link.download = fileName;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        setTimeout(() => URL.revokeObjectURL(dlUrl), DOWNLOAD_TIMING.revokeVideoUrlMs);
-      }
-      setProgressTarget(100);
-      setProgressLabel("Done!");
-      downloadCompleted = true;
-      celebrateDownload();
-      // await deductCredits(VIDEO_CREDIT_COST, "Video downloaded!"); {change for free}
-    } catch (err) {
-      showToast("Video export failed. Please try again.", "error", 5000);
-    } finally {
-      if (!downloadCompleted) void releaseDailyDownload(dailyReservation);
-      setMusicExporting(false);
-      exportInProgressRef.current = false;
-      setTimeout(() => {
-        setProgressTarget(0);
-        setProgressLabel("");
-        setProgressLogs([]);
-      }, DOWNLOAD_TIMING.clearProgressMs);
-    }
-  };
-
   const handleFlip = (e) => {
     e.stopPropagation();
     if (!selectedImageType) return;
@@ -1971,7 +1667,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   });
   const footerIndex = footerFrames.findIndex(frame => frame.id === selectedFooterFrame?.id);
   const swipeEnabled = !isRank_B && footerFrameLayout && onSelectFooter && footerIndex >= 0
-    && footerFrames.length > 1 && !previewOnly && !isVideoUnavailable && !!bgImage && !exportLoading && !musicExporting;
+    && footerFrames.length > 1 && !previewOnly && !isVideoUnavailable && !!bgImage && !exportLoading;
   const footerPortraitLayout = getFooterPortraitLayout({
     ...template, isRight, footerImgFlip, hostMode: meetingData?.hostMode,
   });
@@ -1993,13 +1689,8 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
   }
   const canExport = rankReady && premiumReady && awardReady && motivationReady && !subLoading && !exportLoading && !isVideoUnavailable && Boolean(selected);
 
-  // Resolved export function based on current tab/music selection
-  const activeExportFn =
-    (activeTabFromList === "video" || isRank_B) && selectedVideoUrl
-      ? handleExportVideo
-      : selectedMusic
-        ? handleExportWithMusic
-        : handleExport;
+  // Both moving templates and still posters with music produce MP4 files.
+  const activeExportFn = selectedVideoUrl || selectedMusic?.file ? handleExportVideo : handleExport;
 
   const artwork = getArtworkLayout(template, isRight, charslen?.length, fs);
   const profileBox = fixedProfile
@@ -2029,7 +1720,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
     stageRef, modes, deckKey:footerKey, index:choice, onChange:changeFooter, enabled:rankControls,
     suppressTap:suppressFooterTap, exporting:exportInProgressRef,
     locked:editing || checkingPoster || captionModalOpen || musicModalOpen || membershipOpen ||
-      isAmountModalOpen || exportLoading || musicExporting || videoExporting ||
+      isAmountModalOpen || exportLoading || videoExporting ||
       !(selectedVideoUrl ? currentFrame : bgImage) || (!!stripUrl && !strip && !stripBroken)
   });
   const renderFooter = (frameImage, primary) => (
@@ -2335,7 +2026,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                   <VideoCanvas
                     onFrame={isRank_B ? onFrame : undefined}
                     src={selectedVideoUrl}
-                    playing={videoPlaying}
+                    playing={videoPlaying && !captionModalOpen && !musicModalOpen && !videoExporting}
                     width={STAGE_WIDTH}
                     height={STAGE_HEIGHT}
                     onError={() => showToast("Video failed to load.", "error")}
@@ -2663,6 +2354,10 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
             </div>
 
             <div className="flex flex-shrink-0 items-center gap-2">
+              {selectedVideoUrl && (
+                <VideoSoundButton key={selectedVideoUrl} videoElRef={videoElRef}
+                  music={selectedMusic?.file} onPlay={() => setVideoPlaying(true)} onError={showToast} />
+              )}
               <button
                 data-guide="editor-music"
                 title={
@@ -2712,7 +2407,7 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
                 aria-label="Download"
                 onClick={openDownload}
                 aria-busy={checkingPoster}
-                disabled={!selected || exportLoading || musicExporting || checkingPoster || isVideoUnavailable || (details.complete && !canExport)}
+                disabled={!selected || exportLoading || checkingPoster || isVideoUnavailable || (details.complete && !canExport)}
                 className="flex h-11 w-11 items-center justify-center rounded-full bg-[#2F80EA] text-white shadow-[0_10px_22px_rgba(44,115,232,0.28)] transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <svg
@@ -2787,13 +2482,10 @@ const showToast = useCallback((message, type = "info", duration = 3000) => {
           />
 
           {videoExporting && (
-            <ExportProgress mode="recording" percent={displayProgress} label={progressLabel} />
-          )}
-          {musicExporting && (
-            <ExportProgress mode="music" percent={displayProgress} label={progressLabel} logs={progressLogs} />
+            <ExportProgress mode="music" percent={displayProgress} label={progressLabel} />
           )}
 
-          <div inert={exportLoading || musicExporting} className="poster-lower w-full lg:w-1/3 flex-1 min-h-[148px] flex flex-col overflow-hidden">
+          <div inert={exportLoading} className="poster-lower w-full lg:w-1/3 flex-1 min-h-[148px] flex flex-col overflow-hidden">
             <ListOfTemplates
               selected={selected}
               setSelected={setSelected}
