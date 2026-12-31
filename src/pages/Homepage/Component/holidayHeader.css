@@ -5,12 +5,12 @@ header[data-ml-holiday-pinned] {
   z-index: 40;
   flex: none;
   overflow: visible;
-  background: transparent;
+  background: var(--app-header-gradient, var(--app-theme-primary, #2F80EA));
 }
 [data-ml-holiday-sky] {
   isolation: isolate;
   background: url('./holidayLights.svg') center top / auto 100% repeat-x,
-              linear-gradient(174deg, #164496 0%, #0d2e72 90%);
+              var(--app-header-gradient, var(--app-theme-primary, #2F80EA));
 }
 /* Keep the search row height stable when Home changes to compact mode. */
 header[data-ml-holiday-pinned] > [data-ml-holiday-sky],
@@ -23,7 +23,14 @@ header[data-ml-holiday-pinned] > [data-ml-holiday-sky],
   width: 100%;
   margin: 0;
   padding: 0;
-  background: linear-gradient(#0d2e72, #091e57 35%, #081e53);
+  background: var(--app-header-gradient, var(--app-theme-primary, #2F80EA));
+}
+/* The pinned search row and banner share one continuous app gradient. */
+header[data-ml-holiday-pinned] > [data-ml-holiday-sky] {
+  background: url('./holidayLights.svg') center top / auto 100% repeat-x;
+}
+header[data-ml-holiday-pinned] > [data-holiday-header] {
+  background: transparent;
 }
 [data-ml-holiday-inline] {position:sticky;top:0;z-index:40}
 [data-ml-holiday-inline] input {background:#fff;color:#1c365c}
@@ -113,11 +120,11 @@ header[data-ml-holiday-pinned] > [data-ml-holiday-sky],
   font-size: 4.35cqw;
   letter-spacing: .062em;
   text-transform: uppercase;
-  color: #fff7db;
-  text-shadow: 0 2px 4px #020d38, 0 0 12px #ffba4b88;
+  color: #fffceb;
+  text-shadow: 0 1px 2px #0005, 0 2px 5px #0004;
 }
 .mlny-year {display: block; width: 100%; height: auto; overflow: visible}
-.mlny-banner .mlny-year {width: 43%; filter: drop-shadow(0 3px 3px #001034a6)}
+.mlny-banner .mlny-year {width: 43%; filter: drop-shadow(0 3px 3px #0005)}
 .mlny-shine {animation: mlny-glint 4.4s ease-in-out infinite}
 @keyframes mlny-glint {
   0%, 12% {transform: translateX(0)}

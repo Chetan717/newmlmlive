@@ -12,10 +12,6 @@
     }
   </style>
   <defs>
-    <linearGradient id="night" x2="0" y2="1">
-      <stop stop-color="#0d2e72"/><stop offset=".35" stop-color="#091e57"/>
-      <stop offset=".82" stop-color="#254f9f"/><stop offset="1" stop-color="#07173d"/>
-    </linearGradient>
     <radialGradient id="glow">
       <stop stop-color="#fffde3"/><stop offset=".06" stop-color="#ffe788" stop-opacity=".85"/>
       <stop offset=".26" stop-color="#ff985e" stop-opacity=".43"/><stop offset="1" stop-color="#753fd5" stop-opacity="0"/>
@@ -48,16 +44,16 @@
     </g>
     <path id="towers" d="M0 116h19v20h12v26h12v-35h9v-9h6v-17h2v17h6v9h8v54h11v-27h20v19h11v-33h24v46h13v-18h8v-5h12v5h7v27h13v-42h7v-16h4v-20h3v20h4v16h6v41h14v-17h24v25h20v-13h21v22h24v-11h19v12h28v-4h33v44H0Z"/>
     <g id="city">
-      <use href="#towers" fill="#081b49"/>
+      <use href="#towers" fill="#000" fill-opacity=".30"/>
       <use href="#towers" fill="url(#lights)" opacity=".73"/>
     </g>
     <g id="ribbons">
-      <path fill="#081e53" d="M0 162Q116 244 418 229V244H0Z"/>
+      <path fill="#000" fill-opacity=".12" d="M0 162Q116 244 418 229V244H0Z"/>
       <path fill="url(#gold)" d="M0 152Q109 241 402 228Q122 251 0 165Z"/>
       <path d="M0 136Q111 228 363 225M0 179Q106 241 381 235M0 187Q83 247 308 241" stroke="url(#gold)" stroke-width="1.8" fill="none"/>
     </g>
   </defs>
-  <path fill="url(#night)" d="M0 0H800V244H0Z"/>
+  <!-- Transparent sky lets the native Home header gradient show through. -->
   <path fill="url(#stars)" d="M0 0H800V220H0Z" opacity=".77"/>
   <use href="#burst" transform="translate(95 73) scale(1.02)" color="#ffe09b"/>
   <g transform="translate(187 106) scale(.46)"><use class="flare" href="#burst" color="#85d9ff"/></g>
