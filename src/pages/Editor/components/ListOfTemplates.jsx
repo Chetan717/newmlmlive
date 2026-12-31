@@ -228,59 +228,45 @@ const LazyImage = React.memo(function LazyImage({ src, alt, fit }) {
   );
 });
 
-function LazyVideo({ src, isSelected, fit, poster }) {
-  const wrapperRef = useRef(null);
-  const videoRef = useRef(null);
-  const [isVisible, setIsVisible] = useState(false);
+// A thumbnail never opens the clip. Only the main preview plays the selected video.
+// Rank B normalizes each format's own showcase and background into these fields.
+function templateCoverImages(item) {
+  const clips = [item.backgroundVideoUrl, item.videoUrl, item.reelBackgroundVideoUrl]
+    .filter(value => typeof value === "string").map(value => value.trim());
+  const images = [
+    item.rankBFormat === "reel" && item.reelShowcaseUrl,
+    item.suggestionImage,
+    item.url,
+    item._template?.Showcase_url,
+    item._template?.image,
+  ];
+  const covers = new Set();
+  for (const value of images) {
+    const src = typeof value === "string" ? value.trim() : "";
+    if (!src || clips.includes(src) || /^data:video\//i.test(src) ||
+        /\.(mp4|m4v|webm|mov|avi|mkv|3gp|m3u8|mpd)(?:[?#]|$)/i.test(src)) continue;
+    covers.add(src);
+  }
+  return [...covers];
+}
 
-  useEffect(() => {
-    const el = wrapperRef.current;
-
-    if (!el) return;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => setIsVisible(entry.isIntersecting),
-      { rootMargin: "150px" },
+function VideoCover({ images, fit, selected }) {
+  const [index, setIndex] = useState(0);
+  const src = images[index];
+  if (!src) {
+    return (
+      <span className="absolute inset-0 flex items-center justify-center bg-[#eaf0f8] text-[#2F80EA] dark:bg-[#223047] dark:text-[#9ec0f8]">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+          <rect x="2.5" y="4" width="19" height="16" rx="4" />
+          <path d="M10 8.5v7l5.5-3.5z" fill="currentColor" stroke="none" />
+        </svg>
+      </span>
     );
-
-    observer.observe(el);
-
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const video = videoRef.current;
-
-    if (!video || !src) return;
-
-    if (isVisible && isSelected) {
-      if (video.getAttribute("src") !== src) {
-        video.setAttribute("src", src);
-      }
-
-      const playPromise = video.play();
-
-      if (playPromise && typeof playPromise.catch === "function") {
-        playPromise.catch(() => {});
-      }
-    } else {
-      video.pause();
-      video.removeAttribute("src");
-      video.load();
-    }
-  }, [isVisible, src, isSelected]);
-
+  }
   return (
-    <div ref={wrapperRef} className="absolute inset-0 w-full h-full">
-      <video
-        ref={videoRef}
-        loop
-        muted
-        playsInline
-        preload="none"
-        poster={poster || undefined} className={`absolute inset-0 w-full h-full ${fit ? "object-contain" : "object-cover"}`}
-      />
-    </div>
+    <img key={src} src={src} alt="" decoding="async" loading={selected ? "eager" : "lazy"}
+      draggable={false} onError={() => setIndex(index + 1)}
+      className={`absolute inset-0 w-full h-full ${fit ? "object-contain" : "object-cover"}`} />
   );
 }
 
@@ -342,6 +328,7 @@ function LoadingGrid() {
 }
 
 const Tile = React.memo(function Tile({ item, isSelected, onSelect, isVideo }) {
+  const covers = templateCoverImages(item);
   return (
     <button
       type="button"
@@ -349,7 +336,7 @@ const Tile = React.memo(function Tile({ item, isSelected, onSelect, isVideo }) {
       onPointerDown={() => preloadCanvasAsset(item)}
       onClick={() => onSelect(item)}
       aria-pressed={isSelected}
-      aria-label={item.rankBFormat ? (RANK_B_REELS_ENABLED ? (item.rankBFormat === "reel" ? "Reel 9:16" : "Square 1:1") : "Design") + " · " + item.id : undefined}
+      aria-label={item.rankBFormat ? (RANK_B_REELS_ENABLED ? (item.rankBFormat === "reel" ? "Reel 9:16" : "Square 1:1") : "Design") + " · " + item.id : isVideo ? `Video design ${item.id || ""}` : undefined}
       style={{
         contentVisibility: "auto",
         containIntrinsicSize: "90px 90px",
@@ -363,10 +350,10 @@ const Tile = React.memo(function Tile({ item, isSelected, onSelect, isVideo }) {
     >
       {RANK_B_REELS_ENABLED && item.rankBFormat && <span className="pointer-events-none absolute bottom-1 left-1 z-[2] rounded bg-slate-950/80 px-1 py-0.5 text-[9px] font-semibold text-white">
         {item.rankBFormat === "reel" ? "9:16" : "1:1"}</span>}
-      {isVideo && (item.backgroundVideoUrl || item.videoUrl) ? (
-        <LazyVideo src={item.backgroundVideoUrl || item.videoUrl} isSelected={isSelected} fit={item.rankBFormat === "reel"} poster={item.rankBFormat && item.suggestionImage} />
-      ) : item.suggestionImage ? (
-        <LazyImage src={item.suggestionImage} alt="template" fit={item.rankBFormat === "reel"} />
+      {isVideo ? (
+        <VideoCover key={JSON.stringify(covers)} images={covers} selected={isSelected} fit={item.rankBFormat === "reel"} />
+      ) : covers.length ? (
+        <LazyImage src={covers[0]} alt="template" fit={item.rankBFormat === "reel"} />
       ) : (
         <div className="w-full h-full bg-[#eaf0f8] dark:bg-[#223047] flex items-center justify-center">
           <svg
