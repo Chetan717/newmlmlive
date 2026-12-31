@@ -419,6 +419,7 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
   const { selectedCompany } = useSelectedCompany();
   const [selectedTemp, setSelectedTemp] = useState(null);
   const [profileModalPending, setProfileModalPending] = useState(null);
+  const [showingGreeting, setShowingGreeting] = useState(false);
   const navigate = useNavigate();
   const { selType: contextSelType, setSelType } = useGeneralData();
 
@@ -494,6 +495,7 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
   if (loading && (!templates || templates.length === 0)) {
     return (
       <div role="status" className="pb-4">
+        <WinterRide onIntroChange={setShowingGreeting} />
         <span className="sr-only">Loading templates…</span>
         {[0, 1].map(row => (
           <div key={row} aria-hidden="true" className="mb-5 motion-safe:animate-pulse">
@@ -509,10 +511,10 @@ function ListOfGenaraltemp({ templates, loading, searchQuery, companyName }) {
 
   return (
     <div className="flex w-full flex-col pb-[14px]">
-      <WinterRide />
+      <WinterRide onIntroChange={setShowingGreeting} />
       <AppPopup
         onTemplateSelect={handleImagePress}
-        blocked={Boolean(profileModalPending)}
+        blocked={showingGreeting || Boolean(profileModalPending)}
       />
       <style>{`
         @keyframes templateCardNewsTicker {

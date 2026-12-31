@@ -9,8 +9,8 @@ header[data-ml-holiday-pinned] {
 }
 [data-ml-holiday-sky] {
   isolation: isolate;
-  background: url('./holidayLights.svg') center top / 100% 100% no-repeat,
-              var(--app-theme-primary, var(--accent, #2f80ea));
+  background: url('./holidayLights.svg') center top / auto 100% repeat-x,
+              linear-gradient(174deg, #164496 0%, #0d2e72 90%);
 }
 /* Keep the search row height stable when Home changes to compact mode. */
 header[data-ml-holiday-pinned] > [data-ml-holiday-sky],
@@ -23,7 +23,7 @@ header[data-ml-holiday-pinned] > [data-ml-holiday-sky],
   width: 100%;
   margin: 0;
   padding: 0;
-  background: linear-gradient(#2f80ea 0%,#419aff 58%,#e3f7ff 100%);
+  background: linear-gradient(#0d2e72, #091e57 35%, #081e53);
 }
 [data-ml-holiday-inline] {position:sticky;top:0;z-index:40}
 [data-ml-holiday-inline] input {background:#fff;color:#1c365c}
@@ -35,33 +35,21 @@ header[data-ml-holiday-pinned] > [data-ml-holiday-sky],
   top: var(--ml-search-height,0px);
   z-index: 39;
 }
-[data-holiday-header] .ml-winter {
-  aspect-ratio: 800 / 244;
-  max-width: min(100%, 100vh);
-  margin-inline: auto !important;
-}
-[data-holiday-header] .ml-winter .ml-ride {width:50%;left:44%;top:9%}
-[data-holiday-header] .ml-winter .ml-wish {
-  font-size:8.45cqw;padding:1% 4% 2% 0;
-  background:radial-gradient(ellipse at 38% 51%,#1263caca,transparent 73%);
-}
-[data-holiday-header] .ml-winter .ml-wish span {font-size:3cqw}
-
 /* Only the narrow edge samples the moving content. Never blur text or controls. */
 [data-holiday-header]::after {
   content:"";
   pointer-events:none;
   position:absolute;
   inset:100% 0 auto;
-  height:22px;
+  height:14px;
   opacity:0;
-  background:linear-gradient(to bottom, #e3f7fff0, #d5e8fe99 38%, #83adcb00);
+  background:linear-gradient(to bottom, #04112e47, #05183118 38%, transparent);
   transition:opacity 170ms ease-out;
 }
 [data-holiday-header][data-scrolled]::after {opacity:1}
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
   [data-holiday-header]::after {
-    background:linear-gradient(to bottom,#e3f7fff5,#e4f2ff70 50%,#c2dcff00);
+    background:linear-gradient(to bottom,#04112e4d,#05183110 50%,transparent);
     -webkit-mask-image:linear-gradient(#000 0%,#000c 35%,transparent 100%);
     mask-image:linear-gradient(#000 0%,#000c 35%,transparent 100%);
   }
@@ -77,6 +65,221 @@ header[data-ml-holiday-pinned] > [data-ml-holiday-sky],
   [data-holiday-header][data-scrolled]::after {
     -webkit-backdrop-filter:none;
     backdrop-filter:none;
-    background:linear-gradient(#e3f7ff,transparent);
+    background:linear-gradient(#04112e38,transparent);
   }
+}
+
+/* Search stays interactive. Only the artwork below it is decorative. */
+.mlny-banner {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: min(100%, 100vh, 680px);
+  aspect-ratio: 800 / 244;
+  margin-inline: auto;
+  overflow: hidden;
+  user-select: none;
+  pointer-events: none;
+  container-type: inline-size;
+}
+.mlny-sky, .mlny-stars, .mlny-intro canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.mlny-banner-type {
+  position: absolute;
+  inset: 0 0 3%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  gap: 1.2cqw;
+  transition: opacity 310ms ease-out, transform 440ms cubic-bezier(.22,.9,.32,1.2);
+}
+.mlny-banner[data-opening] .mlny-banner-type {opacity: 0; transform: translateY(5%) scale(.92)}
+/* Keep the reference serif lettering local despite the global body * font lock. */
+.mlny-headline, .mlny-title, .mlny-title span {
+  font-family: Georgia, "Times New Roman", serif !important;
+}
+.mlny-headline {
+  font-weight: 700;
+  line-height: 1.12;
+  font-size: clamp(12px, 4.3vw, 29px);
+  font-size: 4.35cqw;
+  letter-spacing: .062em;
+  text-transform: uppercase;
+  color: #fff7db;
+  text-shadow: 0 2px 4px #020d38, 0 0 12px #ffba4b88;
+}
+.mlny-year {display: block; width: 100%; height: auto; overflow: visible}
+.mlny-banner .mlny-year {width: 43%; filter: drop-shadow(0 3px 3px #001034a6)}
+.mlny-shine {animation: mlny-glint 4.4s ease-in-out infinite}
+@keyframes mlny-glint {
+  0%, 12% {transform: translateX(0)}
+  44%, 100% {transform: translateX(600px)}
+}
+
+/* Full-screen, short-lived portal above the WebView navigation. */
+.mlny-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  touch-action: none;
+  user-select: none;
+  color: white;
+  background: radial-gradient(ellipse closest-side at 50% 50%, #090e28dc 0%, #091128bd 65%, transparent 158%),
+              linear-gradient(175deg, #040b22a6, #07132a4d 47%, #080d2496);
+  outline: none;
+  animation: mlny-screen var(--mlny-duration) linear both;
+}
+@keyframes mlny-screen {
+  0% {opacity: 0}
+  5%, 90% {opacity: 1}
+  100% {opacity: 0}
+}
+.mlny-intro .mlny-skip {
+  position: absolute;
+  z-index: 2;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  right: calc(14px + env(safe-area-inset-right, 0px));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 0 15px 0 12px;
+  border: 1px solid #f1d48a;
+  border-radius: 999px;
+  background: #030a1ac7;
+  color: #fff;
+  font: 600 13px/1 system-ui, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 2px 12px #0002;
+}
+.mlny-intro .mlny-skip:focus:not(:focus-visible) {outline: none}
+.mlny-intro .mlny-skip:focus-visible {outline: 2px solid #fff; outline-offset: 3px}
+.mlny-intro .mlny-skip:active {background: #493413}
+.mlny-greeting {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  width: min(96vw, 122vh, 620px);
+  container-type: inline-size;
+  pointer-events: none;
+  text-align: center;
+}
+.mlny-greeting::before {
+  content: "";
+  position: absolute;
+  inset: -17% -16%;
+  background: radial-gradient(ellipse, #ad671238 0%, #06102588 45%, transparent 71%);
+  z-index: -1;
+}
+.mlny-title {
+  color: #fffceb;
+  font-weight: 700;
+  line-height: 1.08;
+  font-size: min(9.4vw, 12vh, 60px);
+  font-size: 10.1cqw;
+  letter-spacing: .028em;
+  text-shadow: 0 2px 4px #553311, 0 0 10px #ffca5199, 0 0 27px #ffae3099;
+}
+.mlny-title span {
+  display: flex;
+  justify-content: center;
+  gap: .27em;
+  align-items: center;
+  white-space: nowrap;
+  animation: mlny-rise .49s cubic-bezier(.18,.8,.33,1.14) both;
+}
+.mlny-title span + span {animation-delay: 85ms}
+.mlny-popper {width: 1.04em; height: 1.04em; filter: drop-shadow(0 0 6px #ffc54577)}
+.mlny-mirror {transform: scaleX(-1)}
+.mlny-greeting .mlny-year {
+  width: 60%;
+  margin-top: 4.3%;
+  animation: mlny-zoom .67s .16s cubic-bezier(.16,.86,.29,1.26) both;
+  filter: drop-shadow(0 5px 3px #371d06a8) drop-shadow(0 0 16px #ffb12375);
+}
+.mlny-greeting .mlny-shine {animation: mlny-glint 2.6s .41s ease-in-out 1 both}
+.mlny-rule {
+  position: relative;
+  width: 71%;
+  height: 1px;
+  margin: 5.2% 0 4.15%;
+  background: linear-gradient(90deg, transparent, #f4c064 22%, #fffce6, #f4c064 78%, transparent);
+  animation: mlny-line .56s .36s ease-out both;
+}
+.mlny-greeting p {
+  margin: 0;
+  font: 600 min(2.6vw, 3.3vh, 16px)/1.45 system-ui, sans-serif;
+  font-size: 2.66cqw;
+  max-width: 98%;
+  text-transform: uppercase;
+  letter-spacing: .14em;
+  color: #fff9e7;
+  text-shadow: 0 1px 5px #060814, 0 0 9px #ffdd7688;
+  animation: mlny-rise .44s .47s ease-out both;
+}
+@keyframes mlny-rise {from {opacity: 0;transform: translateY(14px)} to {opacity: 1;transform: none}}
+@keyframes mlny-zoom {from {opacity: 0;transform: scale(.57)} to {opacity: 1;transform: scale(1)}}
+@keyframes mlny-line {from {transform: scaleX(0)} to {transform: scaleX(1)}}
+
+.mlny-stars {color: #ffe69a}
+.mlny-stars i, .mlny-rule i {
+  position: absolute;
+  width: 4.5%;
+  aspect-ratio: 1;
+  background: currentColor;
+  clip-path: polygon(50% 0, 61% 37%, 100% 50%, 61% 62%, 50% 100%, 38% 62%, 0 50%, 38% 37%);
+  animation: mlny-sparkle 1.9s ease-in-out infinite alternate;
+}
+.mlny-rule i {
+  width: 6%;
+  left: 47%;
+  top: 50%;
+  margin-top: -3%;
+  color: #fff2ad;
+  box-shadow: 0 0 14px #ffce5b;
+}
+.mlny-stars i:nth-child(1) {left: 14%; top: 27%; animation-delay: -1.3s}
+.mlny-stars i:nth-child(2) {right: 6%; top: 43%; animation-delay: -.75s; width: 5%}
+.mlny-stars i:nth-child(3) {left: 23%; top: 77%; animation-delay: -.2s; width: 3.5%}
+.mlny-stars i:nth-child(4) {right: 26%; top: 21%; animation-delay: -.8s; width: 2.2%}
+.mlny-stars i:nth-child(5) {left: 8%; top: 56%; animation-delay: -1.8s; width: 2.75%}
+.mlny-stars i:nth-child(6) {right: 21%; top: 67%; animation-delay: -.3s; width: 2.4%}
+.mlny-banner .mlny-stars i:nth-child(1) {left: 9.65%; top: 22%}
+.mlny-banner .mlny-stars i:nth-child(2) {right: 9.3%; top: 23%}
+.mlny-banner .mlny-stars i:nth-child(3) {left: 23%; top: 85%}
+.mlny-banner .mlny-stars i:nth-child(6) {right: 26.4%; top: 43%}
+@keyframes mlny-sparkle {
+  from {opacity: .22; transform: scale(.38) rotate(0)}
+  to {opacity: 1; transform: scale(1.08) rotate(80deg)}
+}
+/* Feather the illustration into the wider search header on tablets. */
+@media (min-width: 681px), (orientation: landscape) {
+  .mlny-sky {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+  }
+  .mlny-intro .mlny-stars i {max-width: 27px}
+}
+.mlny-banner[data-paused] * {animation-play-state: paused}
+@media (max-height: 470px) {
+  .mlny-greeting {width: min(95vw, 100vh); transform: translateY(5vh)}
+  .mlny-intro .mlny-skip {top: calc(6px + env(safe-area-inset-top, 0px)); min-height: 34px}
+}
+@media (prefers-reduced-motion: reduce) {
+  .mlny-intro, .mlny-intro *, .mlny-banner * {animation: none !important; transition: none !important}
 }
