@@ -185,7 +185,7 @@ export default function Carosel() {
               <img
                 src={item.image || defaultImage}
                 alt={displayTitle(item, index)}
-                className="h-full w-full object-cotain"
+                className="h-full w-full object-cover"
                 loading={index === 0 ? "eager" : "lazy"}
                 decoding="async"
                 onError={(event) => {
