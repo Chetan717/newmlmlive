@@ -2,7 +2,7 @@ import {
   isBonanzaFlowType,
   isRankPromotionType,
   RANK_PROMOTION_TYPES,
-} from "../../../utils/templateTypeConfig";
+} from "../../../utils/templateTypeConfig.js";
 
 export const GENERAL_SELECT_TYPES = [
   { name: "Motivational", value: "Motivational" },
@@ -52,33 +52,62 @@ const NO_FOOTER_TYPES = new Set([
 // Firestore template ID supplied by the user for the Target Raftaar poster.
 export const TARGET_RAFTAAR_TEMPLATE_ID = "wWf1JKLgtdOul7S5U1Cf";
 
-export function isTargetRaftaarTemplate(selection) {
-  if (selection?.id === TARGET_RAFTAAR_TEMPLATE_ID ||
-      selection?.templateId === TARGET_RAFTAAR_TEMPLATE_ID) return true;
-  return getTargetSubtype(selection);
-}
+const TARGET_RAFTAAR = "Target Raftaar";
+const SKY_CRUISE_TARGET = "SKY CRUISE TARGET";
 
-// Only the Target Raftaar subtype accepts spelling and separator variations.
-function getTargetSubtype(selection) {
+function readSubtype(selection) {
   const value = selection?.Subtype ?? selection?.SubType ??
     selection?.subType ?? selection?.subtype ?? selection?.templateSubType;
-  if (typeof value !== "string") return false;
-  return /^targetrafta+r$/.test(value.toLowerCase().replace(/[^a-z]/g, ""));
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function templateType(selection) {
+  return selection?.SelectType || selection?.templateType || selection?.type;
+}
+
+// Both posters use the same layout. Keep their subtype names distinct.
+function getTargetSubtype(selection, type = templateType(selection)) {
+  if (selection?.id === TARGET_RAFTAAR_TEMPLATE_ID ||
+      selection?.templateId === TARGET_RAFTAAR_TEMPLATE_ID) return TARGET_RAFTAAR;
+
+  const value = readSubtype(selection);
+  if (/^targetrafta+r$/.test(value.toLowerCase().replace(/[^a-z]/g, ""))) return TARGET_RAFTAAR;
+  if ((!type || type === "Today_Trending") && /^sky[\s_-]*cruise[\s_-]*target$/i.test(value)) {
+    return SKY_CRUISE_TARGET;
+  }
+  return null;
+}
+
+export function isTargetRaftaarTemplate(selection) {
+  return getTargetSubtype(selection) === TARGET_RAFTAAR;
 }
 
 export function resolveTemplateSelection(stored, graphic) {
   const metadata = graphic?._template;
-  // Check the selected poster first; selType is the fallback for older graphics.
-  if (isTargetRaftaarTemplate(metadata) || isTargetRaftaarTemplate(graphic) ||
-      isTargetRaftaarTemplate(stored)) {
+  // A graphic's own type may describe the media, so prefer its template's category.
+  const type = templateType(metadata) || graphic?.SelectType || graphic?.templateType || templateType(stored);
+  const fromTemplate = getTargetSubtype(metadata, type);
+  const target = fromTemplate || getTargetSubtype(graphic, type);
+  if (target) {
     return {
       ...stored,
-      ...(isTargetRaftaarTemplate(metadata) ? metadata : {}),
+      ...(fromTemplate ? metadata : {}),
       type: "Today_Trending",
-      Subtype: "Target Raftaar",
+      Subtype: target,
     };
   }
-  return stored;
+
+  // Older graphics may only have a stored selection. Don't carry Sky Cruise
+  // over to a different poster when switching designs in the editor.
+  const fallback = getTargetSubtype(stored);
+  if (!fallback) return stored;
+  if (fallback === SKY_CRUISE_TARGET) {
+    const subtype = readSubtype(metadata) || readSubtype(graphic);
+    if (subtype || (type && type !== "Today_Trending")) {
+      return { ...stored, ...metadata, type, Subtype: subtype };
+    }
+  }
+  return { ...stored, type: "Today_Trending", Subtype: fallback };
 }
 
 // Add type and subtype checks here. Keep stored labels exact, including spaces.
@@ -88,7 +117,7 @@ export function getTemplateSettings(selection) {
   const isTraining = type === "Training";
   const isMotivational = subtype === "TRENDING MOTIVATION";
   const isTrendingMotivation = type === "Motivational" && isMotivational;
-  const isTrendingTarget = isTargetRaftaarTemplate(selection);
+  const isTrendingTarget = Boolean(getTargetSubtype(selection));
 
   return {
     Template_Type: type,
